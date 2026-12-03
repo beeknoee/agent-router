@@ -9,6 +9,10 @@ Tiện ích VS Code (`.vsix`) dành cho **Antigravity IDE 2.9.0+** (nền VS Cod
 
 Kho mã nguồn: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/codex-router-ide-extension) · Dựa trên ý tưởng và bộ script lõi của [beeknoee/codex-router](https://github.com/beeknoee/codex-router) (MIT).
 
+<p align="center">
+  <img src="docs/preview.png" alt="Bảng điều khiển Codex Router" width="360" />
+</p>
+
 ## Tính năng chính
 
 - **Công cụ `codex_delegate` (MCP stdio):** Tự động đăng ký cho agent Antigravity thông qua plugin đóng kèm (`contributes.antigravityPlugins`, đồng thời tự đồng bộ sang `~/.gemini/config/plugins/codex-router/` khi kích hoạt để hoạt động ở mọi workspace). Nhận `tier` (`easy` | `medium` | `hard`), `prompt`, `task`, `cwd`. **Không có tham số bật quyền sửa file.**
