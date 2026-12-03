@@ -16,8 +16,14 @@ const HOOK_DEBUG_PATH = join(DATA_DIR, 'hook-debug.jsonl')
 const DEBUG_ENABLED = process.env.CODEX_ROUTER_DEBUG === '1'
 const IS_WIN = process.platform === 'win32'
 
-const PRIORITY_NOTE =
-  'Codex priority is ON (the user switched it on in Codex Router). Prefer Codex: hand it every read, search, analysis or drafting job that is clearly separable, from about 1k tokens of work, and give it the hard jobs too (hard bugs, architecture analysis, algorithm drafts, large diff reviews) with the hard tier instead of doing them yourself. You still decide, do the edits (unless write mode is on) and check the lines it cites. If it replies that Codex is switched off or paused, do the job yourself.'
+const PRIORITY_READ_NOTE =
+  'Codex Priority is ON (mode=read-only). The user enabled this to spend Codex quota and save Antigravity quota. Proactively call codex_delegate FIRST for any separable, safe, token-heavy work: exploring the repo, reading >= 2 files or long files, tracing flows, auditing, reviewing diffs, or drafting code/tests as text/patches (use tier=hard for complex analysis/bugs, medium for multi-file analysis, easy for searches/summaries). Batch related questions in one call, verify cited paths/lines, and apply edits yourself.'
+
+const WRITE_ONLY_NOTE =
+  'Codex WRITE MODE is ON for this conversation (tier hard/medium runs gpt-6.2-astra high). The user enabled this so Codex can handle token-heavy coding and editing directly to save Antigravity quota. For well-defined, safe implementation tasks (creating/editing code files, writing features/tests, refactoring), proactively delegate to codex_delegate (tier=hard or medium) instead of doing many read_file/write_file/edit_file calls yourself. Then review git diff and run build/tests to verify.'
+
+const PRIORITY_WRITE_NOTE =
+  'Codex Priority AND WRITE MODE are both ON for this conversation (tier hard/medium runs gpt-6.2-astra high). The user explicitly wants to spend Codex quota to save Antigravity quota. Act as Tech Lead / Reviewer and proactively delegate to codex_delegate FIRST for any well-defined, safe, token-heavy work: multi-file reading/analysis, feature implementation, creating/editing code files, refactoring, and writing tests (use tier=hard for coding/complex tasks, medium for focused edits/analysis). Keep only quick 1-2 line fixes, security-sensitive tasks, irreversible actions, and final git diff + build/test verification for yourself.'
 
 const FILE_WRITE_TOOLS = new Set([
   'write_file',
@@ -126,6 +132,16 @@ function readPriorityOn(conversationId) {
   }
 }
 
+function readWriteOn(conversationId) {
+  if (!conversationId || !/^[\w-]+$/.test(conversationId)) return false
+  try {
+    const p = join(DATA_DIR, 'write-mode', `${conversationId}.txt`)
+    return readFileSync(p, 'utf8').trim() === 'on'
+  } catch {
+    return false
+  }
+}
+
 function handlePreToolUse(input) {
   recordActiveSession(input)
   const toolName = String(input?.toolCall?.name || '')
@@ -185,10 +201,11 @@ function handlePreInvocation(input) {
   const initialNumSteps = typeof input?.initialNumSteps === 'number' ? input.initialNumSteps : null
 
   const priorityOn = readPriorityOn(conversationId)
+  const writeOn = readWriteOn(conversationId)
   const offState = readOffState()
   // Only inject once per user turn: verified from real hook logs that invocationNum resets to 0 each turn.
   const isFirstOfTurn = invocationNum === 0
-  const shouldInject = priorityOn && offState === 'enabled' && isFirstOfTurn
+  const shouldInject = (priorityOn || writeOn) && offState === 'enabled' && isFirstOfTurn
 
   recordDebug({
     event: 'PreInvocation',
@@ -196,13 +213,19 @@ function handlePreInvocation(input) {
     invocationNum,
     initialNumSteps,
     priorityOn,
+    writeOn,
     offState,
     injected: shouldInject,
   })
 
   if (shouldInject) {
+    const note = priorityOn && writeOn
+      ? PRIORITY_WRITE_NOTE
+      : writeOn
+        ? WRITE_ONLY_NOTE
+        : PRIORITY_READ_NOTE
     return {
-      injectSteps: [{ ephemeralMessage: PRIORITY_NOTE }],
+      injectSteps: [{ ephemeralMessage: note }],
     }
   }
   return {}

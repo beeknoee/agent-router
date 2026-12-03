@@ -93,14 +93,13 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
     }
     .badge {
       font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-weight: 500;
-      border: 1px solid var(--cr-border);
+      padding: 1px 4px;
+      font-weight: 600;
+      border: none;
     }
-    .badge.ok { color: var(--cr-green); border-color: var(--cr-green); }
-    .badge.warn { color: var(--cr-yellow); border-color: var(--cr-yellow); }
-    .badge.err { color: var(--cr-red); border-color: var(--cr-red); }
+    .badge.ok { color: var(--cr-green); }
+    .badge.warn { color: var(--cr-yellow); }
+    .badge.err { color: var(--cr-red); }
     .btn {
       background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
       color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));

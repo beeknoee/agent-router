@@ -16,17 +16,17 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const TIERS = {
-  easy: { model: 'gpt-6-luna', effort: 'low' },
-  medium: { model: 'gpt-6.2-astra', effort: 'medium' },
-  hard: { model: 'gpt-6.2-sol', effort: 'high' },
+  easy: { model: 'gpt-6.1-terra', effort: 'low' },
+  medium: { model: 'gpt-6.2-sol', effort: 'medium' },
+  hard: { model: 'gpt-6.2-astra', effort: 'high' },
 }
 
-// When write mode is enabled, prefer stronger coding models (especially SOL, then Astra)
-// instead of Luna unless the user explicitly configured a custom --model.
+// When write mode is enabled, prefer stronger coding models (especially Astra high, then SOL high)
+// instead of Terra unless the user explicitly configured a custom --model.
 const WRITE_TIERS = {
-  easy: { model: 'gpt-6.2-astra', effort: 'high' },
-  medium: { model: 'gpt-6.2-sol', effort: 'high' },
-  hard: { model: 'gpt-6.2-sol', effort: 'high' },
+  easy: { model: 'gpt-6.2-sol', effort: 'high' },
+  medium: { model: 'gpt-6.2-astra', effort: 'high' },
+  hard: { model: 'gpt-6.2-astra', effort: 'high' },
 }
 
 const args = {}

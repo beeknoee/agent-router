@@ -24,7 +24,7 @@ Kho mã nguồn: [beeknoee/codex-router-ide-extension](https://github.com/beekno
     - **Codex bật / tắt** *(mọi hội thoại)*: tắt cứng không gửi gì cho Codex.
     - **Ưu tiên Codex** *(theo hội thoại)*: chèn ghi chú ẩn qua hook `PreInvocation` (đúng **1 lần mỗi lượt** ở `invocationNum === 0`) khi Codex đang bật, khuyến khích agent giao nhiều việc hơn kể cả mức `hard`.
     - **Tự tắt ≤ 20%** *(mọi hội thoại)*: tự tạm dừng khi hạn mức 5 giờ của Codex còn ≤ ngưỡng giữ lại (mặc định 20%), tự bật lại khi hạn mức đặt lại. Tắt công tắc này nếu muốn dùng hết hạn mức.
-    - **Chế độ Đọc / Sửa** *(theo hội thoại, mặc định Chỉ đọc)*: chỉ người dùng mới bật được chế độ Sửa (`-s workspace-write`), khi bật sẽ tự động ưu tiên model mạnh (`gpt-6.2-sol` high cho `hard`/`medium`, `gpt-6.2-astra` high cho `easy`).
+    - **Chế độ Đọc / Sửa** *(theo hội thoại, mặc định Chỉ đọc)*: chỉ người dùng mới bật được chế độ Sửa (`-s workspace-write`), khi bật sẽ tự động ưu tiên model mạnh (`gpt-6.2-astra` high cho `hard`/`medium`, `gpt-6.2-sol` high cho `easy`).
   - **Thanh Quota (có nút thu gọn / mở rộng `▴` / `▾` và chế độ thu gọn `Short`):**
     - Tự động nhấp nháy chữ **Quota** màu vàng (≤ 20%) hoặc đỏ (≤ 10%) khi mốc 5 giờ hoặc Tuần sắp hết.
     - **Codex:** mốc 5 giờ và Tuần (đọc từ `~/.codex/sessions`), kèm gói và giờ cập nhật cùng hàng tiêu đề, nút **Login / Logout** ngay cạnh logo (tự mở trình duyệt + nút **Copy link** khi chờ đăng nhập).
@@ -45,13 +45,13 @@ codex login
 
 ## Cài đặt
 
-Tải file `codex-router-0.2.1.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
+Tải file `codex-router-0.2.2.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.2.1.vsix
+antigravity-ide --install-extension codex-router-0.2.2.vsix
 ```
 
-Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.2.1.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
+Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.2.2.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
 
 ### Tự build từ mã nguồn
 
@@ -67,9 +67,9 @@ npm run package
 Mở **Settings** và tìm `Codex Router` (`codexRouter.*`):
 - `codexRouter.language` (mặc định `auto`): ngôn ngữ giao diện (`auto` | `en` | `vi`; `auto` tự nhận theo ngôn ngữ IDE).
 - `codexRouter.reservePercent` (mặc định `20`): ngưỡng phần trăm hạn mức 5 giờ giữ lại cho người dùng (`0` = không tự tạm dừng).
-- `codexRouter.easyModel`, `codexRouter.easyEffort` (mặc định `gpt-6-luna`, `low`).
-- `codexRouter.mediumModel`, `codexRouter.mediumEffort` (mặc định `gpt-6.2-astra`, `medium`).
-- `codexRouter.hardModel`, `codexRouter.hardEffort` (mặc định `gpt-6.2-sol`, `high`).
+- `codexRouter.easyModel`, `codexRouter.easyEffort` (mặc định `gpt-6.1-terra`, `low`).
+- `codexRouter.mediumModel`, `codexRouter.mediumEffort` (mặc định `gpt-6.2-sol`, `medium`).
+- `codexRouter.hardModel`, `codexRouter.hardEffort` (mặc định `gpt-6.2-astra`, `high`).
 
 ## Dữ liệu và an toàn
 

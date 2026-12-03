@@ -154,7 +154,7 @@ export const WEBVIEW_STRINGS = {
     badgeLogin: 'Not signed in',
     badgeOff: 'Off',
     badgeAuto: 'Auto-paused',
-    badgeOn: 'Active',
+    badgeOn: 'On',
 
     sectionSession: 'Active Conversation',
     sessionAutoHint: 'Automatically follows the most recently active chat.',
@@ -250,9 +250,9 @@ export const WEBVIEW_STRINGS = {
 
     badgeMissing: 'chưa cài Codex',
     badgeLogin: 'chưa đăng nhập',
-    badgeOff: 'Đã tắt',
+    badgeOff: 'Tắt',
     badgeAuto: 'Tự tạm dừng',
-    badgeOn: 'Đang bật',
+    badgeOn: 'Bật',
 
     sectionSession: 'Hội thoại đang chọn',
     sessionAutoHint: 'Tự động chọn cuộc trò chuyện vừa hoạt động gần nhất.',

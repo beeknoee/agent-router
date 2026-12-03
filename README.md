@@ -24,7 +24,7 @@ Repository: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/co
     - **Codex On / Off** *(global)*: Hard-disables delegation across all conversations.
     - **Codex Priority** *(per conversation)*: Injects an ephemeral reminder via the `PreInvocation` hook (once per turn at `invocationNum === 0`) when Codex is enabled, encouraging the agent to offload more work including `hard` tasks.
     - **Auto-pause ≤ 20%** *(global)*: Automatically pauses delegation when your 5-hour Codex quota drops to or below the reserve threshold (default `20%`), and resumes once the window resets. Turn off to use the full quota.
-    - **Read / Write Mode** *(per conversation, Read-only by default)*: Only the user can enable Write mode (`-s workspace-write`). When enabled, it automatically upgrades models for safer edits (`gpt-6.2-sol` high for `hard`/`medium`, `gpt-6.2-astra` high for `easy`).
+    - **Read / Write Mode** *(per conversation, Read-only by default)*: Only the user can enable Write mode (`-s workspace-write`). When enabled, it automatically upgrades models for safer edits (`gpt-6.2-astra` high for `hard`/`medium`, `gpt-6.2-sol` high for `easy`).
   - **Live Quota Bars (collapsible `▴` / `▾` + compact `Short` mode):**
     - Flashes the **Quota** label in yellow (≤ 20%) or red (≤ 10%) when either the 5-hour or Weekly window is running low.
     - **Codex:** 5-hour and Weekly limits (read from `~/.codex/sessions`), plan badge, last-updated timestamp, and inline **Login / Logout** button (opens browser + provides **Copy link** while waiting for auth).
@@ -47,13 +47,13 @@ codex login
 
 ### From a `.vsix` package
 
-Download the latest `codex-router-0.2.1.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
+Download the latest `codex-router-0.2.2.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.2.1.vsix
+antigravity-ide --install-extension codex-router-0.2.2.vsix
 ```
 
-Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.2.1.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.2.2.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
 
 ### Build from source
 
@@ -70,9 +70,9 @@ Open **Settings** and search for `Codex Router` (`codexRouter.*`):
 
 - `codexRouter.language` (default `auto`): UI language (`auto` | `en` | `vi`; `auto` follows the IDE locale and defaults to English).
 - `codexRouter.reservePercent` (default `20`): 5-hour Codex quota percentage reserved for manual use (`0` = never auto-pause).
-- `codexRouter.easyModel`, `codexRouter.easyEffort` (default `gpt-6-luna`, `low`).
-- `codexRouter.mediumModel`, `codexRouter.mediumEffort` (default `gpt-6.2-astra`, `medium`).
-- `codexRouter.hardModel`, `codexRouter.hardEffort` (default `gpt-6.2-sol`, `high`).
+- `codexRouter.easyModel`, `codexRouter.easyEffort` (default `gpt-6.1-terra`, `low`).
+- `codexRouter.mediumModel`, `codexRouter.mediumEffort` (default `gpt-6.2-sol`, `medium`).
+- `codexRouter.hardModel`, `codexRouter.hardEffort` (default `gpt-6.2-astra`, `high`).
 
 ## Data & Safety
 
