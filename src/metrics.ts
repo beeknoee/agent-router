@@ -1,0 +1,388 @@
+import { ChildProcess, execFile, spawn } from 'node:child_process'
+import { Stats, closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
+import { CodexLimits, LEDGER_PATH } from './state'
+
+export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
+
+export interface AgyBucket {
+  id: string
+  label: string
+  group: string
+  remainingPct: number
+  resetsAt: number // 0 = chưa bắt đầu tính (ví dụ năm 1970)
+}
+
+export interface AgyLimits {
+  at: number
+  buckets: AgyBucket[]
+  error?: string
+}
+
+export interface TokenRow {
+  model: string
+  calls: number
+  fresh: number
+  cached: number
+  output: number
+}
+
+const NO_CODEX_LIMITS: CodexLimits = { at: 0, plan: '' }
+const LEDGER_CHUNK_SIZE = 64 * 1024
+
+function runExecFile(cmd: string, args: string[], timeoutMs = 15000): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const code = typeof (err as NodeJS.ErrnoException & { code?: number | string }).code === 'number'
+          ? Number((err as NodeJS.ErrnoException & { code?: number }).code)
+          : 1
+        resolve({ code, stdout: stdout || '', stderr: stderr || err.message })
+        return
+      }
+      resolve({ code: 0, stdout: stdout || '', stderr: stderr || '' })
+    })
+  })
+}
+
+export async function checkCodexStatus(pluginBinDir: string): Promise<CodexCliStatus> {
+  const script = join(pluginBinDir, 'codex-status.mjs')
+  const r = await runExecFile(process.execPath, [script], 20000)
+  const word = r.stdout.trim()
+  if (word === 'ok' || word === 'login' || word === 'missing') return word
+  return 'unknown'
+}
+
+export interface LoginHandle {
+  cancel: () => void
+  done: Promise<{ ok: boolean; cancelled: boolean; message: string }>
+}
+
+const URL_RE = /https?:\/\/[^\s"'<>()]+/g
+
+export function startCodexLogin(onUrl: (url: string) => void): LoginHandle {
+  const isWin = process.platform === 'win32'
+  let child: ChildProcess | undefined
+  let cancelled = false
+  let foundUrl = ''
+  let output = ''
+
+  const done = new Promise<{ ok: boolean; cancelled: boolean; message: string }>((resolve) => {
+    try {
+      child = spawn('codex', ['login'], {
+        shell: isWin,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+    } catch (e) {
+      resolve({
+        ok: false,
+        cancelled: false,
+        message: `Không chạy được lệnh codex login (${e instanceof Error ? e.message : String(e)}).`,
+      })
+      return
+    }
+
+    const inspectChunk = (chunk: string) => {
+      output += chunk
+      const matches = chunk.match(URL_RE)
+      if (matches) {
+        for (const raw of matches) {
+          const clean = raw.replace(/[.,;:!?]+$/, '')
+          // Prefer auth/oauth URL over localhost callback URL
+          if (!foundUrl || (!clean.includes('localhost') && !clean.includes('127.0.0.1') && (foundUrl.includes('localhost') || foundUrl.includes('127.0.0.1')))) {
+            foundUrl = clean
+            onUrl(clean)
+          }
+        }
+      }
+    }
+
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', inspectChunk)
+    child.stderr?.on('data', inspectChunk)
+
+    child.on('error', (err) => {
+      resolve({
+        ok: false,
+        cancelled,
+        message: `Không chạy được codex login: ${err.message}`,
+      })
+    })
+
+    child.on('close', (code) => {
+      if (cancelled) {
+        resolve({ ok: false, cancelled: true, message: 'Đã huỷ quá trình đăng nhập Codex.' })
+        return
+      }
+      if (code === 0) {
+        resolve({ ok: true, cancelled: false, message: 'Đã đăng nhập Codex thành công.' })
+        return
+      }
+      const tail = output.trim().split('\n').slice(-2).join(' ').trim()
+      resolve({
+        ok: false,
+        cancelled: false,
+        message: tail ? `Đăng nhập Codex thất bại: ${tail}` : `Đăng nhập Codex thất bại (mã ${code ?? 1}).`,
+      })
+    })
+  })
+
+  return {
+    cancel: () => {
+      cancelled = true
+      if (child && !child.killed) {
+        try {
+          if (isWin && child.pid) {
+            execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {})
+          } else {
+            child.kill()
+          }
+        } catch {
+          // ignore
+        }
+      }
+    },
+    done,
+  }
+}
+
+export async function runCodexLogout(): Promise<{ ok: boolean; message: string }> {
+  const isWin = process.platform === 'win32'
+  return new Promise((resolve) => {
+    const child = spawn('codex', ['logout'], {
+      shell: isWin,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    let text = ''
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', (d) => (text += d))
+    child.stderr?.on('data', (d) => (text += d))
+    child.on('error', (err) => {
+      resolve({ ok: false, message: `Không chạy được codex logout: ${err.message}` })
+    })
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve({ ok: true, message: 'Đã đăng xuất tài khoản Codex CLI.' })
+      } else {
+        const tail = text.trim().split('\n').slice(-2).join(' ').trim()
+        resolve({ ok: false, message: tail || `Đăng xuất thất bại (mã ${code ?? 1}).` })
+      }
+    })
+  })
+}
+
+export async function checkCodexLimits(pluginBinDir: string): Promise<CodexLimits> {
+  const script = join(pluginBinDir, 'codex-limits.mjs')
+  const r = await runExecFile(process.execPath, [script], 15000)
+  try {
+    const o = JSON.parse(r.stdout.trim() || '{}')
+    if (o && o.at) {
+      return { at: Number(o.at) || 0, plan: String(o.plan || ''), p: o.p, s: o.s }
+    }
+  } catch {
+    // ignore parse error
+  }
+  return NO_CODEX_LIMITS
+}
+
+const BUCKET_META: Record<string, { group: string; label: string; order: number }> = {
+  'gemini-5h': { group: 'Gemini', label: '5 giờ', order: 1 },
+  'gemini-weekly': { group: 'Gemini', label: 'Tuần', order: 2 },
+  '3p-5h': { group: 'Model bên thứ 3 (3P)', label: '5 giờ', order: 3 },
+  '3p-weekly': { group: 'Model bên thứ 3 (3P)', label: 'Tuần', order: 4 },
+}
+
+function parseAgyUsageJson(raw: string): AgyBucket[] {
+  const text = raw.trim()
+  const jsonStart = text.indexOf('{')
+  if (jsonStart < 0) return []
+  const parsed = JSON.parse(text.slice(jsonStart))
+  const groups =
+    parsed?.command?.data?.groups ??
+    parsed?.data?.groups ??
+    parsed?.groups ??
+    []
+
+  const buckets: Array<AgyBucket & { order: number }> = []
+  if (!Array.isArray(groups)) return []
+
+  for (const g of groups) {
+    const groupName = String(g?.name || g?.id || 'Khác')
+    const list = Array.isArray(g?.buckets) ? g.buckets : []
+    for (const b of list) {
+      const id = String(b?.id || '')
+      if (!id) continue
+      const frac = typeof b?.remaining_fraction === 'number' ? b.remaining_fraction : NaN
+      if (!Number.isFinite(frac)) continue
+      const remainingPct = Math.max(0, Math.min(100, Math.round(frac * 100)))
+
+      let resetsAt = 0
+      if (typeof b?.reset_time === 'string' && b.reset_time) {
+        const ms = Date.parse(b.reset_time)
+        // reset_time có thể là năm 1970 khi hạn mức chưa bắt đầu tính
+        if (Number.isFinite(ms) && new Date(ms).getUTCFullYear() >= 2000) {
+          resetsAt = ms
+        }
+      }
+
+      const meta = BUCKET_META[id]
+      buckets.push({
+        id,
+        group: meta ? meta.group : groupName,
+        label: meta ? meta.label : id,
+        remainingPct,
+        resetsAt,
+        order: meta ? meta.order : 99,
+      })
+    }
+  }
+
+  buckets.sort((a, b) => a.order - b.order)
+  return buckets.map(({ order: _order, ...rest }) => rest)
+}
+
+export async function checkAntigravityLimits(): Promise<AgyLimits> {
+  const candidates: string[] = []
+  const fallbackExe = join(homedir(), '.gemini', 'bin', process.platform === 'win32' ? 'agy.exe' : 'agy')
+  candidates.push('agy')
+  candidates.push(fallbackExe)
+
+  let lastErr = ''
+  for (const bin of candidates) {
+    const r = await runExecFile(bin, ['usage', '--json'], 15000)
+    if (r.code === 0 && r.stdout.trim()) {
+      try {
+        const buckets = parseAgyUsageJson(r.stdout)
+        if (buckets.length > 0) {
+          return { at: Date.now(), buckets }
+        }
+      } catch (e) {
+        lastErr = e instanceof Error ? e.message : String(e)
+      }
+    } else {
+      lastErr = (r.stderr || r.stdout || `exit ${r.code}`).trim()
+    }
+  }
+
+  return {
+    at: 0,
+    buckets: [],
+    error: lastErr ? `Không đọc được hạn mức Antigravity (${lastErr.split('\n')[0]})` : 'Không đọc được hạn mức Antigravity.',
+  }
+}
+
+function createLedgerCache(stat?: Stats) {
+  return {
+    stat,
+    offset: 0,
+    carry: '',
+    decoder: new StringDecoder('utf8'),
+    bySession: new Map<string, Map<string, TokenRow>>(),
+    byModel: new Map<string, TokenRow>(),
+  }
+}
+
+let ledgerCache = createLedgerCache()
+
+function parseLedgerLine(line: string): { session: string; row: TokenRow } | undefined {
+  if (!line.startsWith('{')) return
+  try {
+    const o = JSON.parse(line)
+    const input = typeof o.input === 'number' ? o.input : 0
+    const cached = typeof o.cached === 'number' ? o.cached : 0
+    const output = typeof o.output === 'number' ? o.output : 0
+    // Bỏ qua lần gọi lỗi trước khi tiêu tốn token nào
+    if (o.ok === false && !input && !output) return
+    return {
+      session: typeof o.session === 'string' ? o.session : '',
+      row: { model: String(o.model || 'unknown'), calls: 1, fresh: Math.max(0, input - cached) + output, cached, output },
+    }
+  } catch {
+    // ignore malformed line
+  }
+}
+
+function addTokenRow(byModel: Map<string, TokenRow>, entry: TokenRow): void {
+  const model = entry.model
+  const row = byModel.get(model) ?? { model, calls: 0, fresh: 0, cached: 0, output: 0 }
+  row.calls += entry.calls
+  row.fresh += entry.fresh
+  row.cached += entry.cached
+  row.output += entry.output
+  byModel.set(model, row)
+}
+
+function updateLedgerCache(): boolean {
+  let fd: number | undefined
+  try {
+    fd = openSync(LEDGER_PATH, 'r')
+    const stat = fstatSync(fd)
+    const previous = ledgerCache.stat
+    if (previous && (stat.size < previous.size || stat.dev !== previous.dev || stat.ino !== previous.ino ||
+      (stat.size === previous.size && stat.mtimeMs !== previous.mtimeMs))) {
+      ledgerCache = createLedgerCache(stat)
+    }
+    ledgerCache.stat = stat
+    if (stat.size === ledgerCache.offset) return true
+
+    const buffer = Buffer.allocUnsafe(Math.min(LEDGER_CHUNK_SIZE, stat.size - ledgerCache.offset))
+    while (ledgerCache.offset < stat.size) {
+      const count = readSync(fd, buffer, 0, Math.min(buffer.length, stat.size - ledgerCache.offset), ledgerCache.offset)
+      if (count === 0) break
+      ledgerCache.offset += count
+      const lines = (ledgerCache.carry + ledgerCache.decoder.write(buffer.subarray(0, count))).split('\n')
+      ledgerCache.carry = lines.pop() ?? ''
+      for (const line of lines) {
+        const entry = parseLedgerLine(line)
+        if (!entry) continue
+        let sessionModels = ledgerCache.bySession.get(entry.session)
+        if (!sessionModels) {
+          sessionModels = new Map()
+          ledgerCache.bySession.set(entry.session, sessionModels)
+        }
+        addTokenRow(sessionModels, entry.row)
+        addTokenRow(ledgerCache.byModel, entry.row)
+      }
+    }
+    return true
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') ledgerCache = createLedgerCache()
+    return false
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd) } catch {}
+    }
+  }
+}
+
+export function readCodexLedger(sessionFilter?: string): { rows: TokenRow[]; totalFresh: number; totalCached: number; totalCalls: number } {
+  if (!updateLedgerCache()) return { rows: [], totalFresh: 0, totalCached: 0, totalCalls: 0 }
+
+  const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel
+  const byModel = new Map<string, TokenRow>()
+  for (const row of cachedModels?.values() ?? []) addTokenRow(byModel, row)
+
+  // Count a valid final record without a newline provisionally until the line is complete.
+  const pending = parseLedgerLine(ledgerCache.carry)
+  if (pending && (!sessionFilter || pending.session === sessionFilter)) {
+    addTokenRow(byModel, pending.row)
+  }
+
+  const rows = [...byModel.values()].sort((a, b) => b.fresh - a.fresh)
+  let totalFresh = 0
+  let totalCached = 0
+  let totalCalls = 0
+  for (const r of rows) {
+    totalFresh += r.fresh
+    totalCached += r.cached
+    totalCalls += r.calls
+  }
+
+  return { rows, totalFresh, totalCached, totalCalls }
+}

@@ -1,0 +1,452 @@
+#!/usr/bin/env node
+// mcp-server.mjs - Stdio MCP server exposing `codex_delegate` for Antigravity IDE.
+// Zero external dependencies (Node 18+ built-ins only) so the plugin works wherever it is copied.
+import { execFile, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
+const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
+const CONFIG_PATH = join(DATA_DIR, 'config.json')
+const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
+const RUNNING_PATH = join(DATA_DIR, 'running.json')
+const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
+
+const TIERS = ['easy', 'medium', 'hard']
+const DEFAULT_MODELS = {
+  easy: 'gpt-6-luna',
+  medium: 'gpt-6.2-astra',
+  hard: 'gpt-6.2-sol',
+}
+const DEFAULT_WRITE_MODELS = {
+  easy: 'gpt-6.2-astra',
+  medium: 'gpt-6.2-sol',
+  hard: 'gpt-6.2-sol',
+}
+const IS_WIN = process.platform === 'win32'
+const STALE_RUNNING_MS = 15 * 60 * 1000
+
+function updateRunningTasks(mutator) {
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    let list = []
+    try {
+      const parsed = JSON.parse(readFileSync(RUNNING_PATH, 'utf8'))
+      if (Array.isArray(parsed)) list = parsed
+    } catch {
+      list = []
+    }
+    const now = Date.now()
+    list = list.filter((item) => item && typeof item.startedAt === 'number' && now - item.startedAt < STALE_RUNNING_MS)
+    const next = mutator(list)
+    writeFileSync(RUNNING_PATH, JSON.stringify(next), 'utf8')
+  } catch {
+    // non-fatal
+  }
+}
+
+const DEBUG_ENABLED = process.env.CODEX_ROUTER_DEBUG === '1'
+
+function debugLog(entry) {
+  if (!DEBUG_ENABLED) return
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    appendFileSync(DEBUG_LOG_PATH, JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\n')
+  } catch {
+    // non-fatal
+  }
+}
+
+function normForCompare(p) {
+  let abs = resolve(p)
+  try {
+    if (existsSync(abs)) abs = realpathSync(abs)
+  } catch {
+    // keep resolved path if realpath fails
+  }
+  abs = normalize(abs).replace(/[\\/]+$/, '')
+  return IS_WIN ? abs.toLowerCase() : abs
+}
+
+function isInsideOrEqual(target, root) {
+  const t = normForCompare(target)
+  const r = normForCompare(root)
+  if (!r) return false
+  return t === r || t.startsWith(r + sep)
+}
+
+function readJsonSafe(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+function readOffState() {
+  try {
+    const v = readFileSync(OFF_PATH, 'utf8').trim()
+    return v === 'disabled' || v === 'auto' ? v : 'enabled'
+  } catch {
+    return 'enabled'
+  }
+}
+
+function getWorkspaceRoots(args) {
+  const roots = []
+  if (Array.isArray(args._workspaces)) {
+    for (const w of args._workspaces) {
+      if (typeof w === 'string' && w.trim()) roots.push(w.trim())
+    }
+  }
+  return roots
+}
+
+function resolveSessionId(args) {
+  // Trust the session id injected via PreToolUse overwrite.
+  if (typeof args._session === 'string' && /^[\w-]+$/.test(args._session)) {
+    return { id: args._session, source: 'overwrite' }
+  }
+  return { id: 'unknown', source: 'none' }
+}
+
+function runDelegate(argv, prompt) {
+  return new Promise((resolvePromise) => {
+    const child = spawn(process.execPath, argv, {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    let timeoutFallback
+    const MAX_BYTES = 4 * 1024 * 1024
+    let truncated = false
+
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdin.on('error', () => {})
+
+    child.stdout.on('data', (chunk) => {
+      if (stdout.length < MAX_BYTES) {
+        stdout += chunk
+      } else {
+        truncated = true
+      }
+    })
+    child.stderr.on('data', (chunk) => {
+      if (stderr.length < MAX_BYTES) stderr += chunk
+    })
+
+    const timer = setTimeout(() => {
+      if (settled) return
+      timeoutFallback = setTimeout(finishTimeout, 5000)
+      try {
+        if (IS_WIN) {
+          if (child.pid) execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {})
+        } else {
+          child.kill('SIGTERM')
+        }
+      } catch {}
+    }, 600000)
+
+    function finishTimeout() {
+      if (settled) return
+      settled = true
+      clearTimeout(timeoutFallback)
+      resolvePromise({ code: 124, stdout, stderr: stderr + '\ncodex_delegate timed out after 600s', truncated })
+    }
+
+    child.on('error', (err) => {
+      if (!settled && !timeoutFallback) {
+        settled = true
+        clearTimeout(timer)
+        resolvePromise({ code: 127, stdout, stderr: err.message, truncated })
+      }
+    })
+
+    child.on('close', (code) => {
+      if (timeoutFallback) {
+        finishTimeout()
+      } else if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        resolvePromise({ code: code ?? 1, stdout, stderr, truncated })
+      }
+    })
+
+    child.stdin.end(prompt)
+  })
+}
+
+async function handleCodexDelegate(args) {
+  const tier = TIERS.includes(args.tier) ? args.tier : 'medium'
+  const prompt = typeof args.prompt === 'string' ? args.prompt : ''
+  const task = typeof args.task === 'string' ? args.task : ''
+  const requestedCwd = typeof args.cwd === 'string' ? args.cwd.trim() : ''
+
+  const sessionInfo = resolveSessionId(args)
+  const workspaceRoots = getWorkspaceRoots(args)
+
+  debugLog({
+    event: 'codex_delegate_call',
+    tier,
+    task,
+    requestedCwd,
+    sessionSource: sessionInfo.source,
+    sessionId: sessionInfo.id,
+    workspaceRoots,
+    hasOverwriteSession: typeof args._session === 'string',
+    hasOverwriteWorkspaces: Array.isArray(args._workspaces),
+  })
+
+  if (!prompt.trim()) {
+    return {
+      isError: true,
+      content: [{ type: 'text', text: 'codex_delegate: thiếu nội dung prompt.' }],
+    }
+  }
+
+  // Enforce workspace boundary on cwd (especially critical when write mode is on).
+  if (workspaceRoots.length === 0) {
+    return {
+      isError: true,
+      content: [{
+        type: 'text',
+        text: 'codex_delegate: từ chối chạy vì không xác định được thư mục workspace hợp lệ (workspacePaths trống).',
+      }],
+    }
+  }
+
+  let targetCwd = workspaceRoots[0]
+  if (requestedCwd) {
+    targetCwd = isAbsolute(requestedCwd) ? resolve(requestedCwd) : resolve(workspaceRoots[0], requestedCwd)
+  }
+
+  // Always block access to ~/.gemini/codex-router flag directory.
+  if (isInsideOrEqual(targetCwd, DATA_DIR) || isInsideOrEqual(DATA_DIR, targetCwd)) {
+    return {
+      isError: true,
+      content: [{
+        type: 'text',
+        text: 'codex_delegate: từ chối chạy vì cwd chạm tới thư mục dữ liệu/cờ ~/.gemini/codex-router.',
+      }],
+    }
+  }
+
+  const allowed = workspaceRoots.some((root) => isInsideOrEqual(targetCwd, root))
+  if (!allowed) {
+    return {
+      isError: true,
+      content: [{
+        type: 'text',
+        text: `codex_delegate: từ chối chạy vì cwd ("${targetCwd}") nằm ngoài workspace đang mở (${workspaceRoots.join(', ')}).`,
+      }],
+    }
+  }
+
+  if (!existsSync(targetCwd)) {
+    return {
+      isError: true,
+      content: [{
+        type: 'text',
+        text: `codex_delegate: thư mục cwd không tồn tại: "${targetCwd}".`,
+      }],
+    }
+  }
+
+  // Fast-path check for user-disabled state before spawning child process.
+  const off = readOffState()
+  if (off === 'disabled') {
+    return {
+      isError: false,
+      content: [{
+        type: 'text',
+        text: '[codex is switched off by the user: nothing was sent to Codex. Do this task yourself and do not call codex_delegate again in this conversation unless the user turns Codex back on.]',
+      }],
+    }
+  }
+
+  const cfg = readJsonSafe(CONFIG_PATH) || {}
+  const argv = [
+    join(HERE, 'codex-delegate.mjs'),
+    '--tier', tier,
+    '--session', sessionInfo.id,
+    '--task', task,
+    '--cd', targetCwd,
+    '--ledger', LEDGER_PATH,
+  ]
+
+  const model = (typeof cfg[`${tier}_model`] === 'string' && cfg[`${tier}_model`].trim())
+    ? cfg[`${tier}_model`].trim()
+    : ''
+  const effort = cfg[`${tier}_effort`]
+  if (model) argv.push('--model', model)
+  if (typeof effort === 'string' && effort.trim()) argv.push('--effort', effort.trim())
+  if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
+    argv.push('--reserve', String(cfg.reserve_percent))
+  }
+
+  const runId = randomUUID()
+  let writeOn = false
+  if (sessionInfo.source === 'overwrite' && /^[\w-]+$/.test(sessionInfo.id)) {
+    try {
+      writeOn = readFileSync(join(DATA_DIR, 'write-mode', `${sessionInfo.id}.txt`), 'utf8').trim() === 'on'
+    } catch {}
+  }
+  const fallbackModel = (writeOn ? DEFAULT_WRITE_MODELS[tier] : DEFAULT_MODELS[tier]) || 'codex'
+  const displayModel = model || fallbackModel
+  updateRunningTasks((list) => [
+    ...list,
+    {
+      id: runId,
+      session: sessionInfo.id,
+      tier,
+      model: displayModel,
+      task: task || 'codex_delegate',
+      startedAt: Date.now(),
+    },
+  ])
+
+  let res
+  try {
+    res = await runDelegate(argv, prompt)
+  } finally {
+    updateRunningTasks((list) => list.filter((item) => item.id !== runId))
+  }
+  const cut = res.truncated ? '\n[output truncated at 4 MiB]' : ''
+  const text = (res.stdout.trim() || res.stderr.trim() || `codex_delegate failed (exit ${res.code})`) + cut
+
+  return {
+    isError: res.code !== 0,
+    content: [{ type: 'text', text }],
+  }
+}
+
+const TOOL_DEF = {
+  name: 'codex_delegate',
+  description:
+    'Giao việc đọc, phân tích, review hoặc soạn nháp cho Codex CLI để tiết kiệm hạn mức Antigravity. ' +
+    'Mặc định Codex chỉ đọc (read-only); công cụ không có tham số bật quyền sửa (chỉ người dùng bật được từ bảng điều khiển). ' +
+    'Xem luật phân việc chi tiết trong rules của plugin codex-router.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      tier: {
+        type: 'string',
+        enum: TIERS,
+        description: 'Mức độ khó: easy, medium hoặc hard.',
+      },
+      prompt: {
+        type: 'string',
+        description: 'Yêu cầu tự đủ ý cho Codex (Codex không thấy lịch sử hội thoại). Kết thúc bằng "Reply briefly."',
+      },
+      task: {
+        type: 'string',
+        description: 'Nhãn ngắn gọn mô tả công việc để ghi vào bảng thống kê.',
+      },
+      cwd: {
+        type: 'string',
+        description: 'Thư mục dự án Codex làm việc (bắt buộc nằm trong workspace đang mở; bỏ trống sẽ dùng thư mục gốc workspace).',
+      },
+    },
+    required: ['tier', 'prompt'],
+  },
+}
+
+function send(msg) {
+  process.stdout.write(JSON.stringify(msg) + '\n')
+}
+
+async function handleRequest(req) {
+  const { id, method, params } = req
+  // Notifications have no id
+  if (id === undefined || id === null) {
+    return
+  }
+
+  try {
+    if (method === 'initialize') {
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: params?.protocolVersion || '2024-11-05',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'codex-router', version: '0.1.0' },
+        },
+      })
+      return
+    }
+
+    if (method === 'ping') {
+      send({ jsonrpc: '2.0', id, result: {} })
+      return
+    }
+
+    if (method === 'tools/list') {
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: { tools: [TOOL_DEF] },
+      })
+      return
+    }
+
+    if (method === 'tools/call') {
+      if (params?.name !== 'codex_delegate') {
+        send({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: `Unknown tool: ${params?.name}` },
+        })
+        return
+      }
+      const result = await handleCodexDelegate(params?.arguments || {})
+      send({ jsonrpc: '2.0', id, result })
+      return
+    }
+
+    send({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32601, message: `Method not found: ${method}` },
+    })
+  } catch (err) {
+    send({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
+    })
+  }
+}
+
+let pending = 0
+let stdinClosed = false
+
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
+rl.on('line', (line) => {
+  const trimmed = line.trim()
+  if (!trimmed) return
+  let req
+  try {
+    req = JSON.parse(trimmed)
+  } catch {
+    return
+  }
+  pending += 1
+  void handleRequest(req).finally(() => {
+    pending -= 1
+    if (stdinClosed && pending === 0) process.exit(0)
+  })
+})
+
+rl.on('close', () => {
+  stdinClosed = true
+  if (pending === 0) process.exit(0)
+})

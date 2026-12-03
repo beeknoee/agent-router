@@ -1,0 +1,8 @@
+.vscode/**
+.agents/**
+src/**
+node_modules/**
+tsconfig.json
+PROMPT.md
+*.vsix
+**/*.map

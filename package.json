@@ -1,0 +1,119 @@
+{
+  "name": "codex-router",
+  "displayName": "Codex Router",
+  "description": "Giao việc đọc, phân tích, soạn nháp cho Codex CLI để tiết kiệm hạn mức Antigravity, kèm bảng điều khiển và theo dõi hạn mức.",
+  "version": "0.1.0",
+  "publisher": "beeknoee",
+  "author": "beeknoee",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/beeknoee/codex-router-ide-extension"
+  },
+  "bugs": {
+    "url": "https://github.com/beeknoee/codex-router-ide-extension/issues"
+  },
+  "homepage": "https://github.com/beeknoee/codex-router-ide-extension#readme",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/extension.js --sourcemap",
+    "build": "npm run typecheck && npm run bundle",
+    "vscode:prepublish": "npm run build",
+    "package": "npm run build && npx @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  },
+  "contributes": {
+    "antigravityPlugins": [
+      {
+        "name": "codex-router",
+        "path": "./plugins/codex-router",
+        "description": "Giao việc đọc, phân tích, soạn nháp cho Codex CLI để tiết kiệm hạn mức Antigravity."
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codex-router-sidebar",
+          "title": "Codex Router",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "codex-router-sidebar": [
+        {
+          "type": "webview",
+          "id": "codex-router.panel",
+          "name": "Bảng điều khiển"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "codex-router.openPanel",
+        "title": "Codex Router: Mở bảng điều khiển"
+      },
+      {
+        "command": "codex-router.refresh",
+        "title": "Codex Router: Làm mới hạn mức và thống kê"
+      }
+    ],
+    "configuration": {
+      "title": "Codex Router",
+      "properties": {
+        "codexRouter.reservePercent": {
+          "type": "number",
+          "default": 20,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Tự tạm dừng Codex khi hạn mức 5 giờ còn từ mức phần trăm này trở xuống (0 = không tự tắt)."
+        },
+        "codexRouter.easyModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model Codex cho mức easy (để trống = dùng mặc định của script: gpt-6-luna)."
+        },
+        "codexRouter.easyEffort": {
+          "type": "string",
+          "default": "",
+          "description": "Mức suy luận cho mức easy: low, medium, high, xhigh hoặc max (để trống = low)."
+        },
+        "codexRouter.mediumModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model Codex cho mức medium (để trống = dùng mặc định của script: gpt-6.2-astra)."
+        },
+        "codexRouter.mediumEffort": {
+          "type": "string",
+          "default": "",
+          "description": "Mức suy luận cho mức medium (để trống = medium)."
+        },
+        "codexRouter.hardModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model Codex cho mức hard (để trống = dùng mặc định của script: gpt-6.2-sol)."
+        },
+        "codexRouter.hardEffort": {
+          "type": "string",
+          "default": "",
+          "description": "Mức suy luận cho mức hard (để trống = high)."
+        }
+      }
+    }
+  }
+}

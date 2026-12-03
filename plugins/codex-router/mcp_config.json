@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "codex-router": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/bin/mcp-server.mjs"],
+      "tools": {
+        "codex_delegate": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

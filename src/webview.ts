@@ -1,0 +1,922 @@
+import { randomBytes } from 'node:crypto'
+import type { AgyLimits, CodexCliStatus, TokenRow } from './metrics'
+import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
+
+export interface PanelSnapshot {
+  codexStatus: CodexCliStatus
+  offState: OffState
+  guardOn: boolean
+  reservePercent: number
+  selectedSessionId: string
+  sessions: RecentSession[]
+  priorityOn: boolean
+  writeOn: boolean
+  codexLimits: CodexLimits
+  agyLimits: AgyLimits
+  tokenScope: 'session' | 'all'
+  running: RunningTask[]
+  authBusy: 'idle' | 'login' | 'logout'
+  loginUrl: string
+  ledger: {
+    rows: TokenRow[]
+    totalFresh: number
+    totalCached: number
+    totalCalls: number
+  }
+  notice?: string
+  updatedAt: number
+}
+
+export interface WebviewAssets {
+  cspSource: string
+  codexLogoUri: string
+  agyLogoUri: string
+}
+
+export function renderWebviewHtml(assets: WebviewAssets): string {
+  const nonce = randomBytes(16).toString('base64')
+  return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${assets.cspSource} data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';" />
+  <title>Codex Router</title>
+  <style nonce="${nonce}">
+    :root {
+      --cr-border: var(--vscode-panel-border, rgba(128,128,128,0.25));
+      --cr-card: var(--vscode-sideBarSectionHeader-background, rgba(128,128,128,0.08));
+      --cr-muted: var(--vscode-descriptionForeground, #888);
+      --cr-green: var(--vscode-charts-green, #3fb950);
+      --cr-yellow: var(--vscode-charts-yellow, #d29922);
+      --cr-red: var(--vscode-charts-red, #f85149);
+      --cr-blue: var(--vscode-charts-blue, #388bfd);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 10px;
+      color: var(--vscode-foreground);
+      font-family: var(--vscode-font-family, system-ui, sans-serif);
+      font-size: var(--vscode-font-size, 13px);
+      line-height: 1.4;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-weight: 600;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-weight: 500;
+      border: 1px solid var(--cr-border);
+    }
+    .badge.ok { color: var(--cr-green); border-color: var(--cr-green); }
+    .badge.warn { color: var(--cr-yellow); border-color: var(--cr-yellow); }
+    .badge.err { color: var(--cr-red); border-color: var(--cr-red); }
+    .btn {
+      background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
+      color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .btn:hover {
+      background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.35));
+    }
+    .section {
+      border: 1px solid var(--cr-border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      background: var(--cr-card);
+    }
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--cr-muted);
+      margin: 0 0 8px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .title-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .title-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .title-meta {
+      font-size: 10.5px;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--cr-muted);
+      font-weight: 400;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .collapse-btn {
+      background: transparent;
+      color: var(--cr-muted);
+      border: 1px solid transparent;
+      border-radius: 4px;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      font-size: 11px;
+      line-height: 1;
+    }
+    .collapse-btn:hover {
+      color: var(--vscode-foreground);
+      background: rgba(128,128,128,0.18);
+      border-color: var(--cr-border);
+    }
+    .short-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      padding: 2px 0;
+    }
+    .short-row + .short-row {
+      margin-top: 4px;
+      border-top: 1px solid rgba(128,128,128,0.1);
+      padding-top: 4px;
+    }
+    .short-group {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--vscode-foreground);
+      min-width: 48px;
+      flex-shrink: 0;
+    }
+    .short-items {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      justify-content: space-between;
+    }
+    .short-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1;
+      min-width: 0;
+    }
+    .short-label {
+      color: var(--cr-muted);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .short-track {
+      flex: 1;
+      min-width: 24px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(128,128,128,0.22);
+      overflow: hidden;
+    }
+    .short-pct {
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .brand-logo {
+      width: 15px;
+      height: 15px;
+      display: inline-block;
+      vertical-align: middle;
+      object-fit: contain;
+    }
+    .mini-btn {
+      background: transparent;
+      color: var(--vscode-textLink-foreground, var(--cr-blue));
+      border: 1px solid var(--cr-border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 10px;
+      text-transform: none;
+      letter-spacing: 0;
+      cursor: pointer;
+      line-height: 1.4;
+    }
+    .mini-btn:hover {
+      background: rgba(128,128,128,0.18);
+    }
+    .mini-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .mini-btn.danger {
+      color: var(--cr-muted);
+    }
+    .mini-btn.danger:hover {
+      color: var(--cr-red);
+      border-color: var(--cr-red);
+    }
+    .auth-box {
+      margin-bottom: 8px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      background: rgba(56, 139, 253, 0.12);
+      border-left: 3px solid var(--cr-blue);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .auth-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    body.vscode-dark .logo-mono,
+    body.vscode-high-contrast .logo-mono {
+      filter: invert(1);
+    }
+    .session-select {
+      width: 100%;
+      padding: 4px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--vscode-dropdown-border, var(--cr-border));
+      background: var(--vscode-dropdown-background, var(--vscode-input-background));
+      color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .muted { color: var(--cr-muted); font-size: 11px; }
+    .mt-4 { margin-top: 4px; }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(128,128,128,0.12);
+    }
+    .switch-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .switch-label { display: flex; flex-direction: column; }
+    .switch-name { font-weight: 500; font-size: 12px; }
+    .switch-sub { font-size: 11px; color: var(--cr-muted); }
+    .toggle {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1px solid var(--cr-border);
+      background: rgba(128,128,128,0.28);
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+      transition: background 0.15s ease;
+    }
+    .toggle::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.15s ease;
+    }
+    .toggle.on {
+      background: var(--cr-green);
+      border-color: var(--cr-green);
+    }
+    .toggle.on::after { transform: translateX(16px); }
+    .toggle.warn.on {
+      background: var(--cr-yellow);
+      border-color: var(--cr-yellow);
+    }
+    .toggle:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .alert {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      border-left: 3px solid var(--cr-yellow);
+      background: rgba(210, 153, 34, 0.12);
+    }
+    .alert.err {
+      border-left-color: var(--cr-red);
+      background: rgba(248, 81, 73, 0.12);
+    }
+    .bar-group { margin-bottom: 8px; }
+    .bar-group:last-child { margin-bottom: 0; }
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 3px;
+    }
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(128,128,128,0.22);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+    .bar-fill.green { background: var(--cr-green); }
+    .bar-fill.yellow { background: var(--cr-yellow); }
+    .bar-fill.red { background: var(--cr-red); }
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--cr-muted);
+      margin-top: 2px;
+    }
+    .group-label {
+      font-size: 11px;
+      font-weight: 600;
+      margin: 8px 0 4px 0;
+      color: var(--vscode-foreground);
+    }
+    .group-label:first-of-type { margin-top: 2px; }
+    .tabs {
+      display: inline-flex;
+      border: 1px solid var(--cr-border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .tab {
+      background: transparent;
+      color: var(--cr-muted);
+      border: none;
+      padding: 2px 7px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--vscode-button-background, var(--cr-blue));
+      color: var(--vscode-button-foreground, #fff);
+    }
+    .running-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .running-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 7px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      background: rgba(63, 185, 80, 0.12);
+      border-left: 3px solid var(--cr-green);
+    }
+    .running-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .running-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .running-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cr-green);
+      flex-shrink: 0;
+      animation: cr-pulse 1.1s ease-in-out infinite;
+    }
+    .running-elapsed {
+      font-variant-numeric: tabular-nums;
+      color: var(--cr-muted);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    @keyframes cr-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .quota-label {
+      font-weight: 600;
+    }
+    .quota-label.warn-blink {
+      color: var(--cr-yellow);
+      animation: cr-quota-blink 1.4s ease-in-out infinite;
+    }
+    .quota-label.crit-blink {
+      color: var(--cr-red);
+      animation: cr-quota-blink 0.95s ease-in-out infinite;
+    }
+    @keyframes cr-quota-blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+    th, td {
+      padding: 4px 2px;
+      border-bottom: 1px solid rgba(128,128,128,0.12);
+      text-align: right;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--cr-muted); font-weight: 500; }
+    tr.total td { font-weight: 600; border-bottom: none; }
+    .notice {
+      margin-bottom: 8px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      background: rgba(56, 139, 253, 0.14);
+      border-left: 3px solid var(--cr-blue);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"><div class="muted">Đang tải dữ liệu Codex Router...</div></div>
+  <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    const CODEX_LOGO = ${JSON.stringify(assets.codexLogoUri)};
+    const AGY_LOGO = ${JSON.stringify(assets.agyLogoUri)};
+    let lastData = null;
+    const savedUi = vscode.getState() || {};
+    let codexCompact = Boolean(savedUi.codexCompact);
+    let agyCompact = Boolean(savedUi.agyCompact);
+
+    function saveUiState() {
+      vscode.setState({ codexCompact, agyCompact });
+    }
+
+    function shortWinLabel(label) {
+      if (label === '5 giờ') return '5h';
+      if (label === 'Tuần') return 'Tuần';
+      return label;
+    }
+
+    function shortGroupLabel(name) {
+      if (name.includes('3P') || name.includes('bên thứ 3')) return '3P';
+      return name;
+    }
+
+    function chevronBtn(which, isCompact) {
+      const title = isCompact ? 'Mở rộng chi tiết' : 'Thu gọn (xem nhanh)';
+      const icon = isCompact ? '▾' : '▴';
+      return '<button class="collapse-btn" data-compact="' + which + '" title="' + title + '">' + icon + '</button>';
+    }
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtNum(n) {
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+      return String(n || 0);
+    }
+
+    function two(n) { return String(n).padStart(2, '0'); }
+
+    function hhmm(ms) {
+      const d = new Date(ms);
+      return two(d.getHours()) + ':' + two(d.getMinutes());
+    }
+
+    function cap(s) {
+      if (!s) return '';
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    function inText(ms, now) {
+      const m = Math.max(0, Math.round((ms - now) / 60000));
+      if (m >= 1440) return Math.floor(m / 1440) + ' ngày ' + Math.floor((m % 1440) / 60) + 'g';
+      if (m >= 60) return Math.floor(m / 60) + 'g ' + (m % 60) + 'p';
+      return m + 'p';
+    }
+
+    function resetLabel(resetsAt, now) {
+      if (!resetsAt) return 'chưa bắt đầu tính';
+      if (resetsAt <= now) return 'đã đặt lại';
+      return 'đặt lại sau ' + inText(resetsAt, now) + ' (' + hhmm(resetsAt) + ')';
+    }
+
+    function barClass(pct) {
+      if (pct <= 10) return 'red';
+      if (pct <= 30) return 'yellow';
+      return 'green';
+    }
+
+    function codexLeftPct(w, now) {
+      if (w.resetsAt && w.resetsAt <= now) return 100;
+      return Math.max(0, Math.min(100, Math.round(100 - w.used)));
+    }
+
+    function winName(m) {
+      if (m === 300) return '5 giờ';
+      if (m === 10080) return 'Tuần';
+      return m % 60 === 0 ? (m / 60) + ' giờ' : m + ' phút';
+    }
+
+    function shortSession(s) {
+      const ws = (s.workspacePaths && s.workspacePaths[0]) ? s.workspacePaths[0].split(/[\\\\/]/).filter(Boolean).pop() : '';
+      const label = s.title || ws || s.conversationId.slice(0, 8);
+      const time = s.updatedAt ? hhmm(s.updatedAt) : '';
+      return [label, time].filter(Boolean).join(' · ');
+    }
+
+    function updateElapsedTicks() {
+      const now = Date.now();
+      document.querySelectorAll('[data-started]').forEach((el) => {
+        const started = Number(el.getAttribute('data-started') || 0);
+        if (started > 0) {
+          const sec = Math.max(0, Math.floor((now - started) / 1000));
+          el.textContent = sec + 's';
+        }
+      });
+    }
+
+    setInterval(updateElapsedTicks, 1000);
+
+    function render(data) {
+      lastData = data;
+      const now = Date.now();
+      const isOff = data.offState !== 'enabled';
+      const isAuto = data.offState === 'auto';
+      const hasSession = Boolean(data.selectedSessionId);
+
+      let badgeHtml = '';
+      if (data.codexStatus === 'missing') {
+        badgeHtml = '<span class="badge err">chưa cài Codex</span>';
+      } else if (data.codexStatus === 'login') {
+        badgeHtml = '<span class="badge warn">chưa đăng nhập</span>';
+      } else if (data.offState === 'disabled') {
+        badgeHtml = '<span class="badge warn">Đã tắt</span>';
+      } else if (data.offState === 'auto') {
+        badgeHtml = '<span class="badge warn">Tự tạm dừng</span>';
+      } else {
+        badgeHtml = '<span class="badge ok">Đang bật</span>';
+      }
+
+      const noticeHtml = data.notice ? '<div class="notice">' + esc(data.notice) + '</div>' : '';
+
+      // Session selector
+      let sessionHtml = '';
+      if (data.sessions && data.sessions.length > 0) {
+        const opts = data.sessions.map(s =>
+          '<option value="' + esc(s.conversationId) + '"' + (s.conversationId === data.selectedSessionId ? ' selected' : '') + '>' +
+          esc(shortSession(s)) + '</option>'
+        ).join('');
+        sessionHtml =
+          '<select id="sessionSelect" class="session-select">' + opts + '</select>' +
+          '<div class="muted">Tự động chọn cuộc trò chuyện vừa hoạt động gần nhất.</div>';
+      } else {
+        sessionHtml = '<div class="muted">Chưa ghi nhận hội thoại nào. Hãy gửi 1 tin nhắn cho agent để tự nhận diện.</div>';
+      }
+
+      // Alerts for switches
+      let switchAlerts = '';
+      if (data.codexStatus === 'missing') {
+        switchAlerts += '<div class="alert err">Không tìm thấy lệnh <code>codex</code> trong PATH. Cài bằng <code>npm i -g @openai/codex</code> rồi khởi động lại IDE.</div>';
+      } else if (data.codexStatus === 'login') {
+        switchAlerts += '<div class="alert">Codex chưa đăng nhập. Hãy chạy <code>codex login</code> trong terminal.</div>';
+      }
+      if (isOff && isAuto) {
+        switchAlerts += '<div class="alert">Codex đang tự tạm dừng vì hạn mức 5 giờ còn ≤ ' + data.reservePercent + '%. Tắt công tắc "Tự tắt ≤' + data.reservePercent + '%" nếu bạn vẫn muốn dùng tiếp.</div>';
+      } else if (isOff && !isAuto) {
+        switchAlerts += '<div class="alert">Đã tắt giao việc cho Codex ở mọi hội thoại. Antigravity sẽ tự làm toàn bộ công việc.</div>';
+      }
+      if (!isOff && data.writeOn) {
+        switchAlerts += '<div class="alert">Chế độ Sửa đang BẬT cho hội thoại này: Codex được phép sửa file trong thư mục dự án (agent sẽ kiểm tra <code>git diff</code> sau khi giao).</div>';
+      }
+
+      // Codex limits + right-aligned compact header meta (e.g. "Team · Update 13:49")
+      const codexWins = [data.codexLimits.p, data.codexLimits.s].filter(Boolean);
+      const codexWarnThreshold = Math.max(20, Number(data.reservePercent) || 20);
+      const codexMinPct = codexWins.length > 0
+        ? Math.min(...codexWins.map(w => codexLeftPct(w, now)))
+        : null;
+      const codexQuotaCls = codexMinPct === null
+        ? ''
+        : codexMinPct <= 10
+          ? ' crit-blink'
+          : codexMinPct <= codexWarnThreshold
+            ? ' warn-blink'
+            : '';
+      const codexQuotaTip = codexMinPct !== null && codexMinPct <= codexWarnThreshold
+        ? 'Quota Codex sắp hết (mốc thấp nhất còn ' + codexMinPct + '%)'
+        : 'Quota Codex';
+      const codexMetaParts = [];
+      if (data.codexLimits.plan) codexMetaParts.push(cap(data.codexLimits.plan));
+      if (data.codexLimits.at) codexMetaParts.push('Update ' + hhmm(data.codexLimits.at));
+      const codexMetaHtml = codexMetaParts.length > 0
+        ? '<span class="title-meta">' + esc(codexMetaParts.join(' · ')) + '</span>'
+        : '';
+
+      // Login / Logout button right next to the Codex logo
+      let codexAuthBtnHtml = '';
+      if (data.codexStatus !== 'missing') {
+        if (data.authBusy === 'login') {
+          codexAuthBtnHtml = '<button class="mini-btn" disabled>Đang đăng nhập...</button>';
+        } else if (data.authBusy === 'logout') {
+          codexAuthBtnHtml = '<button class="mini-btn" disabled>Đang thoát...</button>';
+        } else if (data.codexStatus === 'ok') {
+          codexAuthBtnHtml = '<button class="mini-btn danger" data-action="codexLogout" title="Đăng xuất tài khoản Codex CLI">Logout</button>';
+        } else {
+          codexAuthBtnHtml = '<button class="mini-btn" data-action="codexLogin" title="Đăng nhập Codex CLI qua trình duyệt">Login</button>';
+        }
+      }
+
+      let codexAuthBoxHtml = '';
+      if (data.authBusy === 'login') {
+        codexAuthBoxHtml =
+          '<div class="auth-box">' +
+            '<div>Đang chờ đăng nhập Codex trên trình duyệt...</div>' +
+            '<div class="auth-actions">' +
+              (data.loginUrl
+                ? '<button class="btn" data-action="copyLoginUrl">Copy link</button>' +
+                  '<button class="btn" data-action="openLoginUrl">Mở trình duyệt</button>'
+                : '<span class="muted">Đang lấy link đăng nhập...</span>') +
+              '<button class="btn" data-action="cancelLogin">Huỷ</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      let codexLimitsHtml = '';
+      if (codexWins.length === 0) {
+        codexLimitsHtml = '<div class="muted">Chưa có số liệu (chạy Codex một lần trên máy này là có).</div>';
+      } else if (codexCompact) {
+        codexLimitsHtml = '<div class="short-row"><div class="short-items">' + codexWins.map(w => {
+          const pct = codexLeftPct(w, now);
+          const tip = winName(w.minutes) + ': còn ' + pct + '% · ' + resetLabel(w.resetsAt, now);
+          return '<span class="short-chip" title="' + esc(tip) + '">' +
+            '<span class="short-label">' + esc(shortWinLabel(winName(w.minutes))) + '</span>' +
+            '<span class="short-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></span>' +
+            '<span class="short-pct">' + pct + '%</span>' +
+          '</span>';
+        }).join('') + '</div></div>';
+      } else {
+        codexLimitsHtml = codexWins.map(w => {
+          const pct = codexLeftPct(w, now);
+          return '<div class="bar-group">' +
+            '<div class="bar-head"><span>' + esc(winName(w.minutes)) + '</span><span>còn ' + pct + '%</span></div>' +
+            '<div class="bar-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></div>' +
+            '<div class="bar-meta"><span>' + esc(resetLabel(w.resetsAt, now)) + '</span></div>' +
+          '</div>';
+        }).join('');
+      }
+
+      // Antigravity limits + right-aligned compact update time
+      const agyBuckets = (data.agyLimits && Array.isArray(data.agyLimits.buckets)) ? data.agyLimits.buckets : [];
+      const agyMinPct = agyBuckets.length > 0
+        ? Math.min(...agyBuckets.map(b => b.remainingPct))
+        : null;
+      const agyQuotaCls = agyMinPct === null
+        ? ''
+        : agyMinPct <= 10
+          ? ' crit-blink'
+          : agyMinPct <= 20
+            ? ' warn-blink'
+            : '';
+      const agyQuotaTip = agyMinPct !== null && agyMinPct <= 20
+        ? 'Quota Antigravity sắp hết (mốc thấp nhất còn ' + agyMinPct + '%)'
+        : 'Quota Antigravity';
+      const agyMetaHtml = data.agyLimits && data.agyLimits.at
+        ? '<span class="title-meta">Update ' + esc(hhmm(data.agyLimits.at)) + '</span>'
+        : '';
+
+      let agyLimitsHtml = '';
+      if (!data.agyLimits || !data.agyLimits.buckets || data.agyLimits.buckets.length === 0) {
+        agyLimitsHtml = '<div class="muted">' + esc(data.agyLimits?.error || 'Chưa đọc được hạn mức Antigravity.') + '</div>';
+      } else {
+        const grouped = {};
+        for (const b of data.agyLimits.buckets) {
+          if (!grouped[b.group]) grouped[b.group] = [];
+          grouped[b.group].push(b);
+        }
+        if (agyCompact) {
+          agyLimitsHtml = Object.entries(grouped).map(([groupName, list]) => {
+            const items = list.map(b => {
+              const tip = groupName + ' · ' + b.label + ': còn ' + b.remainingPct + '% · ' + resetLabel(b.resetsAt, now);
+              return '<span class="short-chip" title="' + esc(tip) + '">' +
+                '<span class="short-label">' + esc(shortWinLabel(b.label)) + '</span>' +
+                '<span class="short-track"><div class="bar-fill ' + barClass(b.remainingPct) + '" data-pct="' + b.remainingPct + '"></div></span>' +
+                '<span class="short-pct">' + b.remainingPct + '%</span>' +
+              '</span>';
+            }).join('');
+            return '<div class="short-row">' +
+              '<span class="short-group" title="' + esc(groupName) + '">' + esc(shortGroupLabel(groupName)) + '</span>' +
+              '<div class="short-items">' + items + '</div>' +
+            '</div>';
+          }).join('');
+        } else {
+          agyLimitsHtml = Object.entries(grouped).map(([groupName, list]) => {
+            const bars = list.map(b =>
+              '<div class="bar-group">' +
+                '<div class="bar-head"><span>' + esc(b.label) + '</span><span>còn ' + b.remainingPct + '%</span></div>' +
+                '<div class="bar-track"><div class="bar-fill ' + barClass(b.remainingPct) + '" data-pct="' + b.remainingPct + '"></div></div>' +
+                '<div class="bar-meta"><span>' + esc(resetLabel(b.resetsAt, now)) + '</span></div>' +
+              '</div>'
+            ).join('');
+            return '<div class="group-label">' + esc(groupName) + '</div>' + bars;
+          }).join('');
+        }
+      }
+
+      // Realtime running commands in Token Codex section
+      const runningList = (data.running || []).filter(r =>
+        data.tokenScope === 'all' || !data.selectedSessionId || r.session === data.selectedSessionId
+      );
+      let runningHtml = '';
+      if (runningList.length > 0) {
+        runningHtml = '<div class="running-list">' + runningList.map(r => {
+          const sec = Math.max(0, Math.floor((now - r.startedAt) / 1000));
+          const label = (r.task || 'codex_delegate') + ' (' + r.tier + ' · ' + r.model + ')';
+          return '<div class="running-item">' +
+            '<div class="running-left">' +
+              '<span class="running-dot"></span>' +
+              '<span class="running-text" title="' + esc(label) + '">Đang gọi: ' + esc(label) + '</span>' +
+            '</div>' +
+            '<span class="running-elapsed" data-started="' + r.startedAt + '">' + sec + 's</span>' +
+          '</div>';
+        }).join('') + '</div>';
+      }
+
+      // Token table
+      let tokenHtml = '';
+      if (!data.ledger || data.ledger.rows.length === 0) {
+        tokenHtml = runningHtml
+          ? ''
+          : '<div class="muted">Chưa có lần gọi Codex nào' + (data.tokenScope === 'session' ? ' trong hội thoại này.' : '.') + '</div>';
+      } else {
+        const bodyRows = data.ledger.rows.map(r =>
+          '<tr>' +
+            '<td>' + esc(r.model) + '</td>' +
+            '<td>' + fmtNum(r.fresh) + '</td>' +
+            '<td>' + fmtNum(r.cached) + '</td>' +
+            '<td>' + r.calls + '</td>' +
+          '</tr>'
+        ).join('');
+        tokenHtml =
+          '<table>' +
+            '<thead><tr><th>Model</th><th>Token mới</th><th>Cache</th><th>Lần</th></tr></thead>' +
+            '<tbody>' + bodyRows +
+              '<tr class="total"><td>Tổng</td><td>' + fmtNum(data.ledger.totalFresh) + '</td><td>' + fmtNum(data.ledger.totalCached) + '</td><td>' + data.ledger.totalCalls + '</td></tr>' +
+            '</tbody>' +
+          '</table>' +
+          '<div class="muted mt-4">Token mới = max(0, input − cached) + output.</div>';
+      }
+
+      document.getElementById('root').innerHTML =
+        '<div class="header">' +
+          '<div class="title">Codex Router ' + badgeHtml + '</div>' +
+          '<button class="btn" id="btnRefresh">Làm mới</button>' +
+        '</div>' +
+        noticeHtml +
+        '<div class="section">' +
+          '<div class="section-title"><span>Hội thoại đang chọn</span></div>' +
+          sessionHtml +
+        '</div>' +
+        '<div class="section">' +
+          '<div class="section-title"><span>Công tắc điều khiển</span></div>' +
+          '<div class="switch-row">' +
+            '<div class="switch-label"><span class="switch-name">Codex bật / tắt</span><span class="switch-sub">Áp dụng mọi hội thoại</span></div>' +
+            '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="Bật/tắt giao việc cho Codex"></button>' +
+          '</div>' +
+          '<div class="switch-row">' +
+            '<div class="switch-label"><span class="switch-name">Ưu tiên Codex</span><span class="switch-sub">Theo hội thoại · giao cả việc khó</span></div>' +
+            '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="Chèn ghi chú ưu tiên Codex"></button>' +
+          '</div>' +
+          '<div class="switch-row">' +
+            '<div class="switch-label"><span class="switch-name">Tự tắt ≤ ' + data.reservePercent + '%</span><span class="switch-sub">Mọi hội thoại · giữ phần hạn mức 5h</span></div>' +
+            '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="Tự tạm dừng khi hạn mức 5h thấp"></button>' +
+          '</div>' +
+          '<div class="switch-row">' +
+            '<div class="switch-label"><span class="switch-name">Chế độ: ' + (data.writeOn ? 'Sửa' : 'Đọc') + '</span><span class="switch-sub">Theo hội thoại · mặc định chỉ đọc</span></div>' +
+            '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="Cho phép Codex sửa file trong dự án"></button>' +
+          '</div>' +
+          switchAlerts +
+        '</div>' +
+        '<div class="section">' +
+          '<div class="section-title">' +
+            '<span class="title-left"><span class="quota-label' + codexQuotaCls + '" title="' + esc(codexQuotaTip) + '">Quota</span> <img class="brand-logo logo-mono" src="' + CODEX_LOGO + '" alt="Codex" title="Codex" /> ' + codexAuthBtnHtml + '</span>' +
+            '<span class="title-right">' + codexMetaHtml + chevronBtn('codex', codexCompact) + '</span>' +
+          '</div>' +
+          codexAuthBoxHtml +
+          codexLimitsHtml +
+        '</div>' +
+        '<div class="section">' +
+          '<div class="section-title">' +
+            '<span class="title-left"><span class="quota-label' + agyQuotaCls + '" title="' + esc(agyQuotaTip) + '">Quota</span> <img class="brand-logo" src="' + AGY_LOGO + '" alt="Antigravity" title="Antigravity" /></span>' +
+            '<span class="title-right">' + agyMetaHtml + chevronBtn('agy', agyCompact) + '</span>' +
+          '</div>' +
+          agyLimitsHtml +
+        '</div>' +
+        '<div class="section">' +
+          '<div class="section-title">' +
+            '<span>Token Codex</span>' +
+            '<div class="tabs">' +
+              '<button class="tab ' + (data.tokenScope === 'session' ? 'active' : '') + '" data-scope="session">Hội thoại</button>' +
+              '<button class="tab ' + (data.tokenScope === 'all' ? 'active' : '') + '" data-scope="all">Tất cả</button>' +
+            '</div>' +
+          '</div>' +
+          runningHtml +
+          tokenHtml +
+        '</div>';
+
+      document.querySelectorAll('.bar-fill[data-pct]').forEach((el) => {
+        const pct = Number(el.dataset.pct);
+        el.style.width = pct + '%';
+      });
+
+      document.getElementById('btnRefresh')?.addEventListener('click', () => {
+        vscode.postMessage({ type: 'refresh' });
+      });
+
+      document.getElementById('sessionSelect')?.addEventListener('change', (e) => {
+        vscode.postMessage({ type: 'selectSession', sessionId: e.target.value });
+      });
+
+      document.querySelectorAll('[data-action]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const type = el.getAttribute('data-action');
+          if (type === 'toggleWrite' || type === 'togglePriority') {
+            vscode.postMessage({ type, sessionId: data.selectedSessionId });
+          } else {
+            vscode.postMessage({ type });
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-scope]').forEach((el) => {
+        el.addEventListener('click', () => {
+          vscode.postMessage({ type: 'setScope', scope: el.getAttribute('data-scope') });
+        });
+      });
+
+      document.querySelectorAll('[data-compact]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const which = el.getAttribute('data-compact');
+          if (which === 'codex') codexCompact = !codexCompact;
+          else if (which === 'agy') agyCompact = !agyCompact;
+          saveUiState();
+          if (lastData) render(lastData);
+        });
+      });
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'state') {
+        render(event.data.payload);
+      }
+    });
+
+    vscode.postMessage({ type: 'ready' });
+  </script>
+</body>
+</html>`
+}

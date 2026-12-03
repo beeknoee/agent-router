@@ -1,0 +1,23 @@
+{
+  "codex-router": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node bin/hooks.mjs pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node bin/hooks.mjs pre-invocation",
+        "timeout": 10
+      }
+    ]
+  }
+}
