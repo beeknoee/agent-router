@@ -1,49 +1,54 @@
-# Codex Router IDE Extension (cho Antigravity IDE)
+# Codex Router IDE Extension (for Antigravity IDE)
 
-Tiện ích VS Code (`.vsix`) dành cho **Antigravity IDE 2.9.0** (nền VS Code 1.107.0): giúp agent của Antigravity tự động giao các công việc đọc, tìm kiếm, phân tích, review và soạn nháp cho **Codex CLI** (mặc định **chỉ đọc**) để tiết kiệm hạn mức Antigravity, đồng thời cung cấp thanh trạng thái và bảng điều khiển ở thanh bên để bật/tắt công tắc và theo dõi hạn mức hai bên.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Antigravity IDE](https://img.shields.io/badge/Antigravity%20IDE-2.9.0%2B-blueviolet)](#requirements)
 
-Kho mã nguồn: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/codex-router-ide-extension) · Dựa trên ý tưởng và bộ script lõi của [beeknoee/codex-router](https://github.com/beeknoee/codex-router) (MIT).
+**English** | [Tiếng Việt](README.vi.md)
 
-## Tính năng chính
+A VS Code extension (`.vsix`) for **Antigravity IDE 2.9.0+** (VS Code 1.107.0+ base) that lets the Antigravity agent automatically delegate heavy read, search, analysis, review, and drafting tasks to **Codex CLI** (**read-only** by default) to save your Antigravity quota, paired with a Status Bar indicator and Sidebar Control Panel to toggle switches and monitor both quotas in real time.
 
-- **Công cụ `codex_delegate` (MCP stdio):** Tự động đăng ký cho agent Antigravity thông qua plugin đóng kèm (`contributes.antigravityPlugins`, đồng thời tự đồng bộ sang `~/.gemini/config/plugins/codex-router/` khi kích hoạt để hoạt động ở mọi workspace). Nhận `tier` (`easy` | `medium` | `hard`), `prompt`, `task`, `cwd`. **Không có tham số bật quyền sửa file.**
-- **Luật phân việc tự động (`rules/AGENTS.md`):** Hướng dẫn agent tự giao các việc đọc/phân tích/soạn nháp nặng (> ~3k token), chọn 3 tầng độ khó, gom câu hỏi để tối ưu chi phí cố định (~20k token input/lần gọi), luôn kiểm chứng lại trích dẫn của Codex và không đưa bí mật vào prompt.
-- **Bảng điều khiển ở thanh bên (Sidebar Webview):**
-  - **Hội thoại đang chọn:** Hiển thị tên thật của cuộc trò chuyện (tự động nhảy theo cuộc trò chuyện vừa nhắn tin gần nhất).
-  - **4 công tắc:**
-    - **Codex bật / tắt** *(mọi hội thoại)*: tắt cứng không gửi gì cho Codex.
-    - **Ưu tiên Codex** *(theo hội thoại)*: chèn ghi chú ẩn qua hook `PreInvocation` (đúng **1 lần mỗi lượt** ở `invocationNum === 0`) khi Codex đang bật, khuyến khích agent giao nhiều việc hơn kể cả mức `hard`.
-    - **Tự tắt ≤ 20%** *(mọi hội thoại)*: tự tạm dừng khi hạn mức 5 giờ của Codex còn ≤ ngưỡng giữ lại (mặc định 20%), tự bật lại khi hạn mức đặt lại. Tắt công tắc này nếu muốn dùng hết hạn mức.
-    - **Chế độ Đọc / Sửa** *(theo hội thoại, mặc định Chỉ đọc)*: chỉ người dùng mới bật được chế độ Sửa (`-s workspace-write`), khi bật sẽ tự động ưu tiên model mạnh (`gpt-6.2-sol` high cho `hard`/`medium`, `gpt-6.2-astra` high cho `easy`).
-  - **Thanh Quota (có nút thu gọn / mở rộng `▴` / `▾` và chế độ thu gọn `Short`):**
-    - Tự động nhấp nháy chữ **Quota** màu vàng (≤ 20%) hoặc đỏ (≤ 10%) khi mốc 5 giờ hoặc Tuần sắp hết.
-    - **Codex:** mốc 5 giờ và Tuần (đọc từ `~/.codex/sessions`), kèm gói và giờ cập nhật cùng hàng tiêu đề, nút **Login / Logout** ngay cạnh logo (tự mở trình duyệt + nút **Copy link** khi chờ đăng nhập).
-    - **Antigravity:** mốc 5 giờ và Tuần cho 2 nhóm model (Gemini và Model bên thứ 3 `3P`, đọc từ `agy usage --json`), xử lý mốc năm 1970 là "chưa bắt đầu tính".
-  - **Bảng token Codex (realtime):** hiển thị lệnh Codex đang chạy kèm bộ đếm giây tức thì, thống kê theo từng model từ `~/.gemini/codex-router/ledger.jsonl` (token mới = `max(0, input − cached) + output`, token cache, số lần gọi), lọc theo hội thoại hoặc xem tất cả.
-- **Thanh trạng thái (Status Bar):** Hiển thị ngắn gọn (ví dụ `Codex 5h 83%`, `Codex: Đã tắt`, `Codex: Tạm dừng`), kèm `(chưa đăng nhập)` hoặc `(chưa cài Codex)` khi cần. Bấm vào để mở bảng bên.
+Repository: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/codex-router-ide-extension) · Inspired by and built on core scripts from [beeknoee/codex-router](https://github.com/beeknoee/codex-router) (MIT).
 
-## Yêu cầu
+## Key Features
 
-- **Antigravity IDE 2.9.0+** (Windows 11; các hệ điều hành khác chưa được kiểm thử trực tiếp).
-- **Node.js 18 trở lên** trong `PATH`.
-- **Codex CLI** đã cài và đăng nhập:
+- **`codex_delegate` MCP Tool (stdio):** Automatically registered for the Antigravity agent via the bundled plugin (`contributes.antigravityPlugins`, auto-synced to `~/.gemini/config/plugins/codex-router/` on activation so it works across all workspaces). Accepts `tier` (`easy` | `medium` | `hard`), `prompt`, `task`, and `cwd`. **Exposes no parameter to enable file writes.**
+- **Automatic Delegation Rules (`rules/AGENTS.md`):** Guides the agent to offload read/analysis/drafting work (> ~3k tokens), pick the right difficulty tier, batch related questions to amortize the ~20k-token fixed input overhead, verify all Codex citations, and never include secrets in prompts.
+- **Sidebar Control Panel (Webview):**
+  - **Active Conversation Selector:** Displays real conversation titles and automatically tracks the most recently active chat.
+  - **4 Switches:**
+    - **Codex On / Off** *(global)*: Hard-disables delegation across all conversations.
+    - **Codex Priority** *(per conversation)*: Injects an ephemeral reminder via the `PreInvocation` hook (once per turn at `invocationNum === 0`) when Codex is enabled, encouraging the agent to offload more work including `hard` tasks.
+    - **Auto-pause ≤ 20%** *(global)*: Automatically pauses delegation when your 5-hour Codex quota drops to or below the reserve threshold (default `20%`), and resumes once the window resets. Turn off to use the full quota.
+    - **Read / Write Mode** *(per conversation, Read-only by default)*: Only the user can enable Write mode (`-s workspace-write`). When enabled, it automatically upgrades models for safer edits (`gpt-6.2-sol` high for `hard`/`medium`, `gpt-6.2-astra` high for `easy`).
+  - **Live Quota Bars (collapsible `▴` / `▾` + compact `Short` mode):**
+    - Flashes the **Quota** label in yellow (≤ 20%) or red (≤ 10%) when either the 5-hour or Weekly window is running low.
+    - **Codex:** 5-hour and Weekly limits (read from `~/.codex/sessions`), plan badge, last-updated timestamp, and inline **Login / Logout** button (opens browser + provides **Copy link** while waiting for auth).
+    - **Antigravity:** 5-hour and Weekly limits for both Gemini and 3rd-party (`3P`) model groups (read from `agy usage --json`), cleanly handling epoch-1970 reset times as "not started yet".
+  - **Real-time Codex Token Ledger:** Shows active Codex commands with a live elapsed-seconds timer and per-model usage stats from `~/.gemini/codex-router/ledger.jsonl` (fresh tokens = `max(0, input − cached) + output`, cached tokens, call count), filterable by current conversation or all.
+- **Status Bar Indicator:** Compact live status (e.g. `Codex 5h 83%`, `Codex: Off`, `Codex: Paused`), with login/install hints when needed. Click to open the sidebar panel.
+
+## Requirements
+
+- **Antigravity IDE 2.9.0+** (tested on Windows 11; macOS/Linux not yet directly tested).
+- **Node.js 18+** in `PATH`.
+- **Codex CLI** installed and signed in:
 
 ```powershell
 npm i -g @openai/codex
 codex login
 ```
 
-## Cài đặt
+## Installation
 
-Từ file `.vsix` đã đóng gói:
+### From a `.vsix` package
 
 ```powershell
 antigravity-ide --install-extension codex-router-0.1.0.vsix
 ```
 
-Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.1.0.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.1.0.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
 
-### Tự build từ mã nguồn
+### Build from source
 
 ```powershell
 git clone https://github.com/beeknoee/codex-router-ide-extension.git
@@ -52,39 +57,42 @@ npm install
 npm run package
 ```
 
-## Cấu hình
+## Configuration
 
-Mở **Settings** và tìm `Codex Router` (`codexRouter.*`):
-- `codexRouter.reservePercent` (mặc định `20`): ngưỡng phần trăm hạn mức 5 giờ giữ lại cho người dùng (`0` = không tự tạm dừng).
-- `codexRouter.easyModel`, `codexRouter.easyEffort` (mặc định `gpt-6-luna`, `low`).
-- `codexRouter.mediumModel`, `codexRouter.mediumEffort` (mặc định `gpt-6.2-astra`, `medium`).
-- `codexRouter.hardModel`, `codexRouter.hardEffort` (mặc định `gpt-6.2-sol`, `high`).
+Open **Settings** and search for `Codex Router` (`codexRouter.*`):
 
-## Dữ liệu và an toàn
+- `codexRouter.reservePercent` (default `20`): 5-hour Codex quota percentage reserved for manual use (`0` = never auto-pause).
+- `codexRouter.easyModel`, `codexRouter.easyEffort` (default `gpt-6-luna`, `low`).
+- `codexRouter.mediumModel`, `codexRouter.mediumEffort` (default `gpt-6.2-astra`, `medium`).
+- `codexRouter.hardModel`, `codexRouter.hardEffort` (default `gpt-6.2-sol`, `high`).
 
-Toàn bộ cờ và sổ ghi nằm trong `~/.gemini/codex-router/`:
+## Data & Safety
+
+All state flags and logs are stored locally under `~/.gemini/codex-router/`:
+
 - `codex-off.txt` (`enabled` / `disabled` / `auto`)
 - `codex-guard.txt` (`on` / `off`)
-- `write-mode/<mã-hội-thoại>.txt` (`on` / `off`)
-- `codex-priority/<mã-hội-thoại>.txt` (`on` / `off`)
+- `write-mode/<conversation-id>.txt` (`on` / `off`)
+- `codex-priority/<conversation-id>.txt` (`on` / `off`)
 - `ledger.jsonl`, `config.json`, `active-session.json`, `recent-sessions.json`
 
-Các lớp bảo vệ:
-1. **Mặc định chỉ đọc:** `codex-delegate.mjs` luôn chạy `-s read-only` trừ khi người dùng bật công tắc Sửa cho đúng hội thoại đó. Công cụ MCP không có tham số bật quyền sửa.
-2. **Ràng buộc `cwd` theo workspace:** Hook `PreToolUse` luôn ghi đè `_session` và `_workspaces` bằng giá trị thật của Antigravity; máy chủ MCP từ chối mọi `cwd` nằm ngoài `workspacePaths` hoặc chạm tới `~/.gemini/codex-router`.
-3. **Chặn agent tự sửa file cờ:** Hook `PreToolUse` từ chối mọi lệnh ghi/sửa file và lệnh terminal nhắm vào `~/.gemini/codex-router/`.
-4. **An toàn shell trên Windows:** Giữ nguyên cơ chế lọc ký tự đặc biệt `" % & | < > ^` và dấu huyền khi gọi shim `codex.cmd`; prompt luôn truyền qua `stdin`.
-5. **Quyền riêng tư:** Mọi nội dung gửi cho Codex đều đi qua OpenAI. Luật phân việc cấm agent đưa bí mật (`.env`, mật khẩu, token, khoá API) vào prompt.
+Security layers:
 
-## Hạn chế đã biết & những gì chưa làm được
+1. **Read-only by default:** `codex-delegate.mjs` always runs with `-s read-only` unless the user explicitly enables Write mode for that conversation. The MCP tool has no write-enable parameter.
+2. **Workspace-scoped `cwd`:** The `PreToolUse` hook overrides `_session` and `_workspaces` with Antigravity's real values; the MCP server rejects any `cwd` outside `workspacePaths` or targeting `~/.gemini/codex-router`.
+3. **Flag-tampering protection:** The `PreToolUse` hook blocks file-write tools and terminal commands targeting `~/.gemini/codex-router/`.
+4. **Windows shell safety:** Sanitizes special shell characters (`" % & | < > ^` and backticks) when invoking `codex.cmd`; prompts are always piped via `stdin`.
+5. **Privacy:** Prompts sent to Codex go through OpenAI. Delegation rules forbid passing secrets (`.env`, passwords, tokens, API keys) to Codex.
 
-- **Không có tỷ lệ % Antigravity so với Codex:** File `transcript.jsonl` của Antigravity không lưu số token, nên bảng chỉ thống kê token phía Codex và hiển thị thanh hạn mức riêng cho từng bên.
-- **Không chèn chip/thẻ vào trong khung chat:** Antigravity IDE chưa có API chèn giao diện vào thanh nhập khung chat, nên giao diện được đặt ở thanh trạng thái và thanh bên (Activity Bar).
-- **Chặn agent sửa cờ qua terminal không kín tuyệt đối:** Hook `PreToolUse` chặn kín các công cụ sửa file (`write_file`, `edit_file`...) thông qua đường dẫn chuẩn hoá, nhưng với `run_command` chỉ kiểm tra chuỗi lệnh (`CommandLine`). Một agent cố tình lách (như chạy script gián tiếp hoặc mã hoá chuỗi) vẫn có thể vượt qua lớp chặn terminal.
-- **Hội thoại mới cần 1 lượt hoạt động để hiện trong dropdown:** Bảng điều khiển nhận danh sách hội thoại từ file `active-session.json` / `recent-sessions.json` do hook ghi lại; do đó một hội thoại hoàn toàn mới chưa gửi tin nào sẽ chưa xuất hiện trong danh sách chọn.
-- **Độ tươi của hạn mức Codex:** Số liệu hạn mức Codex đọc từ `~/.codex/sessions`, nên chỉ mới đến lần chạy Codex gần nhất trên máy.
-- **Phạm vi kiểm thử:** Được phát triển và kiểm thử trên Windows 11 với Antigravity IDE 2.9.0; chưa kiểm thử thực tế trên macOS hoặc Linux.
+## Known Limitations
 
-## Giấy phép
+- **No Antigravity-vs-Codex token percentage:** Antigravity's `transcript.jsonl` does not record token counts, so the panel tracks Codex tokens and displays each side's quota bars separately.
+- **No inline chat-box chips:** Antigravity IDE does not expose an API to inject controls into the chat input box; controls live in the Status Bar and Activity Bar sidebar instead.
+- **Terminal-command flag guard is best-effort:** `PreToolUse` strictly blocks file-editing tools via normalized paths, while `run_command` checks the `CommandLine` string.
+- **New conversations need 1 turn to appear:** The conversation dropdown reads `active-session.json` / `recent-sessions.json` written by hooks, so a brand-new conversation appears after its first message.
+- **Codex quota freshness:** Quota numbers are read from `~/.codex/sessions`, reflecting the most recent Codex run on your machine.
+- **Tested platform:** Built and verified on Windows 11 with Antigravity IDE 2.9.0; macOS and Linux have not yet been tested.
+
+## License
 
 [MIT](LICENSE) © 2026 beeknoee.
