@@ -2,7 +2,7 @@
   "name": "codex-router",
   "displayName": "Codex Router",
   "description": "%ext.description%",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "beeknoee",
   "author": "beeknoee",
   "license": "MIT",

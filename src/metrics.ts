@@ -1,5 +1,5 @@
 import { ChildProcess, execFile, spawn } from 'node:child_process'
-import { Stats, closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { Stats, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -7,6 +7,13 @@ import { HOST_STRINGS, Lang } from './i18n'
 import { CodexLimits, LEDGER_PATH } from './state'
 
 export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
+
+export interface CodexAccountInfo {
+  email?: string
+  name?: string
+  plan?: string
+  authMode?: string
+}
 
 export interface AgyBucket {
   id: string
@@ -54,6 +61,44 @@ export async function checkCodexStatus(pluginBinDir: string): Promise<CodexCliSt
   const word = r.stdout.trim()
   if (word === 'ok' || word === 'login' || word === 'missing') return word
   return 'unknown'
+}
+
+export function readCodexAccount(): CodexAccountInfo {
+  try {
+    const authPath = join(homedir(), '.codex', 'auth.json')
+    const raw = readFileSync(authPath, 'utf8')
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const authMode = typeof parsed.auth_mode === 'string' ? parsed.auth_mode : undefined
+    const tokens = (parsed.tokens && typeof parsed.tokens === 'object')
+      ? (parsed.tokens as Record<string, unknown>)
+      : undefined
+    const idToken = typeof tokens?.id_token === 'string'
+      ? tokens.id_token
+      : (typeof parsed.id_token === 'string' ? parsed.id_token : '')
+
+    if (idToken) {
+      const parts = idToken.split('.')
+      if (parts.length >= 2) {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4))
+        const payload = JSON.parse(Buffer.from(b64 + pad, 'base64').toString('utf8')) as Record<string, unknown>
+        const email = typeof payload.email === 'string' ? payload.email.trim() : undefined
+        const name = typeof payload.name === 'string' ? payload.name.trim() : undefined
+        const authClaim = payload['https://api.openai.com/auth']
+        const plan = (authClaim && typeof authClaim === 'object' && typeof (authClaim as Record<string, unknown>).chatgpt_plan_type === 'string')
+          ? String((authClaim as Record<string, unknown>).chatgpt_plan_type).trim()
+          : undefined
+        return { email, name, plan, authMode }
+      }
+    }
+
+    if (authMode === 'apikey' || Boolean(parsed.OPENAI_API_KEY)) {
+      return { authMode: 'apikey' }
+    }
+    return { authMode }
+  } catch {
+    return {}
+  }
 }
 
 export interface LoginHandle {

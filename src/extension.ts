@@ -5,11 +5,13 @@ import { join } from 'node:path'
 import { HOST_STRINGS, Lang, resolveLang } from './i18n'
 import {
   AgyLimits,
+  CodexAccountInfo,
   CodexCliStatus,
   LoginHandle,
   checkAntigravityLimits,
   checkCodexLimits,
   checkCodexStatus,
+  readCodexAccount,
   readCodexLedger,
   runCodexLogout,
   startCodexLogin,
@@ -47,6 +49,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private watchDebounce?: NodeJS.Timeout
 
   private codexStatus: CodexCliStatus = 'unknown'
+  private codexAccount: CodexAccountInfo = {}
   private codexLimits: CodexLimits = { at: 0, plan: '' }
   private agyLimits: AgyLimits = { at: 0, buckets: [] }
   private sessions: RecentSession[] = []
@@ -55,6 +58,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private lastSeenActiveId = ''
   private tokenScope: 'session' | 'all' = 'session'
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
+  private refreshing = false
   private loginUrl = ''
   private loginHandle?: LoginHandle
   private lastNotice = ''
@@ -169,6 +173,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       checkAntigravityLimits(lang),
     ])
     this.codexStatus = status
+    this.codexAccount = status === 'ok' ? readCodexAccount() : {}
     this.agyLimits = agy
     this.updateStatusBar()
     this.pushState()
@@ -222,6 +227,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     return {
       lang: this.getLang(),
       codexStatus: this.codexStatus,
+      codexAccount: this.codexAccount,
+      refreshing: this.refreshing,
       offState,
       guardOn,
       reservePercent: this.getReservePercent(),
@@ -284,9 +291,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           }
           break
         case 'refresh':
+          this.refreshing = true
           this.showNotice(t.noticeRefreshing)
           this.pushState()
-          await this.refreshAll()
+          try {
+            await this.refreshAll()
+          } finally {
+            this.refreshing = false
+          }
           this.showNotice(t.noticeRefreshed)
           this.pushState()
           break

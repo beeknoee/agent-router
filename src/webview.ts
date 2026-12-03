@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { Lang, WEBVIEW_STRINGS } from './i18n'
-import type { AgyLimits, CodexCliStatus, TokenRow } from './metrics'
+import type { AgyLimits, CodexAccountInfo, CodexCliStatus, TokenRow } from './metrics'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
 
 export interface PanelSnapshot {
   lang: Lang
   codexStatus: CodexCliStatus
+  codexAccount?: CodexAccountInfo
+  refreshing?: boolean
   offState: OffState
   guardOn: boolean
   reservePercent: number
@@ -110,6 +112,33 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
     }
     .btn:hover {
       background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.35));
+    }
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 6px;
+      line-height: 1;
+    }
+    .icon-btn svg {
+      width: 13px;
+      height: 13px;
+      display: block;
+    }
+    @keyframes cr-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .icon-btn.spinning svg {
+      animation: cr-spin 0.9s linear infinite;
+    }
+    .meta-icon {
+      width: 11px;
+      height: 11px;
+      display: inline-block;
+      vertical-align: -1.5px;
+      margin-right: 2px;
+      opacity: 0.8;
     }
     .section {
       border: 1px solid var(--cr-border);
@@ -495,6 +524,8 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
     const CODEX_LOGO = ${JSON.stringify(assets.codexLogoUri)};
     const AGY_LOGO = ${JSON.stringify(assets.agyLogoUri)};
     const I18N = ${JSON.stringify(WEBVIEW_STRINGS)};
+    const REFRESH_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.67"/><path d="M13.5 2.5v2.7h-2.7"/></svg>';
+    const CLOCK_SVG = '<svg class="meta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>';
     let lastData = null;
     const savedUi = vscode.getState() || {};
     let codexCompact = Boolean(savedUi.codexCompact);
@@ -687,11 +718,29 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       const codexQuotaTip = codexMinPct !== null && codexMinPct <= codexWarnThreshold
         ? t.codexQuotaLowPrefix + codexMinPct + t.codexQuotaLowSuffix
         : t.codexQuotaTip;
+      // Codex account tooltip on Codex logo hover
+      const codexAcctLines = ['Codex'];
+      const acct = data.codexAccount || {};
+      const planText = cap(acct.plan || data.codexLimits.plan || '');
+      if (data.codexStatus === 'missing') {
+        codexAcctLines.push(t.accountMissing);
+      } else if (data.codexStatus === 'login') {
+        codexAcctLines.push(t.accountNotSignedIn);
+      } else {
+        if (acct.email) codexAcctLines.push(t.accountLabel + acct.email);
+        else if (acct.name) codexAcctLines.push(t.accountLabel + acct.name);
+        else if (acct.authMode === 'apikey') codexAcctLines.push(t.accountApiKey);
+        else codexAcctLines.push(t.accountSignedIn);
+        if (planText) codexAcctLines.push(t.planLabel + planText);
+      }
+      const codexLogoTip = codexAcctLines.join('\\n');
+
+      const codexTimeStr = data.codexLimits.at ? hhmm(data.codexLimits.at) : '';
       const codexMetaParts = [];
-      if (data.codexLimits.plan) codexMetaParts.push(cap(data.codexLimits.plan));
-      if (data.codexLimits.at) codexMetaParts.push('Update ' + hhmm(data.codexLimits.at));
+      if (data.codexLimits.plan) codexMetaParts.push(esc(cap(data.codexLimits.plan)));
+      if (codexTimeStr) codexMetaParts.push(CLOCK_SVG + esc(codexTimeStr));
       const codexMetaHtml = codexMetaParts.length > 0
-        ? '<span class="title-meta">' + esc(codexMetaParts.join(' · ')) + '</span>'
+        ? '<span class="title-meta"' + (codexTimeStr ? ' title="' + esc(t.updatedAtTip + codexTimeStr) + '"' : '') + '>' + codexMetaParts.join(' · ') + '</span>'
         : '';
 
       // Login / Logout button right next to the Codex logo
@@ -763,8 +812,9 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       const agyQuotaTip = agyMinPct !== null && agyMinPct <= 20
         ? t.agyQuotaLowPrefix + agyMinPct + t.agyQuotaLowSuffix
         : t.agyQuotaTip;
-      const agyMetaHtml = data.agyLimits && data.agyLimits.at
-        ? '<span class="title-meta">Update ' + esc(hhmm(data.agyLimits.at)) + '</span>'
+      const agyTimeStr = data.agyLimits && data.agyLimits.at ? hhmm(data.agyLimits.at) : '';
+      const agyMetaHtml = agyTimeStr
+        ? '<span class="title-meta" title="' + esc(t.updatedAtTip + agyTimeStr) + '">' + CLOCK_SVG + esc(agyTimeStr) + '</span>'
         : '';
 
       let agyLimitsHtml = '';
@@ -855,7 +905,7 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
           '<div class="title">Codex Router ' + badgeHtml + '</div>' +
           '<div class="header-actions">' +
             '<button class="btn lang-btn" id="btnLang" title="' + esc(t.langSwitchTip) + '">' + lang.toUpperCase() + '</button>' +
-            '<button class="btn" id="btnRefresh">' + esc(t.refresh) + '</button>' +
+            '<button class="btn icon-btn' + (data.refreshing ? ' spinning' : '') + '" id="btnRefresh" title="' + esc(t.refresh) + '" aria-label="' + esc(t.refresh) + '">' + REFRESH_SVG + '</button>' +
           '</div>' +
         '</div>' +
         noticeHtml +
@@ -885,7 +935,7 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
         '</div>' +
         '<div class="section">' +
           '<div class="section-title">' +
-            '<span class="title-left"><span class="quota-label' + codexQuotaCls + '" title="' + esc(codexQuotaTip) + '">Quota</span> <img class="brand-logo logo-mono" src="' + CODEX_LOGO + '" alt="Codex" title="Codex" /> ' + codexAuthBtnHtml + '</span>' +
+            '<span class="title-left"><span class="quota-label' + codexQuotaCls + '" title="' + esc(codexQuotaTip) + '">Quota</span> <img class="brand-logo logo-mono" src="' + CODEX_LOGO + '" alt="Codex" title="' + esc(codexLogoTip) + '" /> ' + codexAuthBtnHtml + '</span>' +
             '<span class="title-right">' + codexMetaHtml + chevronBtn('codex', codexCompact, t) + '</span>' +
           '</div>' +
           codexAuthBoxHtml +
