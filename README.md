@@ -10,7 +10,7 @@ A VS Code extension (`.vsix`) for **Antigravity IDE 2.9.0+** (VS Code 1.107.0+ b
 Repository: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/codex-router-ide-extension) · Inspired by and built on core scripts from [beeknoee/codex-router](https://github.com/beeknoee/codex-router) (MIT).
 
 <p align="center">
-  <img src="docs/preview.png" alt="Codex Router Sidebar Control Panel" width="360" />
+  <img src="docs/preview-en.png" alt="Codex Router Sidebar Control Panel" width="360" />
 </p>
 
 ## Key Features
