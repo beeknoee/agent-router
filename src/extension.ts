@@ -45,6 +45,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private statusBar: vscode.StatusBarItem
   private fastTimer?: NodeJS.Timeout
   private slowTimer?: NodeJS.Timeout
+  private localTimer?: NodeJS.Timeout
   private dataWatcher?: FSWatcher
   private watchDebounce?: NodeJS.Timeout
 
@@ -56,6 +57,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private running: RunningTask[] = []
   private selectedSessionId = ''
   private lastSeenActiveId = ''
+  private lastSeenActiveAt = 0
   private tokenScope: 'session' | 'all' = 'session'
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
   private refreshing = false
@@ -77,6 +79,10 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.syncConfig()
     this.startDataWatcher()
     void this.refreshAll()
+
+    this.localTimer = setInterval(() => {
+      this.pollLocalActivity()
+    }, 2000)
 
     this.fastTimer = setInterval(() => {
       void this.refreshFast()
@@ -135,17 +141,40 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   private syncSelectedSession(): void {
-    const newestId = this.sessions[0]?.conversationId ?? ''
+    const newest = this.sessions[0]
+    const newestId = newest?.conversationId ?? ''
+    const newestAt = newest?.updatedAt ?? 0
     if (!this.selectedSessionId || !this.sessions.some((s) => s.conversationId === this.selectedSessionId)) {
       this.selectedSessionId = newestId
       this.lastSeenActiveId = newestId
+      this.lastSeenActiveAt = newestAt
       return
     }
-    // If a new conversation became active (user sent a message in another chat), auto-follow it
-    if (newestId && newestId !== this.lastSeenActiveId) {
+    // Auto-follow whenever a new conversation becomes active OR the newest one gets new activity
+    if (newestId && (newestId !== this.lastSeenActiveId || newestAt > this.lastSeenActiveAt)) {
       this.selectedSessionId = newestId
       this.lastSeenActiveId = newestId
+      this.lastSeenActiveAt = newestAt
     }
+  }
+
+  private pollLocalActivity(): void {
+    const nextSessions = readRecentSessions()
+    const nextRunning = readRunningTasks()
+    const prevTop = this.sessions[0]
+    const nextTop = nextSessions[0]
+    const changed =
+      nextSessions.length !== this.sessions.length ||
+      prevTop?.conversationId !== nextTop?.conversationId ||
+      prevTop?.updatedAt !== nextTop?.updatedAt ||
+      prevTop?.title !== nextTop?.title ||
+      nextRunning.length !== this.running.length
+    if (!changed) return
+    this.sessions = nextSessions
+    this.running = nextRunning
+    this.syncSelectedSession()
+    this.updateStatusBar()
+    this.pushState()
   }
 
   private refreshRealtimeLocal(): void {
@@ -403,6 +432,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   public dispose(): void {
+    if (this.localTimer) clearInterval(this.localTimer)
     if (this.fastTimer) clearInterval(this.fastTimer)
     if (this.slowTimer) clearInterval(this.slowTimer)
     if (this.noticeTimer) clearTimeout(this.noticeTimer)
