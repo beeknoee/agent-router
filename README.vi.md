@@ -18,6 +18,7 @@ Kho mã nguồn: [beeknoee/codex-router-ide-extension](https://github.com/beekno
 - **Công cụ `codex_delegate` (MCP stdio):** Tự động đăng ký cho agent Antigravity thông qua plugin đóng kèm (`contributes.antigravityPlugins`, đồng thời tự đồng bộ sang `~/.gemini/config/plugins/codex-router/` khi kích hoạt để hoạt động ở mọi workspace). Nhận `tier` (`easy` | `medium` | `hard`), `prompt`, `task`, `cwd`. **Không có tham số bật quyền sửa file.**
 - **Luật phân việc tự động (`rules/AGENTS.md`):** Hướng dẫn agent tự giao các việc đọc/phân tích/soạn nháp nặng (> ~3k token), chọn 3 tầng độ khó, gom câu hỏi để tối ưu chi phí cố định (~20k token input/lần gọi), luôn kiểm chứng lại trích dẫn của Codex và không đưa bí mật vào prompt.
 - **Bảng điều khiển ở thanh bên (Sidebar Webview):**
+  - **Giao diện song ngữ (`EN` / `VI`):** Tự động nhận theo ngôn ngữ IDE (mặc định tiếng Anh cho người dùng toàn cầu) kèm nút chuyển nhanh `EN` / `VI` ngay trên thanh tiêu đề bảng điều khiển.
   - **Hội thoại đang chọn:** Hiển thị tên thật của cuộc trò chuyện (tự động nhảy theo cuộc trò chuyện vừa nhắn tin gần nhất).
   - **4 công tắc:**
     - **Codex bật / tắt** *(mọi hội thoại)*: tắt cứng không gửi gì cho Codex.
@@ -47,10 +48,10 @@ codex login
 Từ file `.vsix` đã đóng gói:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.1.0.vsix
+antigravity-ide --install-extension codex-router-0.2.0.vsix
 ```
 
-Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.1.0.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
+Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.2.0.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
 
 ### Tự build từ mã nguồn
 
@@ -64,6 +65,7 @@ npm run package
 ## Cấu hình
 
 Mở **Settings** và tìm `Codex Router` (`codexRouter.*`):
+- `codexRouter.language` (mặc định `auto`): ngôn ngữ giao diện (`auto` | `en` | `vi`; `auto` tự nhận theo ngôn ngữ IDE).
 - `codexRouter.reservePercent` (mặc định `20`): ngưỡng phần trăm hạn mức 5 giờ giữ lại cho người dùng (`0` = không tự tạm dừng).
 - `codexRouter.easyModel`, `codexRouter.easyEffort` (mặc định `gpt-6-luna`, `low`).
 - `codexRouter.mediumModel`, `codexRouter.mediumEffort` (mặc định `gpt-6.2-astra`, `medium`).

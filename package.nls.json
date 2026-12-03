@@ -1,0 +1,15 @@
+{
+  "ext.description": "Delegate read, analysis, and drafting tasks to Codex CLI to save Antigravity quota, with a bilingual EN/VI control panel and live quota tracking.",
+  "plugin.description": "Delegate read, analysis, and drafting tasks to Codex CLI to save Antigravity quota.",
+  "view.panel": "Control Panel",
+  "cmd.openPanel": "Codex Router: Open Control Panel",
+  "cmd.refresh": "Codex Router: Refresh Quotas and Stats",
+  "cfg.language": "Interface language for the control panel and status bar (auto = follow IDE language, defaults to English).",
+  "cfg.reservePercent": "Auto-pause Codex when the 5-hour quota drops to or below this percentage (0 = never auto-pause).",
+  "cfg.easyModel": "Codex model for easy tier (leave empty for script default: gpt-6-luna).",
+  "cfg.easyEffort": "Reasoning effort for easy tier: low, medium, high, xhigh, or max (leave empty for low).",
+  "cfg.mediumModel": "Codex model for medium tier (leave empty for script default: gpt-6.2-astra).",
+  "cfg.mediumEffort": "Reasoning effort for medium tier (leave empty for medium).",
+  "cfg.hardModel": "Codex model for hard tier (leave empty for script default: gpt-6.2-sol).",
+  "cfg.hardEffort": "Reasoning effort for hard tier (leave empty for high)."
+}

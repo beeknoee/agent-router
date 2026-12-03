@@ -1,0 +1,15 @@
+{
+  "ext.description": "Giao việc đọc, phân tích, soạn nháp cho Codex CLI để tiết kiệm hạn mức Antigravity, kèm bảng điều khiển song ngữ Anh–Việt và theo dõi hạn mức.",
+  "plugin.description": "Giao việc đọc, phân tích, soạn nháp cho Codex CLI để tiết kiệm hạn mức Antigravity.",
+  "view.panel": "Bảng điều khiển",
+  "cmd.openPanel": "Codex Router: Mở bảng điều khiển",
+  "cmd.refresh": "Codex Router: Làm mới hạn mức và thống kê",
+  "cfg.language": "Ngôn ngữ giao diện bảng điều khiển và thanh trạng thái (auto = tự nhận theo ngôn ngữ IDE).",
+  "cfg.reservePercent": "Tự tạm dừng Codex khi hạn mức 5 giờ còn từ mức phần trăm này trở xuống (0 = không tự tắt).",
+  "cfg.easyModel": "Model Codex cho mức easy (để trống = dùng mặc định của script: gpt-6-luna).",
+  "cfg.easyEffort": "Mức suy luận cho mức easy: low, medium, high, xhigh hoặc max (để trống = low).",
+  "cfg.mediumModel": "Model Codex cho mức medium (để trống = dùng mặc định của script: gpt-6.2-astra).",
+  "cfg.mediumEffort": "Mức suy luận cho mức medium (để trống = medium).",
+  "cfg.hardModel": "Model Codex cho mức hard (để trống = dùng mặc định của script: gpt-6.2-sol).",
+  "cfg.hardEffort": "Mức suy luận cho mức hard (để trống = high)."
+}

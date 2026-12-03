@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { HOST_STRINGS, Lang, resolveLang } from './i18n'
 import {
   AgyLimits,
   CodexCliStatus,
@@ -66,7 +67,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95)
     this.statusBar.command = 'codex-router.openPanel'
     this.statusBar.text = 'Codex'
-    this.statusBar.tooltip = 'Mở bảng điều khiển Codex Router'
+    this.statusBar.tooltip = HOST_STRINGS[this.getLang()].statusTooltipInit
     this.statusBar.show()
 
     this.syncConfig()
@@ -80,6 +81,11 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.slowTimer = setInterval(() => {
       void this.refreshSlow()
     }, 60000)
+  }
+
+  private getLang(): Lang {
+    const cfg = vscode.workspace.getConfiguration('codexRouter')
+    return resolveLang(cfg.get<string>('language', 'auto'), vscode.env.language)
   }
 
   private getReservePercent(): number {
@@ -157,9 +163,10 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   public async refreshSlow(): Promise<void> {
+    const lang = this.getLang()
     const [status, agy] = await Promise.all([
       checkCodexStatus(this.pluginBinDir),
-      checkAntigravityLimits(),
+      checkAntigravityLimits(lang),
     ])
     this.codexStatus = status
     this.agyLimits = agy
@@ -172,36 +179,37 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   private updateStatusBar(): void {
+    const t = HOST_STRINGS[this.getLang()]
     const off: OffState = readOffState()
     const now = Date.now()
     const pct5h = this.codexLimits.p ? leftPct(this.codexLimits.p, now) : null
 
     let text = pct5h !== null ? `Codex 5h ${pct5h}%` : 'Codex'
     if (this.running.length > 0) {
-      text = `$(sync~spin) Codex đang chạy (${this.running.length})`
+      text = t.statusRunning(this.running.length)
     } else if (off === 'disabled') {
-      text = 'Codex: Đã tắt'
+      text = t.statusDisabled
     } else if (off === 'auto') {
-      text = pct5h !== null ? `Codex: Tạm dừng (${pct5h}%)` : 'Codex: Tạm dừng'
+      text = pct5h !== null ? t.statusPausedPct(pct5h) : t.statusPaused
     }
 
     if (this.codexStatus === 'missing') {
-      text += ' (chưa cài Codex)'
+      text += t.statusMissing
     } else if (this.codexStatus === 'login') {
-      text += ' (chưa đăng nhập)'
+      text += t.statusLogin
     }
 
     this.statusBar.text = text
 
-    const lines = ['Codex Router — Bấm để mở bảng điều khiển']
-    if (off === 'disabled') lines.push('Trạng thái: Đang tắt (mọi hội thoại)')
-    else if (off === 'auto') lines.push(`Trạng thái: Tự tạm dừng (hạn mức 5h ≤ ${this.getReservePercent()}%)`)
-    else lines.push('Trạng thái: Đang bật')
-    if (pct5h !== null) lines.push(`Hạn mức 5 giờ Codex: còn ${pct5h}%`)
-    if (this.codexLimits.s) lines.push(`Hạn mức tuần Codex: còn ${leftPct(this.codexLimits.s, now)}%`)
+    const lines: string[] = [t.tooltipTitle]
+    if (off === 'disabled') lines.push(t.tooltipStateOff)
+    else if (off === 'auto') lines.push(t.tooltipStateAuto(this.getReservePercent()))
+    else lines.push(t.tooltipStateOn)
+    if (pct5h !== null) lines.push(t.tooltipCodex5h(pct5h))
+    if (this.codexLimits.s) lines.push(t.tooltipCodexWeek(leftPct(this.codexLimits.s, now)))
     if (this.selectedSessionId) {
-      lines.push(`Chế độ hội thoại hiện tại: ${readWriteMode(this.selectedSessionId) ? 'Sửa' : 'Chỉ đọc'}`)
-      if (readPriorityMode(this.selectedSessionId)) lines.push('Ưu tiên Codex: Đang bật')
+      lines.push(t.tooltipMode(readWriteMode(this.selectedSessionId)))
+      if (readPriorityMode(this.selectedSessionId)) lines.push(t.tooltipPriorityOn)
     }
     this.statusBar.tooltip = lines.join('\n')
   }
@@ -212,6 +220,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     const sessionId = this.selectedSessionId
     const filter = this.tokenScope === 'session' && sessionId ? sessionId : undefined
     return {
+      lang: this.getLang(),
       codexStatus: this.codexStatus,
       offState,
       guardOn,
@@ -259,17 +268,26 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     webviewView.webview.onDidReceiveMessage(async (msg) => {
       if (!msg || typeof msg.type !== 'string') return
       const reserve = this.getReservePercent()
+      const lang = this.getLang()
+      const t = HOST_STRINGS[lang]
 
       switch (msg.type) {
         case 'ready':
           this.pushState()
           void this.refreshFast()
           break
+        case 'setLanguage':
+          if (msg.lang === 'en' || msg.lang === 'vi') {
+            await vscode.workspace.getConfiguration('codexRouter').update('language', msg.lang, vscode.ConfigurationTarget.Global)
+            this.updateStatusBar()
+            this.pushState()
+          }
+          break
         case 'refresh':
-          this.showNotice('Đang làm mới hạn mức và thống kê...')
+          this.showNotice(t.noticeRefreshing)
           this.pushState()
           await this.refreshAll()
-          this.showNotice('Đã cập nhật số liệu mới nhất.')
+          this.showNotice(t.noticeRefreshed)
           this.pushState()
           break
         case 'selectSession':
@@ -286,14 +304,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           }
           break
         case 'toggleOff': {
-          const r = toggleOff(this.codexLimits, reserve)
+          const r = toggleOff(this.codexLimits, reserve, lang)
           this.showNotice(r.message)
           this.updateStatusBar()
           this.pushState()
           break
         }
         case 'toggleGuard': {
-          const r = toggleGuard(this.codexLimits, reserve)
+          const r = toggleGuard(this.codexLimits, reserve, lang)
           this.showNotice(r.message)
           this.updateStatusBar()
           this.pushState()
@@ -303,11 +321,11 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'togglePriority': {
           const sessionId = typeof msg.sessionId === 'string' && msg.sessionId ? msg.sessionId : this.selectedSessionId
           if (!this.sessions.some((s) => s.conversationId === sessionId)) {
-            this.showNotice('Chưa xác định được mã hội thoại hợp lệ.')
+            this.showNotice(t.noticeInvalidSession)
             this.pushState()
             break
           }
-          const r = msg.type === 'toggleWrite' ? toggleWrite(sessionId) : togglePriority(sessionId)
+          const r = msg.type === 'toggleWrite' ? toggleWrite(sessionId, lang) : togglePriority(sessionId, lang)
           this.showNotice(r.message)
           this.updateStatusBar()
           this.pushState()
@@ -317,12 +335,12 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           if (this.authBusy !== 'idle') break
           this.authBusy = 'login'
           this.loginUrl = ''
-          this.showNotice('Đang mở trình duyệt để đăng nhập Codex...')
+          this.showNotice(t.noticeOpeningLogin)
           this.pushState()
           const handle = startCodexLogin((url) => {
             this.loginUrl = url
             this.pushState()
-          })
+          }, lang)
           this.loginHandle = handle
           const res = await handle.done
           if (this.loginHandle === handle) {
@@ -337,14 +355,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'codexLogout': {
           if (this.authBusy !== 'idle') break
           const pick = await vscode.window.showWarningMessage(
-            'Đăng xuất tài khoản Codex CLI hiện tại?',
-            'Đăng xuất',
+            t.confirmLogoutTitle,
+            t.confirmLogoutBtn,
           )
-          if (pick !== 'Đăng xuất') break
+          if (pick !== t.confirmLogoutBtn) break
           this.authBusy = 'logout'
-          this.showNotice('Đang đăng xuất Codex CLI...')
+          this.showNotice(t.noticeLoggingOut)
           this.pushState()
-          const res = await runCodexLogout()
+          const res = await runCodexLogout(lang)
           this.authBusy = 'idle'
           this.showNotice(res.message)
           await this.refreshAll()
@@ -353,7 +371,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'copyLoginUrl': {
           if (this.loginUrl) {
             await vscode.env.clipboard.writeText(this.loginUrl)
-            this.showNotice('Đã sao chép link đăng nhập Codex vào clipboard.')
+            this.showNotice(t.noticeCopiedLoginUrl)
             this.pushState()
           }
           break

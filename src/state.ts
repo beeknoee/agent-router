@@ -1,6 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { HOST_STRINGS, Lang } from './i18n'
 
 export type OffState = 'enabled' | 'disabled' | 'auto'
 
@@ -140,32 +141,34 @@ export function applyGuard(limits: CodexLimits, reserve: number): OffState {
   return st
 }
 
-export function toggleOff(limits: CodexLimits, reserve: number): { ok: boolean; state: OffState; message: string } {
+export function toggleOff(limits: CodexLimits, reserve: number, lang: Lang = 'en'): { ok: boolean; state: OffState; message: string } {
+  const t = HOST_STRINGS[lang]
   const st = readOffState()
   if (st === 'enabled') {
     const ok = writeOffState('disabled')
     return {
       ok,
       state: ok ? 'disabled' : st,
-      message: ok ? 'Đã tắt giao việc cho Codex (mọi hội thoại).' : 'Không ghi được công tắc tắt Codex.',
+      message: ok ? t.stateOffDone : t.stateOffFail,
     }
   }
   if (readGuardOn() && pausedLeft(limits, reserve) !== null) {
     return {
       ok: false,
       state: st,
-      message: `Hạn mức 5 giờ còn ≤ ${reserve}%. Tắt công tắc "Tự tắt ≤${reserve}%" nếu vẫn muốn dùng Codex.`,
+      message: t.stateOffBlocked(reserve),
     }
   }
   const ok = writeOffState('enabled')
   return {
     ok,
     state: ok ? 'enabled' : st,
-    message: ok ? 'Đã bật lại giao việc cho Codex.' : 'Không ghi được công tắc bật Codex.',
+    message: ok ? t.stateOnDone : t.stateOnFail,
   }
 }
 
-export function toggleGuard(limits: CodexLimits, reserve: number): { ok: boolean; guardOn: boolean; offState: OffState; message: string } {
+export function toggleGuard(limits: CodexLimits, reserve: number, lang: Lang = 'en'): { ok: boolean; guardOn: boolean; offState: OffState; message: string } {
+  const t = HOST_STRINGS[lang]
   const next = !readGuardOn()
   const ok = writeGuardOn(next)
   if (!ok) {
@@ -173,7 +176,7 @@ export function toggleGuard(limits: CodexLimits, reserve: number): { ok: boolean
       ok: false,
       guardOn: !next,
       offState: readOffState(),
-      message: 'Không ghi được công tắc tự tắt Codex.',
+      message: t.guardFail,
     }
   }
   const st = applyGuard(limits, reserve)
@@ -181,41 +184,41 @@ export function toggleGuard(limits: CodexLimits, reserve: number): { ok: boolean
     ok: true,
     guardOn: next,
     offState: st,
-    message: next
-      ? `Đã bật tự tắt Codex khi hạn mức 5 giờ còn ≤ ${reserve}%.`
-      : 'Đã tắt chế độ tự tắt: Codex không tự dừng khi hạn mức thấp.',
+    message: next ? t.guardOn(reserve) : t.guardOff,
   }
 }
 
-export function toggleWrite(sessionId: string): { ok: boolean; writeOn: boolean; message: string } {
+export function toggleWrite(sessionId: string, lang: Lang = 'en'): { ok: boolean; writeOn: boolean; message: string } {
+  const t = HOST_STRINGS[lang]
   if (!isValidSessionId(sessionId)) {
-    return { ok: false, writeOn: false, message: 'Chưa xác định được mã hội thoại hợp lệ.' }
+    return { ok: false, writeOn: false, message: t.noticeInvalidSession }
   }
   const next = !readWriteMode(sessionId)
   const ok = writeWriteMode(sessionId, next)
   if (!ok) {
-    return { ok: false, writeOn: !next, message: 'Không ghi được công tắc Đọc/Sửa của Codex.' }
+    return { ok: false, writeOn: !next, message: t.writeFail }
   }
   return {
     ok: true,
     writeOn: next,
-    message: next ? 'Đã bật chế độ Sửa: Codex được sửa file trong dự án ở hội thoại này.' : 'Đã chuyển về chế độ Chỉ đọc cho Codex.',
+    message: next ? t.writeOn : t.writeOff,
   }
 }
 
-export function togglePriority(sessionId: string): { ok: boolean; priorityOn: boolean; message: string } {
+export function togglePriority(sessionId: string, lang: Lang = 'en'): { ok: boolean; priorityOn: boolean; message: string } {
+  const t = HOST_STRINGS[lang]
   if (!isValidSessionId(sessionId)) {
-    return { ok: false, priorityOn: false, message: 'Chưa xác định được mã hội thoại hợp lệ.' }
+    return { ok: false, priorityOn: false, message: t.noticeInvalidSession }
   }
   const next = !readPriorityMode(sessionId)
   const ok = writePriorityMode(sessionId, next)
   if (!ok) {
-    return { ok: false, priorityOn: !next, message: 'Không ghi được công tắc Ưu tiên Codex.' }
+    return { ok: false, priorityOn: !next, message: t.priorityFail }
   }
   return {
     ok: true,
     priorityOn: next,
-    message: next ? 'Đã bật Ưu tiên Codex: agent sẽ giao nhiều việc hơn (kể cả việc khó).' : 'Đã tắt Ưu tiên Codex.',
+    message: next ? t.priorityOn : t.priorityOff,
   }
 }
 

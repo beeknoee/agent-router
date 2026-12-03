@@ -18,6 +18,7 @@ Repository: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/co
 - **`codex_delegate` MCP Tool (stdio):** Automatically registered for the Antigravity agent via the bundled plugin (`contributes.antigravityPlugins`, auto-synced to `~/.gemini/config/plugins/codex-router/` on activation so it works across all workspaces). Accepts `tier` (`easy` | `medium` | `hard`), `prompt`, `task`, and `cwd`. **Exposes no parameter to enable file writes.**
 - **Automatic Delegation Rules (`rules/AGENTS.md`):** Guides the agent to offload read/analysis/drafting work (> ~3k tokens), pick the right difficulty tier, batch related questions to amortize the ~20k-token fixed input overhead, verify all Codex citations, and never include secrets in prompts.
 - **Sidebar Control Panel (Webview):**
+  - **Bilingual UI (`EN` / `VI`):** Automatically follows your IDE language (defaults to English globally) with a one-click `EN` / `VI` toggle in the panel header.
   - **Active Conversation Selector:** Displays real conversation titles and automatically tracks the most recently active chat.
   - **4 Switches:**
     - **Codex On / Off** *(global)*: Hard-disables delegation across all conversations.
@@ -47,10 +48,10 @@ codex login
 ### From a `.vsix` package
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.1.0.vsix
+antigravity-ide --install-extension codex-router-0.2.0.vsix
 ```
 
-Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.1.0.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.2.0.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
 
 ### Build from source
 
@@ -65,6 +66,7 @@ npm run package
 
 Open **Settings** and search for `Codex Router` (`codexRouter.*`):
 
+- `codexRouter.language` (default `auto`): UI language (`auto` | `en` | `vi`; `auto` follows the IDE locale and defaults to English).
 - `codexRouter.reservePercent` (default `20`): 5-hour Codex quota percentage reserved for manual use (`0` = never auto-pause).
 - `codexRouter.easyModel`, `codexRouter.easyEffort` (default `gpt-6-luna`, `low`).
 - `codexRouter.mediumModel`, `codexRouter.mediumEffort` (default `gpt-6.2-astra`, `medium`).

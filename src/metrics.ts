@@ -3,6 +3,7 @@ import { Stats, closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
+import { HOST_STRINGS, Lang } from './i18n'
 import { CodexLimits, LEDGER_PATH } from './state'
 
 export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
@@ -62,7 +63,8 @@ export interface LoginHandle {
 
 const URL_RE = /https?:\/\/[^\s"'<>()]+/g
 
-export function startCodexLogin(onUrl: (url: string) => void): LoginHandle {
+export function startCodexLogin(onUrl: (url: string) => void, lang: Lang = 'en'): LoginHandle {
+  const t = HOST_STRINGS[lang]
   const isWin = process.platform === 'win32'
   let child: ChildProcess | undefined
   let cancelled = false
@@ -80,7 +82,7 @@ export function startCodexLogin(onUrl: (url: string) => void): LoginHandle {
       resolve({
         ok: false,
         cancelled: false,
-        message: `Không chạy được lệnh codex login (${e instanceof Error ? e.message : String(e)}).`,
+        message: t.loginSpawnErr(e instanceof Error ? e.message : String(e)),
       })
       return
     }
@@ -109,24 +111,24 @@ export function startCodexLogin(onUrl: (url: string) => void): LoginHandle {
       resolve({
         ok: false,
         cancelled,
-        message: `Không chạy được codex login: ${err.message}`,
+        message: t.loginRunErr(err.message),
       })
     })
 
     child.on('close', (code) => {
       if (cancelled) {
-        resolve({ ok: false, cancelled: true, message: 'Đã huỷ quá trình đăng nhập Codex.' })
+        resolve({ ok: false, cancelled: true, message: t.loginCancelled })
         return
       }
       if (code === 0) {
-        resolve({ ok: true, cancelled: false, message: 'Đã đăng nhập Codex thành công.' })
+        resolve({ ok: true, cancelled: false, message: t.loginSuccess })
         return
       }
       const tail = output.trim().split('\n').slice(-2).join(' ').trim()
       resolve({
         ok: false,
         cancelled: false,
-        message: tail ? `Đăng nhập Codex thất bại: ${tail}` : `Đăng nhập Codex thất bại (mã ${code ?? 1}).`,
+        message: tail ? t.loginFailMsg(tail) : t.loginFailCode(code ?? 1),
       })
     })
   })
@@ -150,7 +152,8 @@ export function startCodexLogin(onUrl: (url: string) => void): LoginHandle {
   }
 }
 
-export async function runCodexLogout(): Promise<{ ok: boolean; message: string }> {
+export async function runCodexLogout(lang: Lang = 'en'): Promise<{ ok: boolean; message: string }> {
+  const t = HOST_STRINGS[lang]
   const isWin = process.platform === 'win32'
   return new Promise((resolve) => {
     const child = spawn('codex', ['logout'], {
@@ -164,14 +167,14 @@ export async function runCodexLogout(): Promise<{ ok: boolean; message: string }
     child.stdout?.on('data', (d) => (text += d))
     child.stderr?.on('data', (d) => (text += d))
     child.on('error', (err) => {
-      resolve({ ok: false, message: `Không chạy được codex logout: ${err.message}` })
+      resolve({ ok: false, message: t.logoutRunErr(err.message) })
     })
     child.on('close', (code) => {
       if (code === 0) {
-        resolve({ ok: true, message: 'Đã đăng xuất tài khoản Codex CLI.' })
+        resolve({ ok: true, message: t.logoutSuccess })
       } else {
         const tail = text.trim().split('\n').slice(-2).join(' ').trim()
-        resolve({ ok: false, message: tail || `Đăng xuất thất bại (mã ${code ?? 1}).` })
+        resolve({ ok: false, message: tail || t.logoutFailCode(code ?? 1) })
       }
     })
   })
@@ -247,7 +250,8 @@ function parseAgyUsageJson(raw: string): AgyBucket[] {
   return buckets.map(({ order: _order, ...rest }) => rest)
 }
 
-export async function checkAntigravityLimits(): Promise<AgyLimits> {
+export async function checkAntigravityLimits(lang: Lang = 'en'): Promise<AgyLimits> {
+  const t = HOST_STRINGS[lang]
   const candidates: string[] = []
   const fallbackExe = join(homedir(), '.gemini', 'bin', process.platform === 'win32' ? 'agy.exe' : 'agy')
   candidates.push('agy')
@@ -273,7 +277,7 @@ export async function checkAntigravityLimits(): Promise<AgyLimits> {
   return {
     at: 0,
     buckets: [],
-    error: lastErr ? `Không đọc được hạn mức Antigravity (${lastErr.split('\n')[0]})` : 'Không đọc được hạn mức Antigravity.',
+    error: t.agyReadErr(lastErr ? lastErr.split('\n')[0] : ''),
   }
 }
 

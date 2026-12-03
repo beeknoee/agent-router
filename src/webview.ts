@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto'
+import { Lang, WEBVIEW_STRINGS } from './i18n'
 import type { AgyLimits, CodexCliStatus, TokenRow } from './metrics'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
 
 export interface PanelSnapshot {
+  lang: Lang
   codexStatus: CodexCliStatus
   offState: OffState
   guardOn: boolean
@@ -65,8 +67,20 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 10px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .lang-btn {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 6px;
+      letter-spacing: 0.03em;
     }
     .title {
       font-weight: 600;
@@ -475,11 +489,12 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
   </style>
 </head>
 <body>
-  <div id="root"><div class="muted">Đang tải dữ liệu Codex Router...</div></div>
+  <div id="root"><div class="muted">Loading Codex Router...</div></div>
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const CODEX_LOGO = ${JSON.stringify(assets.codexLogoUri)};
     const AGY_LOGO = ${JSON.stringify(assets.agyLogoUri)};
+    const I18N = ${JSON.stringify(WEBVIEW_STRINGS)};
     let lastData = null;
     const savedUi = vscode.getState() || {};
     let codexCompact = Boolean(savedUi.codexCompact);
@@ -489,19 +504,32 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       vscode.setState({ codexCompact, agyCompact });
     }
 
-    function shortWinLabel(label) {
-      if (label === '5 giờ') return '5h';
-      if (label === 'Tuần') return 'Tuần';
+    function shortWinLabel(label, t) {
+      if (label === t.win5h || label === '5 giờ' || label === '5 hours') return t.win5hShort;
+      if (label === t.winWeek || label === 'Tuần' || label === 'Week') return t.winWeekShort;
       return label;
     }
 
     function shortGroupLabel(name) {
-      if (name.includes('3P') || name.includes('bên thứ 3')) return '3P';
+      if (name.includes('3P') || name.includes('bên thứ 3') || name.includes('3rd-party')) return '3P';
       return name;
     }
 
-    function chevronBtn(which, isCompact) {
-      const title = isCompact ? 'Mở rộng chi tiết' : 'Thu gọn (xem nhanh)';
+    function agyBucketGroup(b, t) {
+      if (b.id && b.id.startsWith('gemini-')) return 'Gemini';
+      if (b.id && b.id.startsWith('3p-')) return t.group3p;
+      if (b.group === 'Khác' || b.group === 'Other') return t.groupOther;
+      return b.group;
+    }
+
+    function agyBucketLabel(b, t) {
+      if (b.id === 'gemini-5h' || b.id === '3p-5h') return t.win5h;
+      if (b.id === 'gemini-weekly' || b.id === '3p-weekly') return t.winWeek;
+      return b.label;
+    }
+
+    function chevronBtn(which, isCompact, t) {
+      const title = isCompact ? t.expandTip : t.compactTip;
       const icon = isCompact ? '▾' : '▴';
       return '<button class="collapse-btn" data-compact="' + which + '" title="' + title + '">' + icon + '</button>';
     }
@@ -532,17 +560,17 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       return s.charAt(0).toUpperCase() + s.slice(1);
     }
 
-    function inText(ms, now) {
+    function inText(ms, now, t) {
       const m = Math.max(0, Math.round((ms - now) / 60000));
-      if (m >= 1440) return Math.floor(m / 1440) + ' ngày ' + Math.floor((m % 1440) / 60) + 'g';
-      if (m >= 60) return Math.floor(m / 60) + 'g ' + (m % 60) + 'p';
-      return m + 'p';
+      if (m >= 1440) return Math.floor(m / 1440) + t.dayUnit + ' ' + Math.floor((m % 1440) / 60) + t.hourUnit;
+      if (m >= 60) return Math.floor(m / 60) + t.hourUnit + ' ' + (m % 60) + t.minUnit;
+      return m + t.minUnit;
     }
 
-    function resetLabel(resetsAt, now) {
-      if (!resetsAt) return 'chưa bắt đầu tính';
-      if (resetsAt <= now) return 'đã đặt lại';
-      return 'đặt lại sau ' + inText(resetsAt, now) + ' (' + hhmm(resetsAt) + ')';
+    function resetLabel(resetsAt, now, t) {
+      if (!resetsAt) return t.notStarted;
+      if (resetsAt <= now) return t.alreadyReset;
+      return t.resetsIn + ' ' + inText(resetsAt, now, t) + ' (' + hhmm(resetsAt) + ')';
     }
 
     function barClass(pct) {
@@ -556,10 +584,14 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       return Math.max(0, Math.min(100, Math.round(100 - w.used)));
     }
 
-    function winName(m) {
-      if (m === 300) return '5 giờ';
-      if (m === 10080) return 'Tuần';
-      return m % 60 === 0 ? (m / 60) + ' giờ' : m + ' phút';
+    function winName(m, t) {
+      if (m === 300) return t.win5h;
+      if (m === 10080) return t.winWeek;
+      return m % 60 === 0 ? (m / 60) + t.winHoursSuffix : m + t.winMinsSuffix;
+    }
+
+    function leftText(pct, t) {
+      return t.leftPrefix + pct + t.leftSuffix;
     }
 
     function shortSession(s) {
@@ -584,6 +616,11 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
 
     function render(data) {
       lastData = data;
+      const lang = data.lang === 'vi' ? 'vi' : 'en';
+      const t = I18N[lang];
+      const nextLang = lang === 'vi' ? 'en' : 'vi';
+      document.documentElement.lang = lang;
+
       const now = Date.now();
       const isOff = data.offState !== 'enabled';
       const isAuto = data.offState === 'auto';
@@ -591,15 +628,15 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
 
       let badgeHtml = '';
       if (data.codexStatus === 'missing') {
-        badgeHtml = '<span class="badge err">chưa cài Codex</span>';
+        badgeHtml = '<span class="badge err">' + esc(t.badgeMissing) + '</span>';
       } else if (data.codexStatus === 'login') {
-        badgeHtml = '<span class="badge warn">chưa đăng nhập</span>';
+        badgeHtml = '<span class="badge warn">' + esc(t.badgeLogin) + '</span>';
       } else if (data.offState === 'disabled') {
-        badgeHtml = '<span class="badge warn">Đã tắt</span>';
+        badgeHtml = '<span class="badge warn">' + esc(t.badgeOff) + '</span>';
       } else if (data.offState === 'auto') {
-        badgeHtml = '<span class="badge warn">Tự tạm dừng</span>';
+        badgeHtml = '<span class="badge warn">' + esc(t.badgeAuto) + '</span>';
       } else {
-        badgeHtml = '<span class="badge ok">Đang bật</span>';
+        badgeHtml = '<span class="badge ok">' + esc(t.badgeOn) + '</span>';
       }
 
       const noticeHtml = data.notice ? '<div class="notice">' + esc(data.notice) + '</div>' : '';
@@ -613,25 +650,25 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
         ).join('');
         sessionHtml =
           '<select id="sessionSelect" class="session-select">' + opts + '</select>' +
-          '<div class="muted">Tự động chọn cuộc trò chuyện vừa hoạt động gần nhất.</div>';
+          '<div class="muted">' + esc(t.sessionAutoHint) + '</div>';
       } else {
-        sessionHtml = '<div class="muted">Chưa ghi nhận hội thoại nào. Hãy gửi 1 tin nhắn cho agent để tự nhận diện.</div>';
+        sessionHtml = '<div class="muted">' + esc(t.sessionEmpty) + '</div>';
       }
 
       // Alerts for switches
       let switchAlerts = '';
       if (data.codexStatus === 'missing') {
-        switchAlerts += '<div class="alert err">Không tìm thấy lệnh <code>codex</code> trong PATH. Cài bằng <code>npm i -g @openai/codex</code> rồi khởi động lại IDE.</div>';
+        switchAlerts += '<div class="alert err">' + t.alertMissingHtml + '</div>';
       } else if (data.codexStatus === 'login') {
-        switchAlerts += '<div class="alert">Codex chưa đăng nhập. Hãy chạy <code>codex login</code> trong terminal.</div>';
+        switchAlerts += '<div class="alert">' + t.alertLoginHtml + '</div>';
       }
       if (isOff && isAuto) {
-        switchAlerts += '<div class="alert">Codex đang tự tạm dừng vì hạn mức 5 giờ còn ≤ ' + data.reservePercent + '%. Tắt công tắc "Tự tắt ≤' + data.reservePercent + '%" nếu bạn vẫn muốn dùng tiếp.</div>';
+        switchAlerts += '<div class="alert">' + esc(t.alertAutoPrefix + data.reservePercent + t.alertAutoMid + data.reservePercent + t.alertAutoSuffix) + '</div>';
       } else if (isOff && !isAuto) {
-        switchAlerts += '<div class="alert">Đã tắt giao việc cho Codex ở mọi hội thoại. Antigravity sẽ tự làm toàn bộ công việc.</div>';
+        switchAlerts += '<div class="alert">' + esc(t.alertOff) + '</div>';
       }
       if (!isOff && data.writeOn) {
-        switchAlerts += '<div class="alert">Chế độ Sửa đang BẬT cho hội thoại này: Codex được phép sửa file trong thư mục dự án (agent sẽ kiểm tra <code>git diff</code> sau khi giao).</div>';
+        switchAlerts += '<div class="alert">' + t.alertWriteHtml + '</div>';
       }
 
       // Codex limits + right-aligned compact header meta (e.g. "Team · Update 13:49")
@@ -648,8 +685,8 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
             ? ' warn-blink'
             : '';
       const codexQuotaTip = codexMinPct !== null && codexMinPct <= codexWarnThreshold
-        ? 'Quota Codex sắp hết (mốc thấp nhất còn ' + codexMinPct + '%)'
-        : 'Quota Codex';
+        ? t.codexQuotaLowPrefix + codexMinPct + t.codexQuotaLowSuffix
+        : t.codexQuotaTip;
       const codexMetaParts = [];
       if (data.codexLimits.plan) codexMetaParts.push(cap(data.codexLimits.plan));
       if (data.codexLimits.at) codexMetaParts.push('Update ' + hhmm(data.codexLimits.at));
@@ -661,13 +698,13 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       let codexAuthBtnHtml = '';
       if (data.codexStatus !== 'missing') {
         if (data.authBusy === 'login') {
-          codexAuthBtnHtml = '<button class="mini-btn" disabled>Đang đăng nhập...</button>';
+          codexAuthBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningIn) + '</button>';
         } else if (data.authBusy === 'logout') {
-          codexAuthBtnHtml = '<button class="mini-btn" disabled>Đang thoát...</button>';
+          codexAuthBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningOut) + '</button>';
         } else if (data.codexStatus === 'ok') {
-          codexAuthBtnHtml = '<button class="mini-btn danger" data-action="codexLogout" title="Đăng xuất tài khoản Codex CLI">Logout</button>';
+          codexAuthBtnHtml = '<button class="mini-btn danger" data-action="codexLogout" title="' + esc(t.logoutTip) + '">Logout</button>';
         } else {
-          codexAuthBtnHtml = '<button class="mini-btn" data-action="codexLogin" title="Đăng nhập Codex CLI qua trình duyệt">Login</button>';
+          codexAuthBtnHtml = '<button class="mini-btn" data-action="codexLogin" title="' + esc(t.loginTip) + '">Login</button>';
         }
       }
 
@@ -675,26 +712,27 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       if (data.authBusy === 'login') {
         codexAuthBoxHtml =
           '<div class="auth-box">' +
-            '<div>Đang chờ đăng nhập Codex trên trình duyệt...</div>' +
+            '<div>' + esc(t.authWaiting) + '</div>' +
             '<div class="auth-actions">' +
               (data.loginUrl
-                ? '<button class="btn" data-action="copyLoginUrl">Copy link</button>' +
-                  '<button class="btn" data-action="openLoginUrl">Mở trình duyệt</button>'
-                : '<span class="muted">Đang lấy link đăng nhập...</span>') +
-              '<button class="btn" data-action="cancelLogin">Huỷ</button>' +
+                ? '<button class="btn" data-action="copyLoginUrl">' + esc(t.copyLink) + '</button>' +
+                  '<button class="btn" data-action="openLoginUrl">' + esc(t.openBrowser) + '</button>'
+                : '<span class="muted">' + esc(t.fetchingLink) + '</span>') +
+              '<button class="btn" data-action="cancelLogin">' + esc(t.cancel) + '</button>' +
             '</div>' +
           '</div>';
       }
 
       let codexLimitsHtml = '';
       if (codexWins.length === 0) {
-        codexLimitsHtml = '<div class="muted">Chưa có số liệu (chạy Codex một lần trên máy này là có).</div>';
+        codexLimitsHtml = '<div class="muted">' + esc(t.codexNoData) + '</div>';
       } else if (codexCompact) {
         codexLimitsHtml = '<div class="short-row"><div class="short-items">' + codexWins.map(w => {
           const pct = codexLeftPct(w, now);
-          const tip = winName(w.minutes) + ': còn ' + pct + '% · ' + resetLabel(w.resetsAt, now);
+          const wName = winName(w.minutes, t);
+          const tip = wName + ': ' + leftText(pct, t) + ' · ' + resetLabel(w.resetsAt, now, t);
           return '<span class="short-chip" title="' + esc(tip) + '">' +
-            '<span class="short-label">' + esc(shortWinLabel(winName(w.minutes))) + '</span>' +
+            '<span class="short-label">' + esc(shortWinLabel(wName, t)) + '</span>' +
             '<span class="short-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></span>' +
             '<span class="short-pct">' + pct + '%</span>' +
           '</span>';
@@ -703,9 +741,9 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
         codexLimitsHtml = codexWins.map(w => {
           const pct = codexLeftPct(w, now);
           return '<div class="bar-group">' +
-            '<div class="bar-head"><span>' + esc(winName(w.minutes)) + '</span><span>còn ' + pct + '%</span></div>' +
+            '<div class="bar-head"><span>' + esc(winName(w.minutes, t)) + '</span><span>' + esc(leftText(pct, t)) + '</span></div>' +
             '<div class="bar-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></div>' +
-            '<div class="bar-meta"><span>' + esc(resetLabel(w.resetsAt, now)) + '</span></div>' +
+            '<div class="bar-meta"><span>' + esc(resetLabel(w.resetsAt, now, t)) + '</span></div>' +
           '</div>';
         }).join('');
       }
@@ -723,27 +761,28 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
             ? ' warn-blink'
             : '';
       const agyQuotaTip = agyMinPct !== null && agyMinPct <= 20
-        ? 'Quota Antigravity sắp hết (mốc thấp nhất còn ' + agyMinPct + '%)'
-        : 'Quota Antigravity';
+        ? t.agyQuotaLowPrefix + agyMinPct + t.agyQuotaLowSuffix
+        : t.agyQuotaTip;
       const agyMetaHtml = data.agyLimits && data.agyLimits.at
         ? '<span class="title-meta">Update ' + esc(hhmm(data.agyLimits.at)) + '</span>'
         : '';
 
       let agyLimitsHtml = '';
       if (!data.agyLimits || !data.agyLimits.buckets || data.agyLimits.buckets.length === 0) {
-        agyLimitsHtml = '<div class="muted">' + esc(data.agyLimits?.error || 'Chưa đọc được hạn mức Antigravity.') + '</div>';
+        agyLimitsHtml = '<div class="muted">' + esc(data.agyLimits?.error || t.agyNoData) + '</div>';
       } else {
         const grouped = {};
         for (const b of data.agyLimits.buckets) {
-          if (!grouped[b.group]) grouped[b.group] = [];
-          grouped[b.group].push(b);
+          const gName = agyBucketGroup(b, t);
+          if (!grouped[gName]) grouped[gName] = [];
+          grouped[gName].push({ ...b, label: agyBucketLabel(b, t) });
         }
         if (agyCompact) {
           agyLimitsHtml = Object.entries(grouped).map(([groupName, list]) => {
             const items = list.map(b => {
-              const tip = groupName + ' · ' + b.label + ': còn ' + b.remainingPct + '% · ' + resetLabel(b.resetsAt, now);
+              const tip = groupName + ' · ' + b.label + ': ' + leftText(b.remainingPct, t) + ' · ' + resetLabel(b.resetsAt, now, t);
               return '<span class="short-chip" title="' + esc(tip) + '">' +
-                '<span class="short-label">' + esc(shortWinLabel(b.label)) + '</span>' +
+                '<span class="short-label">' + esc(shortWinLabel(b.label, t)) + '</span>' +
                 '<span class="short-track"><div class="bar-fill ' + barClass(b.remainingPct) + '" data-pct="' + b.remainingPct + '"></div></span>' +
                 '<span class="short-pct">' + b.remainingPct + '%</span>' +
               '</span>';
@@ -757,9 +796,9 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
           agyLimitsHtml = Object.entries(grouped).map(([groupName, list]) => {
             const bars = list.map(b =>
               '<div class="bar-group">' +
-                '<div class="bar-head"><span>' + esc(b.label) + '</span><span>còn ' + b.remainingPct + '%</span></div>' +
+                '<div class="bar-head"><span>' + esc(b.label) + '</span><span>' + esc(leftText(b.remainingPct, t)) + '</span></div>' +
                 '<div class="bar-track"><div class="bar-fill ' + barClass(b.remainingPct) + '" data-pct="' + b.remainingPct + '"></div></div>' +
-                '<div class="bar-meta"><span>' + esc(resetLabel(b.resetsAt, now)) + '</span></div>' +
+                '<div class="bar-meta"><span>' + esc(resetLabel(b.resetsAt, now, t)) + '</span></div>' +
               '</div>'
             ).join('');
             return '<div class="group-label">' + esc(groupName) + '</div>' + bars;
@@ -779,7 +818,7 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
           return '<div class="running-item">' +
             '<div class="running-left">' +
               '<span class="running-dot"></span>' +
-              '<span class="running-text" title="' + esc(label) + '">Đang gọi: ' + esc(label) + '</span>' +
+              '<span class="running-text" title="' + esc(label) + '">' + esc(t.runningPrefix + label) + '</span>' +
             '</div>' +
             '<span class="running-elapsed" data-started="' + r.startedAt + '">' + sec + 's</span>' +
           '</div>';
@@ -791,7 +830,7 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       if (!data.ledger || data.ledger.rows.length === 0) {
         tokenHtml = runningHtml
           ? ''
-          : '<div class="muted">Chưa có lần gọi Codex nào' + (data.tokenScope === 'session' ? ' trong hội thoại này.' : '.') + '</div>';
+          : '<div class="muted">' + esc(t.noCallsPrefix + (data.tokenScope === 'session' ? t.noCallsSession : t.noCallsAll)) + '</div>';
       } else {
         const bodyRows = data.ledger.rows.map(r =>
           '<tr>' +
@@ -803,48 +842,51 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
         ).join('');
         tokenHtml =
           '<table>' +
-            '<thead><tr><th>Model</th><th>Token mới</th><th>Cache</th><th>Lần</th></tr></thead>' +
+            '<thead><tr><th>' + esc(t.colModel) + '</th><th>' + esc(t.colFresh) + '</th><th>' + esc(t.colCache) + '</th><th>' + esc(t.colCalls) + '</th></tr></thead>' +
             '<tbody>' + bodyRows +
-              '<tr class="total"><td>Tổng</td><td>' + fmtNum(data.ledger.totalFresh) + '</td><td>' + fmtNum(data.ledger.totalCached) + '</td><td>' + data.ledger.totalCalls + '</td></tr>' +
+              '<tr class="total"><td>' + esc(t.rowTotal) + '</td><td>' + fmtNum(data.ledger.totalFresh) + '</td><td>' + fmtNum(data.ledger.totalCached) + '</td><td>' + data.ledger.totalCalls + '</td></tr>' +
             '</tbody>' +
           '</table>' +
-          '<div class="muted mt-4">Token mới = max(0, input − cached) + output.</div>';
+          '<div class="muted mt-4">' + esc(t.freshFormula) + '</div>';
       }
 
       document.getElementById('root').innerHTML =
         '<div class="header">' +
           '<div class="title">Codex Router ' + badgeHtml + '</div>' +
-          '<button class="btn" id="btnRefresh">Làm mới</button>' +
+          '<div class="header-actions">' +
+            '<button class="btn lang-btn" id="btnLang" title="' + esc(t.langSwitchTip) + '">' + lang.toUpperCase() + '</button>' +
+            '<button class="btn" id="btnRefresh">' + esc(t.refresh) + '</button>' +
+          '</div>' +
         '</div>' +
         noticeHtml +
         '<div class="section">' +
-          '<div class="section-title"><span>Hội thoại đang chọn</span></div>' +
+          '<div class="section-title"><span>' + esc(t.sectionSession) + '</span></div>' +
           sessionHtml +
         '</div>' +
         '<div class="section">' +
-          '<div class="section-title"><span>Công tắc điều khiển</span></div>' +
+          '<div class="section-title"><span>' + esc(t.sectionSwitches) + '</span></div>' +
           '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">Codex bật / tắt</span><span class="switch-sub">Áp dụng mọi hội thoại</span></div>' +
-            '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="Bật/tắt giao việc cho Codex"></button>' +
+            '<div class="switch-label"><span class="switch-name">' + esc(t.swOffName) + '</span><span class="switch-sub">' + esc(t.swOffSub) + '</span></div>' +
+            '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="' + esc(t.swOffTip) + '"></button>' +
           '</div>' +
           '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">Ưu tiên Codex</span><span class="switch-sub">Theo hội thoại · giao cả việc khó</span></div>' +
-            '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="Chèn ghi chú ưu tiên Codex"></button>' +
+            '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="switch-sub">' + esc(t.swPrioritySub) + '</span></div>' +
+            '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
           '</div>' +
           '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">Tự tắt ≤ ' + data.reservePercent + '%</span><span class="switch-sub">Mọi hội thoại · giữ phần hạn mức 5h</span></div>' +
-            '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="Tự tạm dừng khi hạn mức 5h thấp"></button>' +
+            '<div class="switch-label"><span class="switch-name">' + esc(t.swGuardPrefix + data.reservePercent + '%') + '</span><span class="switch-sub">' + esc(t.swGuardSub) + '</span></div>' +
+            '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="' + esc(t.swGuardTip) + '"></button>' +
           '</div>' +
           '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">Chế độ: ' + (data.writeOn ? 'Sửa' : 'Đọc') + '</span><span class="switch-sub">Theo hội thoại · mặc định chỉ đọc</span></div>' +
-            '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="Cho phép Codex sửa file trong dự án"></button>' +
+            '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="switch-sub">' + esc(t.swModeSub) + '</span></div>' +
+            '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
           '</div>' +
           switchAlerts +
         '</div>' +
         '<div class="section">' +
           '<div class="section-title">' +
             '<span class="title-left"><span class="quota-label' + codexQuotaCls + '" title="' + esc(codexQuotaTip) + '">Quota</span> <img class="brand-logo logo-mono" src="' + CODEX_LOGO + '" alt="Codex" title="Codex" /> ' + codexAuthBtnHtml + '</span>' +
-            '<span class="title-right">' + codexMetaHtml + chevronBtn('codex', codexCompact) + '</span>' +
+            '<span class="title-right">' + codexMetaHtml + chevronBtn('codex', codexCompact, t) + '</span>' +
           '</div>' +
           codexAuthBoxHtml +
           codexLimitsHtml +
@@ -852,16 +894,16 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
         '<div class="section">' +
           '<div class="section-title">' +
             '<span class="title-left"><span class="quota-label' + agyQuotaCls + '" title="' + esc(agyQuotaTip) + '">Quota</span> <img class="brand-logo" src="' + AGY_LOGO + '" alt="Antigravity" title="Antigravity" /></span>' +
-            '<span class="title-right">' + agyMetaHtml + chevronBtn('agy', agyCompact) + '</span>' +
+            '<span class="title-right">' + agyMetaHtml + chevronBtn('agy', agyCompact, t) + '</span>' +
           '</div>' +
           agyLimitsHtml +
         '</div>' +
         '<div class="section">' +
           '<div class="section-title">' +
-            '<span>Token Codex</span>' +
+            '<span>' + esc(t.sectionTokens) + '</span>' +
             '<div class="tabs">' +
-              '<button class="tab ' + (data.tokenScope === 'session' ? 'active' : '') + '" data-scope="session">Hội thoại</button>' +
-              '<button class="tab ' + (data.tokenScope === 'all' ? 'active' : '') + '" data-scope="all">Tất cả</button>' +
+              '<button class="tab ' + (data.tokenScope === 'session' ? 'active' : '') + '" data-scope="session">' + esc(t.tabSession) + '</button>' +
+              '<button class="tab ' + (data.tokenScope === 'all' ? 'active' : '') + '" data-scope="all">' + esc(t.tabAll) + '</button>' +
             '</div>' +
           '</div>' +
           runningHtml +
@@ -871,6 +913,10 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       document.querySelectorAll('.bar-fill[data-pct]').forEach((el) => {
         const pct = Number(el.dataset.pct);
         el.style.width = pct + '%';
+      });
+
+      document.getElementById('btnLang')?.addEventListener('click', () => {
+        vscode.postMessage({ type: 'setLanguage', lang: nextLang });
       });
 
       document.getElementById('btnRefresh')?.addEventListener('click', () => {
