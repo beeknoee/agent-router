@@ -45,13 +45,13 @@ codex login
 
 ## Cài đặt
 
-Từ file `.vsix` đã đóng gói:
+Tải file `codex-router-0.2.1.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.2.0.vsix
+antigravity-ide --install-extension codex-router-0.2.1.vsix
 ```
 
-Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.2.0.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
+Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.2.1.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
 
 ### Tự build từ mã nguồn
 

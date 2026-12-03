@@ -47,11 +47,13 @@ codex login
 
 ### From a `.vsix` package
 
+Download the latest `codex-router-0.2.1.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
+
 ```powershell
-antigravity-ide --install-extension codex-router-0.2.0.vsix
+antigravity-ide --install-extension codex-router-0.2.1.vsix
 ```
 
-Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.2.0.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.2.1.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
 
 ### Build from source
 
