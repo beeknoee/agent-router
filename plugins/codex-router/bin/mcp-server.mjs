@@ -9,6 +9,7 @@ import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { buildPanelSnapshot, handleAppAction } from './app-backend.mjs'
+import { logActivity, shortId } from './logger.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const APP_URI = 'ui://codex-router/panel.html'
@@ -323,12 +324,21 @@ async function handleCodexDelegate(args) {
     },
   ])
 
+  const t0 = Date.now()
+  logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model: displayModel, writeOn })
   let res
   try {
     res = await runDelegate(argv, prompt)
   } finally {
     updateRunningTasks((list) => list.filter((item) => item.id !== runId))
   }
+  logActivity('mcp', 'delegate_end', {
+    session: shortId(sessionInfo.id),
+    tier,
+    model: displayModel,
+    code: res.code,
+    ms: Date.now() - t0,
+  })
   const cut = res.truncated ? '\n[output truncated at 4 MiB]' : ''
   const text = (res.stdout.trim() || res.stderr.trim() || `codex_delegate failed (exit ${res.code})`) + cut
 
@@ -539,6 +549,7 @@ async function handleRequest(req) {
       error: { code: -32601, message: `Method not found: ${method}` },
     })
   } catch (err) {
+    logActivity('mcp', 'rpc_error', { method, message: err instanceof Error ? err.message : String(err) })
     send({
       jsonrpc: '2.0',
       id,

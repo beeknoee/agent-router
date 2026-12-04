@@ -130,12 +130,15 @@ export function writePriorityDefault(on: boolean): boolean {
   return ensureWrite(PRIORITY_DEFAULT_PATH, on ? 'on' : 'off')
 }
 
+export function readWriteOverride(sessionId: string | undefined): boolean | null {
+  if (!isValidSessionId(sessionId)) return null
+  const v = readTrimmed(join(DATA_DIR, 'write-mode', `${sessionId}.txt`))
+  return v === null ? null : v === 'on'
+}
+
 export function readWriteMode(sessionId: string | undefined): boolean {
-  if (isValidSessionId(sessionId)) {
-    const v = readTrimmed(join(DATA_DIR, 'write-mode', `${sessionId}.txt`))
-    if (v !== null) return v === 'on'
-  }
-  return readWriteDefault()
+  const ov = readWriteOverride(sessionId)
+  return ov !== null ? ov : readWriteDefault()
 }
 
 export function writeWriteMode(sessionId: string, on: boolean): boolean {
@@ -143,12 +146,15 @@ export function writeWriteMode(sessionId: string, on: boolean): boolean {
   return ensureWrite(join(DATA_DIR, 'write-mode', `${sessionId}.txt`), on ? 'on' : 'off')
 }
 
+export function readPriorityOverride(sessionId: string | undefined): boolean | null {
+  if (!isValidSessionId(sessionId)) return null
+  const v = readTrimmed(join(DATA_DIR, 'codex-priority', `${sessionId}.txt`))
+  return v === null ? null : v === 'on'
+}
+
 export function readPriorityMode(sessionId: string | undefined): boolean {
-  if (isValidSessionId(sessionId)) {
-    const v = readTrimmed(join(DATA_DIR, 'codex-priority', `${sessionId}.txt`))
-    if (v !== null) return v === 'on'
-  }
-  return readPriorityDefault()
+  const ov = readPriorityOverride(sessionId)
+  return ov !== null ? ov : readPriorityDefault()
 }
 
 export function writePriorityMode(sessionId: string, on: boolean): boolean {
@@ -284,8 +290,10 @@ export function saveRouterConfig(cfg: RouterConfig): boolean {
   return ensureWrite(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n')
 }
 
-function resolveConversationTitle(id: string): string {
-  if (!isValidSessionId(id)) return ''
+const INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i
+
+function inspectConversation(id: string): { title: string; isInternal: boolean } {
+  if (!isValidSessionId(id)) return { title: '', isInternal: false }
   const geminiRoot = join(homedir(), '.gemini')
   const roots = [join(geminiRoot, 'antigravity-ide'), join(geminiRoot, 'antigravity')]
 
@@ -296,7 +304,10 @@ function resolveConversationTitle(id: string): string {
       const m = pbtxt.match(/title:\s*"((?:\\.|[^"\\])*)"/)
       if (m && m[1]) {
         const unescaped = m[1].replace(/\\(["\\])/g, '$1').trim()
-        if (unescaped) return unescaped
+        if (INTERNAL_SYSTEM_PREFIX.test(unescaped)) {
+          return { title: '', isInternal: true }
+        }
+        if (unescaped) return { title: unescaped, isInternal: false }
       }
     } catch {
       // ignore
@@ -317,13 +328,22 @@ function resolveConversationTitle(id: string): string {
       const parsed = JSON.parse(firstLine)
       const content = typeof parsed?.content === 'string' ? parsed.content : ''
       const reqMatch = content.match(/<USER_REQUEST>([\s\S]*?)(?:<\/USER_REQUEST>|$)/)
+      if (!reqMatch && INTERNAL_SYSTEM_PREFIX.test(content.trim())) {
+        return { title: '', isInternal: true }
+      }
       const body = (reqMatch ? reqMatch[1] : content).trim()
       const firstNonEmpty = body
         .split(/\r?\n/)
         .map((l: string) => l.replace(/^#+\s*/, '').trim())
         .find((l: string) => l.length > 0)
       if (firstNonEmpty) {
-        return firstNonEmpty.length > 50 ? firstNonEmpty.slice(0, 49) + '…' : firstNonEmpty
+        if (INTERNAL_SYSTEM_PREFIX.test(firstNonEmpty)) {
+          return { title: '', isInternal: true }
+        }
+        return {
+          title: firstNonEmpty.length > 50 ? firstNonEmpty.slice(0, 49) + '…' : firstNonEmpty,
+          isInternal: false,
+        }
       }
     } catch {
       // ignore
@@ -334,7 +354,7 @@ function resolveConversationTitle(id: string): string {
     }
   }
 
-  return ''
+  return { title: '', isInternal: false }
 }
 
 export function readRecentSessions(): RecentSession[] {
@@ -347,10 +367,11 @@ export function readRecentSessions(): RecentSession[] {
     const id = typeof obj.conversationId === 'string' ? obj.conversationId : ''
     if (!isValidSessionId(id) || seen.has(id)) return
     seen.add(id)
-    const title = resolveConversationTitle(id)
+    const info = inspectConversation(id)
+    if (info.isInternal) return
     result.push({
       conversationId: id,
-      title: title || undefined,
+      title: info.title || undefined,
       workspacePaths: Array.isArray(obj.workspacePaths)
         ? obj.workspacePaths.filter((p): p is string => typeof p === 'string')
         : [],

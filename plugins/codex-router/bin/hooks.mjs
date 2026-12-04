@@ -4,9 +4,10 @@
 //   node bin/hooks.mjs pre-tool-use
 //   node bin/hooks.mjs pre-invocation
 // Always prints valid JSON on stdout and finishes fast.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, normalize, resolve, sep } from 'node:path'
+import { logActivity, shortId } from './logger.mjs'
 
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
@@ -89,8 +90,38 @@ function recordDebug(entry) {
   }
 }
 
+const INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i
+
+function isInternalSystemSession(input) {
+  const tp = typeof input?.transcriptPath === 'string' ? input.transcriptPath : ''
+  if (!tp) return false
+  let fd
+  try {
+    fd = openSync(tp, 'r')
+    const buf = Buffer.alloc(2048)
+    const bytes = readSync(fd, buf, 0, buf.length, 0)
+    if (bytes <= 0) return false
+    const firstLine = buf.subarray(0, bytes).toString('utf8').split('\n')[0] || ''
+    if (!firstLine.startsWith('{')) return false
+    const parsed = JSON.parse(firstLine)
+    const content = typeof parsed?.content === 'string' ? parsed.content.trim() : ''
+    if (!content) return false
+    if (!content.includes('<USER_REQUEST>') && INTERNAL_SYSTEM_PREFIX.test(content)) {
+      return true
+    }
+  } catch {
+    // ignore
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd) } catch {}
+    }
+  }
+  return false
+}
+
 function recordActiveSession(input, promoteActive = false) {
   if (!input || typeof input.conversationId !== 'string' || !input.conversationId) return
+  if (isInternalSystemSession(input)) return
   const now = Date.now()
   const entry = {
     conversationId: input.conversationId,
@@ -243,9 +274,25 @@ function handlePreInvocation(input) {
       : writeOn
         ? WRITE_ONLY_NOTE
         : PRIORITY_READ_NOTE
+    logActivity('hook', 'pre_invocation', {
+      session: shortId(conversationId),
+      priorityOn,
+      writeOn,
+      offState,
+      injected: true,
+    })
     return {
       injectSteps: [{ ephemeralMessage: note }],
     }
+  }
+  if (isFirstOfTurn) {
+    logActivity('hook', 'pre_invocation', {
+      session: shortId(conversationId),
+      priorityOn,
+      writeOn,
+      offState,
+      injected: false,
+    })
   }
   return {}
 }

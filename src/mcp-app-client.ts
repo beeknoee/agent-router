@@ -1,133 +1,144 @@
-/// <reference lib="dom" />
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps'
-import { HOST_STRINGS, WEBVIEW_STRINGS } from './i18n'
-import type { PanelSnapshot } from './webview'
-
-type Snapshot = PanelSnapshot & { codexCompact: boolean; agyCompact: boolean }
-type Message = { type: string } & Record<string, unknown>
+import { WEBVIEW_STRINGS } from './i18n'
 
 declare global {
   interface Window {
-    __CODEX_LOGO__: string
-    __AGY_LOGO__: string
-    createPanel(post: (message: Message) => void, strings: typeof WEBVIEW_STRINGS,
-      codexLogo: string, agyLogo: string): (state: Snapshot) => void
+    __CODEX_LOGO__?: string
+    __AGY_LOGO__?: string
+    createPanel?: (
+      post: (msg: Record<string, unknown>) => void,
+      i18n: typeof WEBVIEW_STRINGS,
+      codexLogo: string,
+      agyLogo: string,
+    ) => (data: Record<string, unknown>) => void
   }
 }
 
-const app = new App({ name: 'Codex Router', version: '0.1.6' }, {})
-const render = window.createPanel(dispatchMessage, WEBVIEW_STRINGS, window.__CODEX_LOGO__, window.__AGY_LOGO__)
-let state: Snapshot | undefined
-let pending = 0
-let queue = Promise.resolve()
-let closed = false
-let poll: number | undefined
+const app = new App({ name: 'Codex Router', version: '0.1.10' }, {})
 
-function applyResult(result: { structuredContent?: unknown; isError?: boolean; content?: unknown }) {
-  if (closed) return
-  if (result.isError || !result.structuredContent) {
-    const detail = Array.isArray(result.content) && result.content.find(item => item.type === 'text')
-    throw new Error(detail?.text || 'Codex Router could not load the panel.')
-  }
-  const next = result.structuredContent as Snapshot
-  if (state && next.updatedAt < state.updatedAt) return
-  state = next
-  render(next)
-}
+let lastState: Record<string, unknown> | null = null
+let pinnedSessionId = ''
+let latestSeq = 0
+let inFlightAction = false
 
-function showError(error: unknown) {
-  if (closed) return
-  const notice = error instanceof Error ? error.message : String(error)
-  if (state) render({ ...state, refreshing: false, notice })
-  else document.getElementById('root')!.textContent = notice
-}
+const render = window.createPanel
+  ? window.createPanel(
+      (msg: Record<string, unknown>) => {
+        void dispatchMessage(msg)
+      },
+      WEBVIEW_STRINGS,
+      window.__CODEX_LOGO__ || '',
+      window.__AGY_LOGO__ || '',
+    )
+  : () => {}
 
-function callAction(action: string, args: Record<string, unknown> = {}) {
-  pending++
-  queue = queue.then(async () => {
-    if (closed) return
-    if (action === 'refresh' && state) {
-      render({ ...state, refreshing: true, notice: HOST_STRINGS[state.lang].noticeRefreshing })
+function applyResult(res: unknown, seq: number): void {
+  // Drop stale responses from older polls/requests that finished after a newer user action
+  if (seq < latestSeq) return
+  const obj = res as { structuredContent?: Record<string, unknown> } | undefined
+  if (obj && obj.structuredContent && typeof obj.structuredContent === 'object') {
+    const next = obj.structuredContent
+    const sessions = Array.isArray(next.sessions) ? next.sessions : []
+    if (pinnedSessionId && !sessions.some((s: unknown) => (s as { conversationId?: string })?.conversationId === pinnedSessionId)) {
+      pinnedSessionId = ''
     }
-    applyResult(await app.callServerTool({ name: 'codex_router_app_action', arguments: { action, ...args } }))
-  }).catch(showError).finally(() => { pending-- })
-  return queue
+    lastState = next
+    render(lastState)
+  }
 }
 
-function confirmLogout(snapshot: Snapshot) {
-  const dialog = document.createElement('dialog')
-  const form = document.createElement('form')
-  form.method = 'dialog'
-  const question = document.createElement('p')
-  question.textContent = HOST_STRINGS[snapshot.lang].confirmLogoutTitle
-  form.append(question)
-  for (const [value, label] of [['cancel', WEBVIEW_STRINGS[snapshot.lang].cancel], ['logout', HOST_STRINGS[snapshot.lang].confirmLogoutBtn]]) {
-    const button = document.createElement('button')
-    button.className = 'btn'
-    button.value = value
-    button.textContent = label
-    form.append(button)
+async function callAction(args: Record<string, unknown>, isPoll = false): Promise<void> {
+  if (isPoll && inFlightAction) return
+  const seq = isPoll ? latestSeq : ++latestSeq
+  if (!isPoll) inFlightAction = true
+  try {
+    const payload: Record<string, unknown> = { ...args }
+    if (payload.sessionId === undefined && pinnedSessionId) {
+      payload.sessionId = pinnedSessionId
+    }
+    if (payload.action === 'refresh' && lastState) {
+      render({ ...lastState, refreshing: true })
+    }
+    const res = await app.callServerTool({
+      name: 'codex_router_app_action',
+      arguments: payload,
+    })
+    applyResult(res, seq)
+  } catch (err) {
+    if (!isPoll && seq >= latestSeq && lastState) {
+      render({
+        ...lastState,
+        refreshing: false,
+        notice: err instanceof Error ? err.message : String(err),
+      })
+    }
+  } finally {
+    if (!isPoll) inFlightAction = false
   }
-  dialog.append(form)
-  dialog.onclose = () => {
-    if (dialog.returnValue === 'logout') void callAction('codexLogout')
-    dialog.remove()
-  }
-  document.body.append(dialog)
-  dialog.showModal()
 }
 
-async function loginLink(action: string, snapshot: Snapshot) {
-  const url = new URL(snapshot.loginUrl)
-  if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Invalid login URL')
-  if (action === 'openLoginUrl') {
-    const result = await app.openLink({ url: snapshot.loginUrl })
-    if (result.isError) throw new Error(snapshot.lang === 'vi' ? 'Không mở được trình duyệt.' : 'Could not open the browser.')
+async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
+  const type = String(msg.type || '')
+  if (type === 'copyLoginUrl') {
+    const url = typeof lastState?.loginUrl === 'string' ? lastState.loginUrl : ''
+    if (url && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(url)
+        if (lastState) {
+          const isVi = lastState.lang === 'vi'
+          render({
+            ...lastState,
+            notice: isVi ? 'Đã sao chép link đăng nhập Codex vào clipboard.' : 'Copied Codex login link to clipboard.',
+          })
+        }
+      } catch {
+        // clipboard may be blocked in sandboxed iframe
+      }
+    }
     return
   }
-  try {
-    await navigator.clipboard.writeText(snapshot.loginUrl)
-    if (state) render({ ...state, notice: HOST_STRINGS[snapshot.lang].noticeCopiedLoginUrl })
-  } catch {
-    // Allow manual copying in hosts that omit iframe clipboard permission.
-    const input = document.createElement('input')
-    input.className = 'session-select'
-    input.readOnly = true
-    input.value = snapshot.loginUrl
-    document.querySelector('.auth-box')?.append(input)
-    input.select()
+  if (type === 'openLoginUrl') {
+    const url = typeof lastState?.loginUrl === 'string' ? lastState.loginUrl : ''
+    if (url) {
+      try {
+        await app.openLink({ url })
+      } catch {
+        // ignore if host does not support openLinks
+      }
+    }
+    return
   }
+  if (type === 'selectSession' && typeof msg.sessionId === 'string') {
+    pinnedSessionId = msg.sessionId
+  }
+  const args: Record<string, unknown> = { action: type }
+  if (msg.sessionId !== undefined) args.sessionId = msg.sessionId
+  if (msg.scope !== undefined) args.scope = msg.scope
+  if (msg.lang !== undefined) args.lang = msg.lang
+  if (msg.card !== undefined) args.card = msg.card
+  if (msg.compact !== undefined) args.compact = msg.compact
+  await callAction(args, false)
 }
 
-function dispatchMessage({ type, ...args }: Message) {
-  if (type === 'codexLogout' && state) confirmLogout(state)
-  else if ((type === 'copyLoginUrl' || type === 'openLoginUrl') && state?.loginUrl) {
-    void loginLink(type, state).catch(showError)
-  } else void callAction(type, args)
+// Register handlers BEFORE connecting so no notification is missed.
+app.ontoolresult = (result) => {
+  applyResult(result, latestSeq)
 }
 
-function applyContext(context: ReturnType<App['getHostContext']>) {
-  if (context?.theme) applyDocumentTheme(context.theme)
-  if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables)
+app.onhostcontextchanged = (ctx) => {
+  if (ctx?.theme) applyDocumentTheme(ctx.theme)
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables)
 }
 
-async function connect() {
-  document.documentElement.classList.add('desktop')
-  app.ontoolresult = result => {
-    try { applyResult(result) } catch (error) { showError(error) }
-  }
-  app.onhostcontextchanged = applyContext
-  app.onteardown = async () => {
-    closed = true
-    window.clearInterval(poll)
-    return {}
-  }
+void (async () => {
   await app.connect()
-  applyContext(app.getHostContext())
-  await callAction('getState')
-  if (!closed) poll = window.setInterval(() => {
-    if (!pending && !document.hidden) void callAction('getState')
-  }, 5000)
-}
-
-void connect().catch(showError)
+  const ctx = app.getHostContext()
+  if (ctx?.theme) applyDocumentTheme(ctx.theme)
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables)
+  if (!lastState) {
+    await callAction({ action: 'getState' }, true)
+  }
+  setInterval(() => {
+    void callAction({ action: 'getState' }, true)
+  }, 4000)
+})()

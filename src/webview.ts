@@ -15,8 +15,10 @@ export interface PanelSnapshot {
   sessions: RecentSession[]
   priorityOn: boolean
   priorityDefault?: boolean
+  priorityInherited?: boolean
   writeOn: boolean
   writeDefault?: boolean
+  writeInherited?: boolean
   codexLimits: CodexLimits
   agyLimits: AgyLimits
   tokenScope: 'session' | 'all'
@@ -104,6 +106,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     }
     .desktop dialog .btn + .btn { margin-left: 6px; }
     :root {
+      color-scheme: dark light;
       --cr-bg: var(--vscode-sideBar-background, var(--color-background-primary, #181818));
       --cr-fg: var(--vscode-foreground, var(--color-text-primary, #e6e6e6));
       --cr-border: var(--vscode-panel-border, var(--color-border-primary, rgba(128,128,128,0.25)));
@@ -422,8 +425,11 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       flex-wrap: wrap;
       gap: 5px;
     }
+    html[data-theme="dark"] { color-scheme: dark; }
+    html[data-theme="light"] { color-scheme: light; }
     body.vscode-dark .logo-mono,
-    body.vscode-high-contrast .logo-mono {
+    body.vscode-high-contrast .logo-mono,
+    html[data-theme="dark"] .logo-mono {
       filter: invert(1);
     }
     .session-select {
@@ -431,10 +437,14 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       padding: 4px 6px;
       border-radius: 4px;
       border: 1px solid var(--vscode-dropdown-border, var(--cr-border));
-      background: var(--vscode-dropdown-background, var(--vscode-input-background));
-      color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+      background: var(--vscode-dropdown-background, var(--vscode-input-background, var(--cr-bg)));
+      color: var(--vscode-dropdown-foreground, var(--vscode-foreground, var(--cr-fg)));
       font-size: 12px;
       margin-bottom: 4px;
+    }
+    .session-select option {
+      background: var(--vscode-dropdown-background, var(--cr-bg));
+      color: var(--vscode-dropdown-foreground, var(--cr-fg));
     }
     .muted { color: var(--cr-muted); font-size: 11px; }
     .mt-4 { margin-top: 4px; }
@@ -1091,7 +1101,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
             '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="' + esc(t.swOffTip) + '"></button>' +
           '</div>' +
           '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="switch-sub">' + esc(t.swPrioritySub) + '</span></div>' +
+            '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="switch-sub">' + esc(t.swPrioritySub + (hasSession ? ' · ' + (data.priorityInherited ? t.swScopeDefault : t.swScopeCustom) : '')) + '</span></div>' +
             '<div class="switch-controls">' +
               '<button class="default-btn' + (data.priorityDefault ? ' on' : '') + '" data-action="togglePriorityDefault" title="' + esc(t.swPriorityDefaultTip) + '">' + esc(t.swPriorityDefaultLabel) + '</button>' +
               '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
@@ -1102,7 +1112,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
             '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="' + esc(t.swGuardTip) + '"></button>' +
           '</div>' +
           '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="switch-sub">' + esc(t.swModeSub) + '</span></div>' +
+            '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="switch-sub">' + esc(t.swModeSub + (hasSession ? ' · ' + (data.writeInherited ? t.swScopeDefault : t.swScopeCustom) : '')) + '</span></div>' +
             '<div class="switch-controls">' +
               '<button class="default-btn warn' + (data.writeDefault ? ' on' : '') + '" data-action="toggleWriteDefault" title="' + esc(t.swWriteDefaultTip) + '">' + esc(t.swWriteDefaultLabel) + '</button>' +
               '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
@@ -1183,8 +1193,10 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       document.querySelectorAll('[data-action]').forEach((el) => {
         el.addEventListener('click', () => {
           const type = el.getAttribute('data-action');
+          const selectEl = document.getElementById('sessionSelect');
+          const currentSessionId = (selectEl && selectEl.value) ? selectEl.value : data.selectedSessionId;
           if (type === 'toggleWrite' || type === 'togglePriority') {
-            post({ type, sessionId: data.selectedSessionId });
+            post({ type, sessionId: currentSessionId });
           } else {
             post({ type });
           }

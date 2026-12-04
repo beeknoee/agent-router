@@ -1,7 +1,7 @@
 // src/mcp-app-backend.mjs
 import { randomUUID } from "node:crypto";
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join3 } from "node:path";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2, join as join4 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/i18n.ts
@@ -130,31 +130,71 @@ var HOST_STRINGS = {
   }
 };
 
+// src/logger.ts
+import { appendFileSync, mkdirSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+var LOG_DIR = join(homedir(), ".gemini", "codex-router", "logs");
+var ACTIVITY_LOG_PATH = join(LOG_DIR, "activity.jsonl");
+var BACKUP_LOG_PATH = join(LOG_DIR, "activity.1.jsonl");
+var MAX_BYTES = 512 * 1024;
+function shortId(id) {
+  if (!id) return "";
+  return id.slice(0, 8);
+}
+function logActivity(src, event, fields = {}) {
+  try {
+    mkdirSync(LOG_DIR, { recursive: true });
+    try {
+      const st = statSync(ACTIVITY_LOG_PATH);
+      if (st.size >= MAX_BYTES) {
+        try {
+          unlinkSync(BACKUP_LOG_PATH);
+        } catch {
+        }
+        try {
+          renameSync(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+        } catch {
+        }
+      }
+    } catch {
+    }
+    const entry = {
+      ts: (/* @__PURE__ */ new Date()).toISOString(),
+      src,
+      event,
+      ...fields
+    };
+    appendFileSync(ACTIVITY_LOG_PATH, JSON.stringify(entry) + "\n", "utf8");
+  } catch {
+  }
+}
+
 // src/metrics.ts
 import { execFile, spawn } from "node:child_process";
 import { closeSync as closeSync2, fstatSync, openSync as openSync2, readFileSync as readFileSync2, readSync as readSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join2 } from "node:path";
+import { homedir as homedir3 } from "node:os";
+import { join as join3 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 // src/state.ts
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-var DATA_DIR = join(homedir(), ".gemini", "codex-router");
-var LEDGER_PATH = join(DATA_DIR, "ledger.jsonl");
-var OFF_PATH = join(DATA_DIR, "codex-off.txt");
-var GUARD_PATH = join(DATA_DIR, "codex-guard.txt");
-var PRIORITY_DEFAULT_PATH = join(DATA_DIR, "codex-priority-default.txt");
-var WRITE_DEFAULT_PATH = join(DATA_DIR, "write-mode-default.txt");
-var CONFIG_PATH = join(DATA_DIR, "config.json");
-var ACTIVE_SESSION_PATH = join(DATA_DIR, "active-session.json");
-var RECENT_SESSIONS_PATH = join(DATA_DIR, "recent-sessions.json");
-var RUNNING_PATH = join(DATA_DIR, "running.json");
+import { closeSync, mkdirSync as mkdirSync2, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname, join as join2 } from "node:path";
+var DATA_DIR = join2(homedir2(), ".gemini", "codex-router");
+var LEDGER_PATH = join2(DATA_DIR, "ledger.jsonl");
+var OFF_PATH = join2(DATA_DIR, "codex-off.txt");
+var GUARD_PATH = join2(DATA_DIR, "codex-guard.txt");
+var PRIORITY_DEFAULT_PATH = join2(DATA_DIR, "codex-priority-default.txt");
+var WRITE_DEFAULT_PATH = join2(DATA_DIR, "write-mode-default.txt");
+var CONFIG_PATH = join2(DATA_DIR, "config.json");
+var ACTIVE_SESSION_PATH = join2(DATA_DIR, "active-session.json");
+var RECENT_SESSIONS_PATH = join2(DATA_DIR, "recent-sessions.json");
+var RUNNING_PATH = join2(DATA_DIR, "running.json");
 var SAFE_ID = /^[\w-]+$/;
 function ensureWrite(filePath, content) {
   try {
-    mkdirSync(dirname(filePath), { recursive: true });
+    mkdirSync2(dirname(filePath), { recursive: true });
     writeFileSync(filePath, content, "utf8");
     return true;
   } catch {
@@ -206,27 +246,31 @@ function readPriorityDefault() {
 function writePriorityDefault(on) {
   return ensureWrite(PRIORITY_DEFAULT_PATH, on ? "on" : "off");
 }
+function readWriteOverride(sessionId) {
+  if (!isValidSessionId(sessionId)) return null;
+  const v = readTrimmed(join2(DATA_DIR, "write-mode", `${sessionId}.txt`));
+  return v === null ? null : v === "on";
+}
 function readWriteMode(sessionId) {
-  if (isValidSessionId(sessionId)) {
-    const v = readTrimmed(join(DATA_DIR, "write-mode", `${sessionId}.txt`));
-    if (v !== null) return v === "on";
-  }
-  return readWriteDefault();
+  const ov = readWriteOverride(sessionId);
+  return ov !== null ? ov : readWriteDefault();
 }
 function writeWriteMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
-  return ensureWrite(join(DATA_DIR, "write-mode", `${sessionId}.txt`), on ? "on" : "off");
+  return ensureWrite(join2(DATA_DIR, "write-mode", `${sessionId}.txt`), on ? "on" : "off");
+}
+function readPriorityOverride(sessionId) {
+  if (!isValidSessionId(sessionId)) return null;
+  const v = readTrimmed(join2(DATA_DIR, "codex-priority", `${sessionId}.txt`));
+  return v === null ? null : v === "on";
 }
 function readPriorityMode(sessionId) {
-  if (isValidSessionId(sessionId)) {
-    const v = readTrimmed(join(DATA_DIR, "codex-priority", `${sessionId}.txt`));
-    if (v !== null) return v === "on";
-  }
-  return readPriorityDefault();
+  const ov = readPriorityOverride(sessionId);
+  return ov !== null ? ov : readPriorityDefault();
 }
 function writePriorityMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
-  return ensureWrite(join(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
+  return ensureWrite(join2(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
 }
 function applyGuard(limits, reserve) {
   const st = readOffState();
@@ -345,17 +389,21 @@ function toggleWriteDefault(lang = "en") {
     message: next ? t.writeDefaultOn : t.writeDefaultOff
   };
 }
-function resolveConversationTitle(id) {
-  if (!isValidSessionId(id)) return "";
-  const geminiRoot = join(homedir(), ".gemini");
-  const roots = [join(geminiRoot, "antigravity-ide"), join(geminiRoot, "antigravity")];
+var INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i;
+function inspectConversation(id) {
+  if (!isValidSessionId(id)) return { title: "", isInternal: false };
+  const geminiRoot = join2(homedir2(), ".gemini");
+  const roots = [join2(geminiRoot, "antigravity-ide"), join2(geminiRoot, "antigravity")];
   for (const r of roots) {
     try {
-      const pbtxt = readFileSync(join(r, "annotations", `${id}.pbtxt`), "utf8");
+      const pbtxt = readFileSync(join2(r, "annotations", `${id}.pbtxt`), "utf8");
       const m = pbtxt.match(/title:\s*"((?:\\.|[^"\\])*)"/);
       if (m && m[1]) {
         const unescaped = m[1].replace(/\\(["\\])/g, "$1").trim();
-        if (unescaped) return unescaped;
+        if (INTERNAL_SYSTEM_PREFIX.test(unescaped)) {
+          return { title: "", isInternal: true };
+        }
+        if (unescaped) return { title: unescaped, isInternal: false };
       }
     } catch {
     }
@@ -363,7 +411,7 @@ function resolveConversationTitle(id) {
   for (const r of roots) {
     let fd;
     try {
-      const p = join(r, "brain", id, ".system_generated", "logs", "transcript.jsonl");
+      const p = join2(r, "brain", id, ".system_generated", "logs", "transcript.jsonl");
       fd = openSync(p, "r");
       const buf = Buffer.alloc(4096);
       const bytes = readSync(fd, buf, 0, buf.length, 0);
@@ -373,10 +421,19 @@ function resolveConversationTitle(id) {
       const parsed = JSON.parse(firstLine);
       const content = typeof parsed?.content === "string" ? parsed.content : "";
       const reqMatch = content.match(/<USER_REQUEST>([\s\S]*?)(?:<\/USER_REQUEST>|$)/);
+      if (!reqMatch && INTERNAL_SYSTEM_PREFIX.test(content.trim())) {
+        return { title: "", isInternal: true };
+      }
       const body = (reqMatch ? reqMatch[1] : content).trim();
       const firstNonEmpty = body.split(/\r?\n/).map((l) => l.replace(/^#+\s*/, "").trim()).find((l) => l.length > 0);
       if (firstNonEmpty) {
-        return firstNonEmpty.length > 50 ? firstNonEmpty.slice(0, 49) + "\u2026" : firstNonEmpty;
+        if (INTERNAL_SYSTEM_PREFIX.test(firstNonEmpty)) {
+          return { title: "", isInternal: true };
+        }
+        return {
+          title: firstNonEmpty.length > 50 ? firstNonEmpty.slice(0, 49) + "\u2026" : firstNonEmpty,
+          isInternal: false
+        };
       }
     } catch {
     } finally {
@@ -388,7 +445,7 @@ function resolveConversationTitle(id) {
       }
     }
   }
-  return "";
+  return { title: "", isInternal: false };
 }
 function readRecentSessions() {
   const result = [];
@@ -399,10 +456,11 @@ function readRecentSessions() {
     const id = typeof obj.conversationId === "string" ? obj.conversationId : "";
     if (!isValidSessionId(id) || seen.has(id)) return;
     seen.add(id);
-    const title = resolveConversationTitle(id);
+    const info = inspectConversation(id);
+    if (info.isInternal) return;
     result.push({
       conversationId: id,
-      title: title || void 0,
+      title: info.title || void 0,
       workspacePaths: Array.isArray(obj.workspacePaths) ? obj.workspacePaths.filter((p) => typeof p === "string") : [],
       updatedAt: typeof obj.updatedAt === "number" ? obj.updatedAt : 0
     });
@@ -458,7 +516,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3) {
   });
 }
 async function checkCodexStatus(pluginBinDir) {
-  const script = join2(pluginBinDir, "codex-status.mjs");
+  const script = join3(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -466,7 +524,7 @@ async function checkCodexStatus(pluginBinDir) {
 }
 function readCodexAccount() {
   try {
-    const authPath = join2(homedir2(), ".codex", "auth.json");
+    const authPath = join3(homedir3(), ".codex", "auth.json");
     const raw = readFileSync2(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
@@ -603,7 +661,7 @@ async function runCodexLogout(lang = "en") {
   });
 }
 async function checkCodexLimits(pluginBinDir) {
-  const script = join2(pluginBinDir, "codex-limits.mjs");
+  const script = join3(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -626,7 +684,7 @@ async function checkCodexLimits(pluginBinDir) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en") {
   const t = HOST_STRINGS[lang];
-  const script = join2(pluginBinDir, "codex-reset.mjs");
+  const script = join3(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -688,7 +746,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join2(homedir2(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join3(homedir3(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -814,7 +872,7 @@ function readCodexLedger(sessionFilter) {
 
 // src/mcp-app-backend.mjs
 var bin = dirname2(fileURLToPath(import.meta.url));
-var prefsPath = join3(DATA_DIR, "ui-prefs.json");
+var prefsPath = join4(DATA_DIR, "ui-prefs.json");
 var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
@@ -840,24 +898,27 @@ function preferences() {
   };
 }
 function savePreference(key, value) {
-  mkdirSync2(DATA_DIR, { recursive: true });
+  mkdirSync3(DATA_DIR, { recursive: true });
   const temp = prefsPath + "." + randomUUID();
   writeFileSync2(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
-  renameSync(temp, prefsPath);
+  renameSync2(temp, prefsPath);
 }
 function reservePercent() {
   const value = readObject(CONFIG_PATH).reserve_percent;
   return Number.isFinite(value) && value >= 0 ? Math.min(100, Math.round(value)) : 20;
 }
-function sessionsAndSelection() {
+function sessionsAndSelection(requestedSessionId = "") {
   const sessions = readRecentSessions();
+  if (requestedSessionId && sessions.some((s) => s.conversationId === requestedSessionId)) {
+    return { sessions, activeId: requestedSessionId };
+  }
   const newest = sessions[0];
   const key = newest ? newest.conversationId + ":" + newest.updatedAt : "";
   if (key !== newestKey || !sessions.some((s) => s.conversationId === selectedSessionId)) {
     newestKey = key;
     selectedSessionId = newest?.conversationId || "";
   }
-  return sessions;
+  return { sessions, activeId: selectedSessionId };
 }
 function showNotice(message) {
   notice = message;
@@ -878,15 +939,15 @@ function metrics(lang, refresh) {
   }
   return probe;
 }
-async function buildPanelSnapshot({ refresh = false } = {}) {
+async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
   const [codexStatus, codexLimits, agyLimits] = await metrics(preferences().lang, refresh);
   const prefs = preferences();
-  const sessions = sessionsAndSelection();
+  const { sessions, activeId } = sessionsAndSelection(sessionId);
   const reserve = reservePercent();
   return {
     ...prefs,
     sessions,
-    selectedSessionId,
+    selectedSessionId: activeId,
     tokenScope,
     codexStatus,
     codexLimits,
@@ -895,12 +956,14 @@ async function buildPanelSnapshot({ refresh = false } = {}) {
     reservePercent: reserve,
     offState: applyGuard(codexLimits, reserve),
     guardOn: readGuardOn(),
-    priorityOn: readPriorityMode(selectedSessionId),
+    priorityOn: readPriorityMode(activeId),
     priorityDefault: readPriorityDefault(),
-    writeOn: readWriteMode(selectedSessionId),
+    priorityInherited: readPriorityOverride(activeId) === null,
+    writeOn: readWriteMode(activeId),
     writeDefault: readWriteDefault(),
+    writeInherited: readWriteOverride(activeId) === null,
     running: readRunningTasks(),
-    ledger: readCodexLedger(tokenScope === "session" ? selectedSessionId : void 0),
+    ledger: readCodexLedger(tokenScope === "session" ? activeId : void 0),
     authBusy,
     resetBusy,
     loginUrl,
@@ -918,13 +981,17 @@ function finishAuth(result) {
 process.once("exit", () => login?.cancel());
 async function handleAppAction(args) {
   const { action } = args;
+  const reqSessionId = typeof args.sessionId === "string" ? args.sessionId : "";
   const { lang } = preferences();
   const t = HOST_STRINGS[lang];
+  if (action !== "getState") {
+    logActivity("app", "ui_action", { action, session: shortId(reqSessionId) });
+  }
   switch (action) {
     case "getState":
       break;
     case "refresh": {
-      const snapshot = await buildPanelSnapshot({ refresh: true });
+      const snapshot = await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
       return { ...snapshot, notice: t.noticeRefreshed };
     }
     case "toggleOff":
@@ -943,11 +1010,17 @@ async function handleAppAction(args) {
     case "selectSession":
     case "toggleWrite":
     case "togglePriority": {
-      const sessions = sessionsAndSelection();
-      const id = args.sessionId ?? (action === "selectSession" ? "" : selectedSessionId);
+      const { sessions, activeId } = sessionsAndSelection(reqSessionId);
+      const id = reqSessionId || (action === "selectSession" ? "" : activeId);
       if (!sessions.some((s) => s.conversationId === id)) showNotice(t.noticeInvalidSession);
-      else if (action === "selectSession") selectedSessionId = id;
-      else showNotice((action === "toggleWrite" ? toggleWrite : togglePriority)(id, lang).message);
+      else if (action === "selectSession") {
+        selectedSessionId = id;
+        return buildPanelSnapshot({ sessionId: id });
+      } else {
+        const res = (action === "toggleWrite" ? toggleWrite : togglePriority)(id, lang);
+        showNotice(res.message);
+        return buildPanelSnapshot({ sessionId: id });
+      }
       break;
     }
     case "setScope":
@@ -988,9 +1061,10 @@ async function handleAppAction(args) {
         resetBusy = true;
         try {
           const res = await runCodexResetQuota(bin, lang);
+          logActivity("app", "reset_quota", { ok: res.ok, outcome: res.outcome || "" });
           expiresAt = 0;
           showNotice(res.message);
-          return await buildPanelSnapshot({ refresh: true });
+          return await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
         } finally {
           resetBusy = false;
         }
@@ -999,7 +1073,7 @@ async function handleAppAction(args) {
     default:
       throw new Error("Unknown Codex Router app action");
   }
-  return buildPanelSnapshot();
+  return buildPanelSnapshot({ sessionId: reqSessionId });
 }
 export {
   buildPanelSnapshot,

@@ -3,6 +3,7 @@ import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'n
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { HOST_STRINGS, Lang, resolveLang } from './i18n'
+import { logActivity, shortId } from './logger'
 import {
   AgyLimits,
   CodexAccountInfo,
@@ -29,10 +30,12 @@ import {
   readOffState,
   readPriorityDefault,
   readPriorityMode,
+  readPriorityOverride,
   readRecentSessions,
   readRunningTasks,
   readWriteDefault,
   readWriteMode,
+  readWriteOverride,
   saveRouterConfig,
   toggleGuard,
   toggleOff,
@@ -282,8 +285,10 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       sessions: this.sessions,
       priorityOn: readPriorityMode(sessionId),
       priorityDefault: readPriorityDefault(),
+      priorityInherited: readPriorityOverride(sessionId) === null,
       writeOn: readWriteMode(sessionId),
       writeDefault: readWriteDefault(),
+      writeInherited: readWriteOverride(sessionId) === null,
       codexLimits: this.codexLimits,
       agyLimits: this.agyLimits,
       tokenScope: this.tokenScope,
@@ -352,8 +357,9 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.pushState()
           break
         case 'selectSession':
-          if (typeof msg.sessionId === 'string') {
+          if (typeof msg.sessionId === 'string' && this.sessions.some((s) => s.conversationId === msg.sessionId)) {
             this.selectedSessionId = msg.sessionId
+            logActivity('ext', 'select_session', { session: shortId(msg.sessionId) })
             this.updateStatusBar()
             this.pushState()
           }

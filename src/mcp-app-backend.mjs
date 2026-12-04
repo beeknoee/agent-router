@@ -4,13 +4,15 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST_STRINGS } from './i18n.ts'
+import { logActivity, shortId } from './logger.ts'
 import {
   checkAntigravityLimits, checkCodexLimits, checkCodexStatus, readCodexAccount,
   readCodexLedger, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
-  CONFIG_PATH, DATA_DIR, applyGuard, readGuardOn, readPriorityDefault, readPriorityMode, readRecentSessions,
-  readRunningTasks, readWriteDefault, readWriteMode, toggleGuard, toggleOff, togglePriority, togglePriorityDefault,
+  CONFIG_PATH, DATA_DIR, applyGuard, readGuardOn, readPriorityDefault, readPriorityMode,
+  readPriorityOverride, readRecentSessions, readRunningTasks, readWriteDefault, readWriteMode,
+  readWriteOverride, toggleGuard, toggleOff, togglePriority, togglePriorityDefault,
   toggleWrite, toggleWriteDefault,
 } from './state.ts'
 
@@ -55,15 +57,18 @@ function reservePercent() {
   return Number.isFinite(value) && value >= 0 ? Math.min(100, Math.round(value)) : 20
 }
 
-function sessionsAndSelection() {
+function sessionsAndSelection(requestedSessionId = '') {
   const sessions = readRecentSessions()
+  if (requestedSessionId && sessions.some(s => s.conversationId === requestedSessionId)) {
+    return { sessions, activeId: requestedSessionId }
+  }
   const newest = sessions[0]
   const key = newest ? newest.conversationId + ':' + newest.updatedAt : ''
   if (key !== newestKey || !sessions.some(s => s.conversationId === selectedSessionId)) {
     newestKey = key
     selectedSessionId = newest?.conversationId || ''
   }
-  return sessions
+  return { sessions, activeId: selectedSessionId }
 }
 
 function showNotice(message) {
@@ -88,18 +93,20 @@ function metrics(lang, refresh) {
   return probe
 }
 
-export async function buildPanelSnapshot({ refresh = false } = {}) {
+export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {}) {
   const [codexStatus, codexLimits, agyLimits] = await metrics(preferences().lang, refresh)
   const prefs = preferences()
-  const sessions = sessionsAndSelection()
+  const { sessions, activeId } = sessionsAndSelection(sessionId)
   const reserve = reservePercent()
   return {
-    ...prefs, sessions, selectedSessionId, tokenScope, codexStatus, codexLimits, agyLimits,
+    ...prefs, sessions, selectedSessionId: activeId, tokenScope, codexStatus, codexLimits, agyLimits,
     codexAccount: readCodexAccount(), reservePercent: reserve,
     offState: applyGuard(codexLimits, reserve), guardOn: readGuardOn(),
-    priorityOn: readPriorityMode(selectedSessionId), priorityDefault: readPriorityDefault(),
-    writeOn: readWriteMode(selectedSessionId), writeDefault: readWriteDefault(),
-    running: readRunningTasks(), ledger: readCodexLedger(tokenScope === 'session' ? selectedSessionId : undefined),
+    priorityOn: readPriorityMode(activeId), priorityDefault: readPriorityDefault(),
+    priorityInherited: readPriorityOverride(activeId) === null,
+    writeOn: readWriteMode(activeId), writeDefault: readWriteDefault(),
+    writeInherited: readWriteOverride(activeId) === null,
+    running: readRunningTasks(), ledger: readCodexLedger(tokenScope === 'session' ? activeId : undefined),
     authBusy, resetBusy, loginUrl, notice: Date.now() < noticeUntil ? notice : undefined, updatedAt: Date.now(),
   }
 }
@@ -116,13 +123,17 @@ process.once('exit', () => login?.cancel())
 
 export async function handleAppAction(args) {
   const { action } = args
+  const reqSessionId = typeof args.sessionId === 'string' ? args.sessionId : ''
   const { lang } = preferences()
   const t = HOST_STRINGS[lang]
+  if (action !== 'getState') {
+    logActivity('app', 'ui_action', { action, session: shortId(reqSessionId) })
+  }
   switch (action) {
     case 'getState':
       break
     case 'refresh': {
-      const snapshot = await buildPanelSnapshot({ refresh: true })
+      const snapshot = await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
       return { ...snapshot, notice: t.noticeRefreshed }
     }
     case 'toggleOff':
@@ -141,11 +152,17 @@ export async function handleAppAction(args) {
     case 'selectSession':
     case 'toggleWrite':
     case 'togglePriority': {
-      const sessions = sessionsAndSelection()
-      const id = args.sessionId ?? (action === 'selectSession' ? '' : selectedSessionId)
+      const { sessions, activeId } = sessionsAndSelection(reqSessionId)
+      const id = reqSessionId || (action === 'selectSession' ? '' : activeId)
       if (!sessions.some(s => s.conversationId === id)) showNotice(t.noticeInvalidSession)
-      else if (action === 'selectSession') selectedSessionId = id
-      else showNotice((action === 'toggleWrite' ? toggleWrite : togglePriority)(id, lang).message)
+      else if (action === 'selectSession') {
+        selectedSessionId = id
+        return buildPanelSnapshot({ sessionId: id })
+      } else {
+        const res = (action === 'toggleWrite' ? toggleWrite : togglePriority)(id, lang)
+        showNotice(res.message)
+        return buildPanelSnapshot({ sessionId: id })
+      }
       break
     }
     case 'setScope':
@@ -184,9 +201,10 @@ export async function handleAppAction(args) {
         resetBusy = true
         try {
           const res = await runCodexResetQuota(bin, lang)
+          logActivity('app', 'reset_quota', { ok: res.ok, outcome: res.outcome || '' })
           expiresAt = 0
           showNotice(res.message)
-          return await buildPanelSnapshot({ refresh: true })
+          return await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
         } finally {
           resetBusy = false
         }
@@ -195,5 +213,5 @@ export async function handleAppAction(args) {
     default:
       throw new Error('Unknown Codex Router app action')
   }
-  return buildPanelSnapshot()
+  return buildPanelSnapshot({ sessionId: reqSessionId })
 }
