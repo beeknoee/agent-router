@@ -5,7 +5,7 @@
 
 **English** | [Tiếng Việt](README.vi.md)
 
-A VS Code extension (`.vsix`) for **Antigravity IDE 2.9.0+** (VS Code 1.107.0+ base) that lets the Antigravity agent automatically delegate heavy read, search, analysis, review, and drafting tasks to **Codex CLI** (**read-only** by default) to save your Antigravity quota, paired with a Status Bar indicator and Sidebar Control Panel to toggle switches and monitor both quotas in real time.
+A VS Code extension (`.vsix`) for **Antigravity IDE 2.9.0+** **and** a native **MCP App UI plugin** for **Antigravity Desktop (2.0)** that lets the Antigravity agent automatically delegate heavy read, search, analysis, review, and drafting tasks to **Codex CLI** (**read-only** by default) to save your Antigravity quota, paired with a bilingual control panel to toggle switches and monitor both quotas in real time.
 
 Repository: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/codex-router-ide-extension) · Inspired by and built on core scripts from [beeknoee/codex-router](https://github.com/beeknoee/codex-router) (MIT).
 
@@ -45,15 +45,26 @@ codex login
 
 ## Installation
 
-### From a `.vsix` package
+### Antigravity IDE (from a `.vsix` package)
 
-Download the latest `codex-router-0.2.2.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
+Download the latest `codex-router-0.3.0.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.2.2.vsix
+antigravity-ide --install-extension codex-router-0.3.0.vsix
 ```
 
-Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.2.2.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.3.0.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+
+### Antigravity Desktop (2.0 — MCP App UI)
+
+Copy the `plugins/codex-router` folder into `~/.gemini/config/plugins/codex-router` (if you already installed the `.vsix` in Antigravity IDE, it is synced there automatically):
+
+```powershell
+git clone https://github.com/beeknoee/codex-router-ide-extension.git
+Copy-Item -Path .\codex-router-ide-extension\plugins\codex-router -Destination "$env:USERPROFILE\.gemini\config\plugins\codex-router" -Recurse -Force
+```
+
+Then open **Codex Router** directly in Antigravity Desktop from the right-hand Side Pane **`+`** menu or from the left sidebar.
 
 ### Build from source
 

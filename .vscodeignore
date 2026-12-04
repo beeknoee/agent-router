@@ -1,6 +1,7 @@
 .vscode/**
 .agents/**
 docs/**
+scripts/**
 src/**
 node_modules/**
 tsconfig.json

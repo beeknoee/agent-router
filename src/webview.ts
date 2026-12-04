@@ -39,29 +39,87 @@ export interface WebviewAssets {
 
 export function renderWebviewHtml(assets: WebviewAssets): string {
   const nonce = randomBytes(16).toString('base64')
+  const csp = `default-src 'none'; img-src ${assets.cspSource} data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`
+  return renderPanelHtml(`
+    const vscode = acquireVsCodeApi();
+    let state;
+    const render = createPanel((message) => {
+      if (message.type === 'setCompact') {
+        vscode.setState({ ...vscode.getState(), [message.card + 'Compact']: message.compact });
+        if (state) render({ ...state, ...vscode.getState() });
+      } else vscode.postMessage(message);
+    }, ${JSON.stringify(WEBVIEW_STRINGS)}, ${JSON.stringify(assets.codexLogoUri)}, ${JSON.stringify(assets.agyLogoUri)});
+    window.addEventListener('message', ({ data }) => {
+      if (data?.type === 'state') {
+        state = data.payload;
+        render({ ...state, ...vscode.getState() });
+      }
+    });
+    vscode.postMessage({ type: 'ready' });
+  `, { nonce, csp })
+}
+
+// Both hosts mount the same renderer and supply their own action transport.
+export function renderPanelHtml(script: string, security?: { nonce: string; csp: string }): string {
+  const nonceAttr = security ? ` nonce="${security.nonce}"` : ''
   return `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${assets.cspSource} data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';" />
+  ${security ? `<meta http-equiv="Content-Security-Policy" content="${security.csp}" />` : ''}
   <title>Codex Router</title>
-  <style nonce="${nonce}">
+  <style${nonceAttr}>
+    :root.desktop {
+      color-scheme: dark;
+      --panel-bg: #181a1f;
+      --panel-card: #22252b;
+      --panel-text: #e6e9ed;
+      --panel-muted: #adb3bd;
+      --vscode-foreground: var(--color-text-primary, var(--panel-text));
+      --vscode-descriptionForeground: var(--color-text-secondary, var(--panel-muted));
+      --vscode-sideBarSectionHeader-background: var(--color-background-secondary, var(--panel-card));
+      --vscode-dropdown-background: var(--color-background-primary, var(--panel-bg));
+      --vscode-panel-border: var(--color-border-primary, rgba(128,128,128,0.28));
+      --vscode-font-family: var(--font-sans, system-ui, sans-serif);
+      background: var(--color-background-primary, var(--panel-bg));
+    }
+    :root.desktop[data-theme="light"] {
+      color-scheme: light;
+      --panel-bg: #fff;
+      --panel-card: #f4f5f7;
+      --panel-text: #202328;
+      --panel-muted: #555d68;
+    }
+    .desktop:not([data-theme="light"]) .logo-mono { filter: invert(1); }
+    .desktop dialog {
+      color: var(--vscode-foreground);
+      background: var(--vscode-dropdown-background);
+      border: 1px solid var(--cr-border);
+      border-radius: 6px;
+      max-width: 90%;
+    }
+    .desktop dialog .btn + .btn { margin-left: 6px; }
     :root {
-      --cr-border: var(--vscode-panel-border, rgba(128,128,128,0.25));
-      --cr-card: var(--vscode-sideBarSectionHeader-background, rgba(128,128,128,0.08));
-      --cr-muted: var(--vscode-descriptionForeground, #888);
-      --cr-green: var(--vscode-charts-green, #3fb950);
-      --cr-yellow: var(--vscode-charts-yellow, #d29922);
-      --cr-red: var(--vscode-charts-red, #f85149);
-      --cr-blue: var(--vscode-charts-blue, #388bfd);
+      --cr-bg: var(--vscode-sideBar-background, var(--color-background-primary, #181818));
+      --cr-fg: var(--vscode-foreground, var(--color-text-primary, #e6e6e6));
+      --cr-border: var(--vscode-panel-border, var(--color-border-primary, rgba(128,128,128,0.25)));
+      --cr-card: var(--vscode-sideBarSectionHeader-background, var(--color-background-secondary, rgba(128,128,128,0.08)));
+      --cr-muted: var(--vscode-descriptionForeground, var(--color-text-secondary, #888));
+      --cr-btn-bg: var(--vscode-button-secondaryBackground, var(--color-background-tertiary, rgba(128,128,128,0.2)));
+      --cr-btn-fg: var(--vscode-button-secondaryForeground, var(--color-text-primary, var(--cr-fg)));
+      --cr-green: var(--vscode-charts-green, var(--color-text-success, #3fb950));
+      --cr-yellow: var(--vscode-charts-yellow, var(--color-text-warning, #d29922));
+      --cr-red: var(--vscode-charts-red, var(--color-text-danger, #f85149));
+      --cr-blue: var(--vscode-charts-blue, var(--color-text-info, #388bfd));
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       padding: 10px;
-      color: var(--vscode-foreground);
-      font-family: var(--vscode-font-family, system-ui, sans-serif);
+      background: var(--cr-bg);
+      color: var(--cr-fg);
+      font-family: var(--vscode-font-family, var(--font-sans, system-ui, sans-serif));
       font-size: var(--vscode-font-size, 13px);
       line-height: 1.4;
     }
@@ -101,8 +159,8 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
     .badge.warn { color: var(--cr-yellow); }
     .badge.err { color: var(--cr-red); }
     .btn {
-      background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
-      color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+      background: var(--cr-btn-bg);
+      color: var(--cr-btn-fg);
       border: 1px solid transparent;
       border-radius: 4px;
       padding: 3px 8px;
@@ -518,21 +576,10 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
 </head>
 <body>
   <div id="root"><div class="muted">Loading Codex Router...</div></div>
-  <script nonce="${nonce}">
-    const vscode = acquireVsCodeApi();
-    const CODEX_LOGO = ${JSON.stringify(assets.codexLogoUri)};
-    const AGY_LOGO = ${JSON.stringify(assets.agyLogoUri)};
-    const I18N = ${JSON.stringify(WEBVIEW_STRINGS)};
+  <script${nonceAttr}>
+  function createPanel(post, I18N, CODEX_LOGO, AGY_LOGO) {
     const REFRESH_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.67"/><path d="M13.5 2.5v2.7h-2.7"/></svg>';
     const CLOCK_SVG = '<svg class="meta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>';
-    let lastData = null;
-    const savedUi = vscode.getState() || {};
-    let codexCompact = Boolean(savedUi.codexCompact);
-    let agyCompact = Boolean(savedUi.agyCompact);
-
-    function saveUiState() {
-      vscode.setState({ codexCompact, agyCompact });
-    }
 
     function shortWinLabel(label, t) {
       if (label === t.win5h || label === '5 giờ' || label === '5 hours') return t.win5hShort;
@@ -645,7 +692,7 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
     setInterval(updateElapsedTicks, 1000);
 
     function render(data) {
-      lastData = data;
+      const { codexCompact, agyCompact } = data;
       const lang = data.lang === 'vi' ? 'vi' : 'en';
       const t = I18N[lang];
       const nextLang = lang === 'vi' ? 'en' : 'vi';
@@ -820,7 +867,7 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       if (!data.agyLimits || !data.agyLimits.buckets || data.agyLimits.buckets.length === 0) {
         agyLimitsHtml = '<div class="muted">' + esc(data.agyLimits?.error || t.agyNoData) + '</div>';
       } else {
-        const grouped = {};
+        const grouped = Object.create(null);
         for (const b of data.agyLimits.buckets) {
           const gName = agyBucketGroup(b, t);
           if (!grouped[gName]) grouped[gName] = [];
@@ -965,52 +1012,45 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
       });
 
       document.getElementById('btnLang')?.addEventListener('click', () => {
-        vscode.postMessage({ type: 'setLanguage', lang: nextLang });
+        post({ type: 'setLanguage', lang: nextLang });
       });
 
       document.getElementById('btnRefresh')?.addEventListener('click', () => {
-        vscode.postMessage({ type: 'refresh' });
+        post({ type: 'refresh' });
       });
 
       document.getElementById('sessionSelect')?.addEventListener('change', (e) => {
-        vscode.postMessage({ type: 'selectSession', sessionId: e.target.value });
+        post({ type: 'selectSession', sessionId: e.target.value });
       });
 
       document.querySelectorAll('[data-action]').forEach((el) => {
         el.addEventListener('click', () => {
           const type = el.getAttribute('data-action');
           if (type === 'toggleWrite' || type === 'togglePriority') {
-            vscode.postMessage({ type, sessionId: data.selectedSessionId });
+            post({ type, sessionId: data.selectedSessionId });
           } else {
-            vscode.postMessage({ type });
+            post({ type });
           }
         });
       });
 
       document.querySelectorAll('[data-scope]').forEach((el) => {
         el.addEventListener('click', () => {
-          vscode.postMessage({ type: 'setScope', scope: el.getAttribute('data-scope') });
+          post({ type: 'setScope', scope: el.getAttribute('data-scope') });
         });
       });
 
       document.querySelectorAll('[data-compact]').forEach((el) => {
         el.addEventListener('click', () => {
           const which = el.getAttribute('data-compact');
-          if (which === 'codex') codexCompact = !codexCompact;
-          else if (which === 'agy') agyCompact = !agyCompact;
-          saveUiState();
-          if (lastData) render(lastData);
+          post({ type: 'setCompact', card: which, compact: !(which === 'codex' ? codexCompact : agyCompact) });
         });
       });
     }
 
-    window.addEventListener('message', (event) => {
-      if (event.data && event.data.type === 'state') {
-        render(event.data.payload);
-      }
-    });
-
-    vscode.postMessage({ type: 'ready' });
+    return render;
+  }
+  ${script}
   </script>
 </body>
 </html>`

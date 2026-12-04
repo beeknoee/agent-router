@@ -2,7 +2,7 @@
   "name": "codex-router",
   "displayName": "Codex Router",
   "description": "%ext.description%",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "beeknoee",
   "author": "beeknoee",
   "license": "MIT",
@@ -27,11 +27,13 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/extension.js --sourcemap",
-    "build": "npm run typecheck && npm run bundle",
+    "build:mcp-app": "node scripts/build-mcp-app.mjs",
+    "build": "npm run typecheck && npm run build:mcp-app && npm run bundle",
     "vscode:prepublish": "npm run build",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.25.0",

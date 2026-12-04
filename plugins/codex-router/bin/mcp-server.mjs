@@ -8,8 +8,11 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { buildPanelSnapshot, handleAppAction } from './app-backend.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
+const APP_URI = 'ui://codex-router/panel.html'
+const APP_HTML_PATH = join(HERE, '..', 'app', 'panel.html')
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
 const CONFIG_PATH = join(DATA_DIR, 'config.json')
@@ -19,14 +22,14 @@ const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
 
 const TIERS = ['easy', 'medium', 'hard']
 const DEFAULT_MODELS = {
-  easy: 'gpt-6-luna',
-  medium: 'gpt-6.2-astra',
-  hard: 'gpt-6.2-sol',
+  easy: 'gpt-6.1-terra',
+  medium: 'gpt-6.2-sol',
+  hard: 'gpt-6.2-astra',
 }
 const DEFAULT_WRITE_MODELS = {
-  easy: 'gpt-6.2-astra',
-  medium: 'gpt-6.2-sol',
-  hard: 'gpt-6.2-sol',
+  easy: 'gpt-6.2-sol',
+  medium: 'gpt-6.2-astra',
+  hard: 'gpt-6.2-astra',
 }
 const IS_WIN = process.platform === 'win32'
 const STALE_RUNNING_MS = 15 * 60 * 1000
@@ -359,6 +362,56 @@ const TOOL_DEF = {
   },
 }
 
+const OPEN_PANEL_TOOL_DEF = {
+  name: 'open_codex_router',
+  title: 'Codex Router',
+  description: 'Open the Codex Router control panel (switches, Codex & Antigravity quotas, real-time token ledger).',
+  inputSchema: {
+    type: 'object',
+    properties: {},
+  },
+  _meta: {
+    ui: { resourceUri: APP_URI },
+    'com.google.antigravity/ui': {
+      entrypoints: [
+        { type: 'aux_pane', title: 'Codex Router' },
+        { type: 'global', title: 'Codex Router' },
+      ],
+    },
+  },
+}
+
+const APP_ACTION_TOOL_DEF = {
+  name: 'codex_router_app_action',
+  title: 'Codex Router UI Action',
+  description: 'Internal app-only tool for the Codex Router control panel.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string' },
+      sessionId: { type: 'string' },
+      scope: { type: 'string' },
+      lang: { type: 'string' },
+      card: { type: 'string' },
+      compact: { type: 'boolean' },
+    },
+    required: ['action'],
+  },
+  _meta: {
+    ui: { visibility: ['app'] },
+  },
+}
+
+const APP_RESOURCE_DEF = {
+  uri: APP_URI,
+  name: 'Codex Router Control Panel',
+  description: 'Interactive bilingual control panel for Codex Router.',
+  mimeType: 'text/html;profile=mcp-app',
+  _meta: {
+    ui: { prefersBorder: false },
+  },
+}
+
 function send(msg) {
   process.stdout.write(JSON.stringify(msg) + '\n')
 }
@@ -377,8 +430,8 @@ async function handleRequest(req) {
         id,
         result: {
           protocolVersion: params?.protocolVersion || '2024-11-05',
-          capabilities: { tools: {} },
-          serverInfo: { name: 'codex-router', version: '0.1.0' },
+          capabilities: { tools: {}, resources: {} },
+          serverInfo: { name: 'codex-router', version: '0.1.6' },
         },
       })
       return
@@ -389,26 +442,87 @@ async function handleRequest(req) {
       return
     }
 
+    if (method === 'resources/list') {
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: { resources: [APP_RESOURCE_DEF] },
+      })
+      return
+    }
+
+    if (method === 'resources/read') {
+      if (params?.uri !== APP_URI) {
+        send({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: `Unknown resource: ${params?.uri}` },
+        })
+        return
+      }
+      const html = readFileSync(APP_HTML_PATH, 'utf8')
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          contents: [
+            {
+              uri: APP_URI,
+              mimeType: 'text/html;profile=mcp-app',
+              text: html,
+              _meta: { ui: { prefersBorder: false } },
+            },
+          ],
+        },
+      })
+      return
+    }
+
     if (method === 'tools/list') {
       send({
         jsonrpc: '2.0',
         id,
-        result: { tools: [TOOL_DEF] },
+        result: { tools: [TOOL_DEF, OPEN_PANEL_TOOL_DEF, APP_ACTION_TOOL_DEF] },
       })
       return
     }
 
     if (method === 'tools/call') {
-      if (params?.name !== 'codex_delegate') {
+      const name = params?.name
+      if (name === 'codex_delegate') {
+        const result = await handleCodexDelegate(params?.arguments || {})
+        send({ jsonrpc: '2.0', id, result })
+        return
+      }
+      if (name === 'open_codex_router') {
+        const snapshot = await buildPanelSnapshot()
         send({
           jsonrpc: '2.0',
           id,
-          error: { code: -32602, message: `Unknown tool: ${params?.name}` },
+          result: {
+            content: [{ type: 'text', text: 'Opened Codex Router control panel.' }],
+            structuredContent: snapshot,
+          },
         })
         return
       }
-      const result = await handleCodexDelegate(params?.arguments || {})
-      send({ jsonrpc: '2.0', id, result })
+      if (name === 'codex_router_app_action') {
+        const snapshot = await handleAppAction(params?.arguments || {})
+        send({
+          jsonrpc: '2.0',
+          id,
+          result: {
+            content: [{ type: 'text', text: snapshot.notice || 'OK' }],
+            structuredContent: snapshot,
+          },
+        })
+        return
+      }
+      send({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32602, message: `Unknown tool: ${name}` },
+      })
       return
     }
 
