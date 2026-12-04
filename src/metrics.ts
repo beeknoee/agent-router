@@ -231,12 +231,44 @@ export async function checkCodexLimits(pluginBinDir: string): Promise<CodexLimit
   try {
     const o = JSON.parse(r.stdout.trim() || '{}')
     if (o && o.at) {
-      return { at: Number(o.at) || 0, plan: String(o.plan || ''), p: o.p, s: o.s }
+      const rc = o.resetCredits && typeof o.resetCredits === 'object' && typeof o.resetCredits.availableCount === 'number'
+        ? {
+            availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
+            ...(typeof o.resetCredits.nextExpiresAt === 'number' && o.resetCredits.nextExpiresAt > 0
+              ? { nextExpiresAt: o.resetCredits.nextExpiresAt }
+              : {}),
+          }
+        : undefined
+      return {
+        at: Number(o.at) || 0,
+        plan: String(o.plan || ''),
+        p: o.p,
+        s: o.s,
+        ...(rc ? { resetCredits: rc } : {}),
+      }
     }
   } catch {
     // ignore parse error
   }
   return NO_CODEX_LIMITS
+}
+
+export async function runCodexResetQuota(pluginBinDir: string, lang: Lang = 'en'): Promise<{ ok: boolean; outcome?: string; message: string }> {
+  const t = HOST_STRINGS[lang]
+  const script = join(pluginBinDir, 'codex-reset.mjs')
+  const r = await runExecFile(process.execPath, [script], 20000)
+  try {
+    const o = JSON.parse(r.stdout.trim() || '{}')
+    if (o && o.outcome === 'reset') return { ok: true, outcome: 'reset', message: t.resetSuccess }
+    if (o && o.outcome === 'nothingToReset') return { ok: false, outcome: 'nothingToReset', message: t.resetNothing }
+    if (o && o.outcome === 'noCredit') return { ok: false, outcome: 'noCredit', message: t.resetNoCredit }
+    if (o && o.outcome === 'alreadyRedeemed') return { ok: false, outcome: 'alreadyRedeemed', message: t.resetAlready }
+    const err = typeof o?.error === 'string' && o.error ? o.error : (r.stderr || r.stdout || '').trim()
+    return { ok: false, message: t.resetFail(err) }
+  } catch {
+    const err = (r.stderr || r.stdout || `exit ${r.code}`).trim()
+    return { ok: false, message: t.resetFail(err) }
+  }
 }
 
 const BUCKET_META: Record<string, { group: string; label: string; order: number }> = {

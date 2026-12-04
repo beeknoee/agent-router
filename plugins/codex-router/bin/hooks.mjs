@@ -10,6 +10,8 @@ import { join, normalize, resolve, sep } from 'node:path'
 
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
+const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
+const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 const ACTIVE_SESSION_PATH = join(DATA_DIR, 'active-session.json')
 const RECENT_SESSIONS_PATH = join(DATA_DIR, 'recent-sessions.json')
 const HOOK_DEBUG_PATH = join(DATA_DIR, 'hook-debug.jsonl')
@@ -68,7 +70,7 @@ function commandTouchesFlags(cmd) {
     lower.includes('.gemini/codex-router') ||
     lower.includes(DATA_DIR_NORM)
   const mentionsFlagFile =
-    /\b(codex-off\.txt|codex-guard\.txt|write-mode|codex-priority)\b/i.test(cmd)
+    /\b(codex-off\.txt|codex-guard\.txt|codex-priority-default\.txt|write-mode-default\.txt|write-mode|codex-priority)\b/i.test(cmd)
   if (!mentionsDataDir && !mentionsFlagFile) return false
 
   // Block any shell command that writes/modifies/deletes those paths
@@ -87,7 +89,7 @@ function recordDebug(entry) {
   }
 }
 
-function recordActiveSession(input) {
+function recordActiveSession(input, promoteActive = false) {
   if (!input || typeof input.conversationId !== 'string' || !input.conversationId) return
   const now = Date.now()
   const entry = {
@@ -97,7 +99,9 @@ function recordActiveSession(input) {
   }
   try {
     mkdirSync(DATA_DIR, { recursive: true })
-    writeFileSync(ACTIVE_SESSION_PATH, JSON.stringify(entry))
+    if (promoteActive) {
+      writeFileSync(ACTIVE_SESSION_PATH, JSON.stringify(entry))
+    }
     let recent = []
     try {
       const parsed = JSON.parse(readFileSync(RECENT_SESSIONS_PATH, 'utf8'))
@@ -105,9 +109,14 @@ function recordActiveSession(input) {
     } catch {
       recent = []
     }
-    const filtered = recent.filter((s) => s && s.conversationId && s.conversationId !== entry.conversationId)
-    filtered.unshift(entry)
-    writeFileSync(RECENT_SESSIONS_PATH, JSON.stringify(filtered.slice(0, 12)))
+    if (promoteActive) {
+      const filtered = recent.filter((s) => s && s.conversationId && s.conversationId !== entry.conversationId)
+      filtered.unshift(entry)
+      writeFileSync(RECENT_SESSIONS_PATH, JSON.stringify(filtered.slice(0, 12)))
+    } else if (!recent.some((s) => s && s.conversationId === entry.conversationId)) {
+      recent.push(entry)
+      writeFileSync(RECENT_SESSIONS_PATH, JSON.stringify(recent.slice(0, 12)))
+    }
   } catch {
     // ignore
   }
@@ -122,28 +131,38 @@ function readOffState() {
   }
 }
 
-function readPriorityOn(conversationId) {
-  if (!conversationId || !/^[\w-]+$/.test(conversationId)) return false
+function readFlagOrDefault(sessionFile, defaultFile) {
+  if (sessionFile) {
+    try {
+      return readFileSync(sessionFile, 'utf8').trim() === 'on'
+    } catch {
+      // fall through to global default
+    }
+  }
   try {
-    const p = join(DATA_DIR, 'codex-priority', `${conversationId}.txt`)
-    return readFileSync(p, 'utf8').trim() === 'on'
+    return readFileSync(defaultFile, 'utf8').trim() === 'on'
   } catch {
     return false
   }
+}
+
+function readPriorityOn(conversationId) {
+  const sessionFile = conversationId && /^[\w-]+$/.test(conversationId)
+    ? join(DATA_DIR, 'codex-priority', `${conversationId}.txt`)
+    : ''
+  return readFlagOrDefault(sessionFile, PRIORITY_DEFAULT_PATH)
 }
 
 function readWriteOn(conversationId) {
-  if (!conversationId || !/^[\w-]+$/.test(conversationId)) return false
-  try {
-    const p = join(DATA_DIR, 'write-mode', `${conversationId}.txt`)
-    return readFileSync(p, 'utf8').trim() === 'on'
-  } catch {
-    return false
-  }
+  const sessionFile = conversationId && /^[\w-]+$/.test(conversationId)
+    ? join(DATA_DIR, 'write-mode', `${conversationId}.txt`)
+    : ''
+  return readFlagOrDefault(sessionFile, WRITE_DEFAULT_PATH)
 }
 
 function handlePreToolUse(input) {
-  recordActiveSession(input)
+  // Never steal active-session focus during background tool calls; only register unknown sessions.
+  recordActiveSession(input, false)
   const toolName = String(input?.toolCall?.name || '')
   const toolArgs = input?.toolCall?.args && typeof input.toolCall.args === 'object' ? input.toolCall.args : {}
 
@@ -195,7 +214,6 @@ function handlePreToolUse(input) {
 }
 
 function handlePreInvocation(input) {
-  recordActiveSession(input)
   const conversationId = typeof input?.conversationId === 'string' ? input.conversationId : ''
   const invocationNum = typeof input?.invocationNum === 'number' ? input.invocationNum : null
   const initialNumSteps = typeof input?.initialNumSteps === 'number' ? input.initialNumSteps : null
@@ -203,8 +221,9 @@ function handlePreInvocation(input) {
   const priorityOn = readPriorityOn(conversationId)
   const writeOn = readWriteOn(conversationId)
   const offState = readOffState()
-  // Only inject once per user turn: verified from real hook logs that invocationNum resets to 0 each turn.
+  // Only promote active session & inject once per user turn (invocationNum === 0 = user just sent a message).
   const isFirstOfTurn = invocationNum === 0
+  recordActiveSession(input, isFirstOfTurn)
   const shouldInject = (priorityOn || writeOn) && offState === 'enabled' && isFirstOfTurn
 
   recordDebug({

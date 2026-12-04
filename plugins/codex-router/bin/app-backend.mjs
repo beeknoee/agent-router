@@ -44,6 +44,12 @@ var HOST_STRINGS = {
     priorityFail: "Failed to save Codex Priority switch.",
     priorityOn: "Codex Priority ON: agent will delegate more tasks (including hard ones).",
     priorityOff: "Codex Priority OFF.",
+    priorityDefaultFail: "Failed to save default Codex Priority setting.",
+    priorityDefaultOn: "Default Codex Priority ON: all new chats will start with Priority enabled.",
+    priorityDefaultOff: "Default Codex Priority OFF: new chats will start with Priority disabled.",
+    writeDefaultFail: "Failed to save default Write mode setting.",
+    writeDefaultOn: "Default Write mode ON: all new chats will start in Write mode.",
+    writeDefaultOff: "Default Write mode OFF: new chats will start in Read-only mode.",
     loginSpawnErr: (err) => `Failed to launch codex login (${err}).`,
     loginRunErr: (err) => `Failed to run codex login: ${err}`,
     loginCancelled: "Cancelled Codex sign-in.",
@@ -53,6 +59,12 @@ var HOST_STRINGS = {
     logoutRunErr: (err) => `Failed to run codex logout: ${err}`,
     logoutSuccess: "Signed out of Codex CLI.",
     logoutFailCode: (code) => `Sign-out failed (exit code ${code}).`,
+    resetRunning: "Resetting Codex quota...",
+    resetSuccess: "Codex quota reset successfully!",
+    resetNothing: "No quota window is eligible for a reset right now.",
+    resetNoCredit: "No banked quota resets available.",
+    resetAlready: "This reset credit was already redeemed.",
+    resetFail: (err) => err ? `Failed to reset Codex quota (${err}).` : "Failed to reset Codex quota.",
     agyReadErr: (detail) => detail ? `Could not read Antigravity quota (${detail})` : "Could not read Antigravity quota."
   },
   vi: {
@@ -93,6 +105,12 @@ var HOST_STRINGS = {
     priorityFail: "Kh\xF4ng ghi \u0111\u01B0\u1EE3c c\xF4ng t\u1EAFc \u01AFu ti\xEAn Codex.",
     priorityOn: "\u0110\xE3 b\u1EADt \u01AFu ti\xEAn Codex: agent s\u1EBD giao nhi\u1EC1u vi\u1EC7c h\u01A1n (k\u1EC3 c\u1EA3 vi\u1EC7c kh\xF3).",
     priorityOff: "\u0110\xE3 t\u1EAFt \u01AFu ti\xEAn Codex.",
+    priorityDefaultFail: "Kh\xF4ng ghi \u0111\u01B0\u1EE3c c\xE0i \u0111\u1EB7t m\u1EB7c \u0111\u1ECBnh \u01AFu ti\xEAn Codex.",
+    priorityDefaultOn: "\u0110\xE3 b\u1EADt M\u1EB7c \u0111\u1ECBnh \u01AFu ti\xEAn Codex: m\u1ECDi phi\xEAn chat m\u1EDBi s\u1EBD t\u1EF1 b\u1EADt s\u1EB5n ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn.",
+    priorityDefaultOff: "\u0110\xE3 t\u1EAFt M\u1EB7c \u0111\u1ECBnh \u01AFu ti\xEAn Codex: phi\xEAn chat m\u1EDBi s\u1EBD kh\xF4ng t\u1EF1 b\u1EADt s\u1EB5n.",
+    writeDefaultFail: "Kh\xF4ng ghi \u0111\u01B0\u1EE3c c\xE0i \u0111\u1EB7t m\u1EB7c \u0111\u1ECBnh Ch\u1EBF \u0111\u1ED9 S\u1EEDa.",
+    writeDefaultOn: "\u0110\xE3 b\u1EADt M\u1EB7c \u0111\u1ECBnh Ch\u1EBF \u0111\u1ED9 S\u1EEDa: m\u1ECDi phi\xEAn chat m\u1EDBi s\u1EBD t\u1EF1 b\u1EADt S\u1EEDa ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn.",
+    writeDefaultOff: "\u0110\xE3 t\u1EAFt M\u1EB7c \u0111\u1ECBnh Ch\u1EBF \u0111\u1ED9 S\u1EEDa: phi\xEAn chat m\u1EDBi s\u1EBD b\u1EAFt \u0111\u1EA7u \u1EDF ch\u1EBF \u0111\u1ED9 Ch\u1EC9 \u0111\u1ECDc.",
     loginSpawnErr: (err) => `Kh\xF4ng ch\u1EA1y \u0111\u01B0\u1EE3c l\u1EC7nh codex login (${err}).`,
     loginRunErr: (err) => `Kh\xF4ng ch\u1EA1y \u0111\u01B0\u1EE3c codex login: ${err}`,
     loginCancelled: "\u0110\xE3 hu\u1EF7 qu\xE1 tr\xECnh \u0111\u0103ng nh\u1EADp Codex.",
@@ -102,6 +120,12 @@ var HOST_STRINGS = {
     logoutRunErr: (err) => `Kh\xF4ng ch\u1EA1y \u0111\u01B0\u1EE3c codex logout: ${err}`,
     logoutSuccess: "\u0110\xE3 \u0111\u0103ng xu\u1EA5t t\xE0i kho\u1EA3n Codex CLI.",
     logoutFailCode: (code) => `\u0110\u0103ng xu\u1EA5t th\u1EA5t b\u1EA1i (m\xE3 ${code}).`,
+    resetRunning: "\u0110ang reset quota Codex...",
+    resetSuccess: "\u0110\xE3 reset quota Codex th\xE0nh c\xF4ng!",
+    resetNothing: "Hi\u1EC7n ch\u01B0a c\xF3 m\u1ED1c quota n\xE0o \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n \u0111\u1EC3 reset.",
+    resetNoCredit: "Kh\xF4ng c\xF2n l\u01B0\u1EE3t reset quota n\xE0o trong kho.",
+    resetAlready: "L\u01B0\u1EE3t reset n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c s\u1EED d\u1EE5ng tr\u01B0\u1EDBc \u0111\xF3.",
+    resetFail: (err) => err ? `Kh\xF4ng reset \u0111\u01B0\u1EE3c quota Codex (${err}).` : "Kh\xF4ng reset \u0111\u01B0\u1EE3c quota Codex.",
     agyReadErr: (detail) => detail ? `Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity (${detail})` : "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity."
   }
 };
@@ -121,6 +145,8 @@ var DATA_DIR = join(homedir(), ".gemini", "codex-router");
 var LEDGER_PATH = join(DATA_DIR, "ledger.jsonl");
 var OFF_PATH = join(DATA_DIR, "codex-off.txt");
 var GUARD_PATH = join(DATA_DIR, "codex-guard.txt");
+var PRIORITY_DEFAULT_PATH = join(DATA_DIR, "codex-priority-default.txt");
+var WRITE_DEFAULT_PATH = join(DATA_DIR, "write-mode-default.txt");
 var CONFIG_PATH = join(DATA_DIR, "config.json");
 var ACTIVE_SESSION_PATH = join(DATA_DIR, "active-session.json");
 var RECENT_SESSIONS_PATH = join(DATA_DIR, "recent-sessions.json");
@@ -168,17 +194,35 @@ function readGuardOn() {
 function writeGuardOn(on) {
   return ensureWrite(GUARD_PATH, on ? "on" : "off");
 }
+function readWriteDefault() {
+  return readTrimmed(WRITE_DEFAULT_PATH) === "on";
+}
+function writeWriteDefault(on) {
+  return ensureWrite(WRITE_DEFAULT_PATH, on ? "on" : "off");
+}
+function readPriorityDefault() {
+  return readTrimmed(PRIORITY_DEFAULT_PATH) === "on";
+}
+function writePriorityDefault(on) {
+  return ensureWrite(PRIORITY_DEFAULT_PATH, on ? "on" : "off");
+}
 function readWriteMode(sessionId) {
-  if (!isValidSessionId(sessionId)) return false;
-  return readTrimmed(join(DATA_DIR, "write-mode", `${sessionId}.txt`)) === "on";
+  if (isValidSessionId(sessionId)) {
+    const v = readTrimmed(join(DATA_DIR, "write-mode", `${sessionId}.txt`));
+    if (v !== null) return v === "on";
+  }
+  return readWriteDefault();
 }
 function writeWriteMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
   return ensureWrite(join(DATA_DIR, "write-mode", `${sessionId}.txt`), on ? "on" : "off");
 }
 function readPriorityMode(sessionId) {
-  if (!isValidSessionId(sessionId)) return false;
-  return readTrimmed(join(DATA_DIR, "codex-priority", `${sessionId}.txt`)) === "on";
+  if (isValidSessionId(sessionId)) {
+    const v = readTrimmed(join(DATA_DIR, "codex-priority", `${sessionId}.txt`));
+    if (v !== null) return v === "on";
+  }
+  return readPriorityDefault();
 }
 function writePriorityMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
@@ -275,6 +319,32 @@ function togglePriority(sessionId, lang = "en") {
     message: next ? t.priorityOn : t.priorityOff
   };
 }
+function togglePriorityDefault(lang = "en") {
+  const t = HOST_STRINGS[lang];
+  const next = !readPriorityDefault();
+  const ok = writePriorityDefault(next);
+  if (!ok) {
+    return { ok: false, defaultOn: !next, message: t.priorityDefaultFail };
+  }
+  return {
+    ok: true,
+    defaultOn: next,
+    message: next ? t.priorityDefaultOn : t.priorityDefaultOff
+  };
+}
+function toggleWriteDefault(lang = "en") {
+  const t = HOST_STRINGS[lang];
+  const next = !readWriteDefault();
+  const ok = writeWriteDefault(next);
+  if (!ok) {
+    return { ok: false, defaultOn: !next, message: t.writeDefaultFail };
+  }
+  return {
+    ok: true,
+    defaultOn: next,
+    message: next ? t.writeDefaultOn : t.writeDefaultOff
+  };
+}
 function resolveConversationTitle(id) {
   if (!isValidSessionId(id)) return "";
   const geminiRoot = join(homedir(), ".gemini");
@@ -341,15 +411,22 @@ function readRecentSessions() {
     pushIfValid(JSON.parse(readFileSync(ACTIVE_SESSION_PATH, "utf8")));
   } catch {
   }
+  const rest = [];
   try {
     const arr = JSON.parse(readFileSync(RECENT_SESSIONS_PATH, "utf8"));
     if (Array.isArray(arr)) {
-      for (const item of arr) pushIfValid(item);
+      for (const item of arr) {
+        const before = result.length;
+        pushIfValid(item);
+        if (result.length > before) {
+          rest.push(result.pop());
+        }
+      }
     }
   } catch {
   }
-  result.sort((a, b) => b.updatedAt - a.updatedAt);
-  return result;
+  rest.sort((a, b) => b.updatedAt - a.updatedAt);
+  return [...result, ...rest];
 }
 var STALE_RUNNING_MS = 15 * 60 * 1e3;
 function readRunningTasks() {
@@ -531,11 +608,38 @@ async function checkCodexLimits(pluginBinDir) {
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
     if (o && o.at) {
-      return { at: Number(o.at) || 0, plan: String(o.plan || ""), p: o.p, s: o.s };
+      const rc = o.resetCredits && typeof o.resetCredits === "object" && typeof o.resetCredits.availableCount === "number" ? {
+        availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
+        ...typeof o.resetCredits.nextExpiresAt === "number" && o.resetCredits.nextExpiresAt > 0 ? { nextExpiresAt: o.resetCredits.nextExpiresAt } : {}
+      } : void 0;
+      return {
+        at: Number(o.at) || 0,
+        plan: String(o.plan || ""),
+        p: o.p,
+        s: o.s,
+        ...rc ? { resetCredits: rc } : {}
+      };
     }
   } catch {
   }
   return NO_CODEX_LIMITS;
+}
+async function runCodexResetQuota(pluginBinDir, lang = "en") {
+  const t = HOST_STRINGS[lang];
+  const script = join2(pluginBinDir, "codex-reset.mjs");
+  const r = await runExecFile(process.execPath, [script], 2e4);
+  try {
+    const o = JSON.parse(r.stdout.trim() || "{}");
+    if (o && o.outcome === "reset") return { ok: true, outcome: "reset", message: t.resetSuccess };
+    if (o && o.outcome === "nothingToReset") return { ok: false, outcome: "nothingToReset", message: t.resetNothing };
+    if (o && o.outcome === "noCredit") return { ok: false, outcome: "noCredit", message: t.resetNoCredit };
+    if (o && o.outcome === "alreadyRedeemed") return { ok: false, outcome: "alreadyRedeemed", message: t.resetAlready };
+    const err = typeof o?.error === "string" && o.error ? o.error : (r.stderr || r.stdout || "").trim();
+    return { ok: false, message: t.resetFail(err) };
+  } catch {
+    const err = (r.stderr || r.stdout || `exit ${r.code}`).trim();
+    return { ok: false, message: t.resetFail(err) };
+  }
 }
 var BUCKET_META = {
   "gemini-5h": { group: "Gemini", label: "5 gi\u1EDD", order: 1 },
@@ -715,6 +819,7 @@ var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
 var authBusy = "idle";
+var resetBusy = false;
 var login;
 var loginUrl = "";
 var notice = "";
@@ -791,10 +896,13 @@ async function buildPanelSnapshot({ refresh = false } = {}) {
     offState: applyGuard(codexLimits, reserve),
     guardOn: readGuardOn(),
     priorityOn: readPriorityMode(selectedSessionId),
+    priorityDefault: readPriorityDefault(),
     writeOn: readWriteMode(selectedSessionId),
+    writeDefault: readWriteDefault(),
     running: readRunningTasks(),
     ledger: readCodexLedger(tokenScope === "session" ? selectedSessionId : void 0),
     authBusy,
+    resetBusy,
     loginUrl,
     notice: Date.now() < noticeUntil ? notice : void 0,
     updatedAt: Date.now()
@@ -826,6 +934,12 @@ async function handleAppAction(args) {
       showNotice(toggle(limits, reservePercent(), lang).message);
       break;
     }
+    case "togglePriorityDefault":
+      showNotice(togglePriorityDefault(lang).message);
+      break;
+    case "toggleWriteDefault":
+      showNotice(toggleWriteDefault(lang).message);
+      break;
     case "selectSession":
     case "toggleWrite":
     case "togglePriority": {
@@ -867,6 +981,19 @@ async function handleAppAction(args) {
         authBusy = "logout";
         showNotice(t.noticeLoggingOut);
         await runCodexLogout(lang).then(finishAuth);
+      }
+      break;
+    case "codexResetQuota":
+      if (!resetBusy) {
+        resetBusy = true;
+        try {
+          const res = await runCodexResetQuota(bin, lang);
+          expiresAt = 0;
+          showNotice(res.message);
+          return await buildPanelSnapshot({ refresh: true });
+        } finally {
+          resetBusy = false;
+        }
       }
       break;
     default:

@@ -14,12 +14,15 @@ export interface PanelSnapshot {
   selectedSessionId: string
   sessions: RecentSession[]
   priorityOn: boolean
+  priorityDefault?: boolean
   writeOn: boolean
+  writeDefault?: boolean
   codexLimits: CodexLimits
   agyLimits: AgyLimits
   tokenScope: 'session' | 'all'
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'
+  resetBusy?: boolean
   loginUrl: string
   ledger: {
     rows: TokenRow[]
@@ -196,6 +199,66 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       vertical-align: -1.5px;
       margin-right: 2px;
       opacity: 0.8;
+    }
+    .reset-count-btn {
+      min-width: 22px;
+      text-align: center;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 1px 6px;
+    }
+    .reset-count-btn.has-credit {
+      color: var(--cr-green);
+      border-color: rgba(63, 185, 80, 0.65);
+      background: rgba(63, 185, 80, 0.14);
+    }
+    .reset-count-btn.has-credit:hover:not(:disabled) {
+      background: rgba(63, 185, 80, 0.24);
+      border-color: var(--cr-green);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.52);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 50;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 290px;
+      background: var(--cr-bg);
+      color: var(--cr-fg);
+      border: 1px solid var(--cr-border);
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .modal-title {
+      font-weight: 600;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+    .modal-body {
+      font-size: 12px;
+      color: var(--cr-muted);
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .btn.primary {
+      background: var(--cr-green);
+      color: #0b160e;
+      font-weight: 600;
+    }
+    .btn.primary:hover {
+      filter: brightness(1.08);
     }
     .section {
       border: 1px solid var(--cr-border);
@@ -387,6 +450,37 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     .switch-label { display: flex; flex-direction: column; }
     .switch-name { font-weight: 500; font-size: 12px; }
     .switch-sub { font-size: 11px; color: var(--cr-muted); }
+    .switch-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .default-btn {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--cr-border);
+      background: transparent;
+      color: var(--cr-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .default-btn:hover {
+      color: var(--cr-fg);
+      border-color: var(--cr-muted);
+    }
+    .default-btn.on {
+      color: var(--cr-green);
+      border-color: rgba(63, 185, 80, 0.6);
+      background: rgba(63, 185, 80, 0.14);
+    }
+    .default-btn.warn.on {
+      color: var(--cr-yellow);
+      border-color: rgba(210, 153, 34, 0.65);
+      background: rgba(210, 153, 34, 0.14);
+    }
     .toggle {
       position: relative;
       width: 36px;
@@ -580,6 +674,8 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
   function createPanel(post, I18N, CODEX_LOGO, AGY_LOGO) {
     const REFRESH_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.67"/><path d="M13.5 2.5v2.7h-2.7"/></svg>';
     const CLOCK_SVG = '<svg class="meta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>';
+    let resetConfirmOpen = false;
+    let lastRenderedData = null;
 
     function shortWinLabel(label, t) {
       if (label === t.win5h || label === '5 giờ' || label === '5 hours') return t.win5hShort;
@@ -692,6 +788,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     setInterval(updateElapsedTicks, 1000);
 
     function render(data) {
+      lastRenderedData = data;
       const { codexCompact, agyCompact } = data;
       const lang = data.lang === 'vi' ? 'vi' : 'en';
       const t = I18N[lang];
@@ -789,7 +886,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
         ? '<span class="title-meta"' + (codexTimeStr ? ' title="' + esc(t.updatedAtTip + codexTimeStr) + '"' : '') + '>' + codexMetaParts.join(' · ') + '</span>'
         : '';
 
-      // Login / Logout button right next to the Codex logo
+      // Login / Logout button + banked quota reset count button right next to it
       let codexAuthBtnHtml = '';
       if (data.codexStatus !== 'missing') {
         if (data.authBusy === 'login') {
@@ -797,7 +894,18 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
         } else if (data.authBusy === 'logout') {
           codexAuthBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningOut) + '</button>';
         } else if (data.codexStatus === 'ok') {
-          codexAuthBtnHtml = '<button class="mini-btn danger" data-action="codexLogout" title="' + esc(t.logoutTip) + '">Logout</button>';
+          const resetInfo = data.codexLimits && data.codexLimits.resetCredits;
+          const resetCount = resetInfo && typeof resetInfo.availableCount === 'number' ? resetInfo.availableCount : 0;
+          const hasReset = resetCount > 0;
+          const resetTip = hasReset
+            ? t.resetCountAvailPrefix + resetCount + t.resetCountAvailSuffix
+            : t.resetCountZeroTip;
+          const resetBtnHtml = data.resetBusy
+            ? '<button class="mini-btn reset-count-btn" disabled>' + esc(t.resetBusy) + '</button>'
+            : '<button class="mini-btn reset-count-btn' + (hasReset ? ' has-credit' : '') + '" id="btnResetQuota"' + (!hasReset ? ' disabled' : '') + ' title="' + esc(resetTip) + '">' + resetCount + '</button>';
+          codexAuthBtnHtml =
+            '<button class="mini-btn danger" data-action="codexLogout" title="' + esc(t.logoutTip) + '">Logout</button>' +
+            resetBtnHtml;
         } else {
           codexAuthBtnHtml = '<button class="mini-btn" data-action="codexLogin" title="' + esc(t.loginTip) + '">Login</button>';
         }
@@ -946,6 +1054,23 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '<div class="muted mt-4">' + esc(t.freshFormula) + '</div>';
       }
 
+      const resetAvailCount = (data.codexLimits && data.codexLimits.resetCredits && typeof data.codexLimits.resetCredits.availableCount === 'number')
+        ? data.codexLimits.resetCredits.availableCount
+        : 0;
+      if (resetAvailCount <= 0) resetConfirmOpen = false;
+      const resetModalHtml = resetConfirmOpen
+        ? '<div class="modal-backdrop" id="resetModalBackdrop">' +
+            '<div class="modal-card">' +
+              '<div class="modal-title">' + esc(t.resetConfirmTitle) + '</div>' +
+              '<div class="modal-body">' + esc(t.resetConfirmBodyPrefix + resetAvailCount + t.resetConfirmBodySuffix) + '</div>' +
+              '<div class="modal-actions">' +
+                '<button class="btn" id="btnCancelReset">' + esc(t.cancel) + '</button>' +
+                '<button class="btn primary" id="btnConfirmReset">' + esc(t.resetConfirmBtn) + '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        : '';
+
       document.getElementById('root').innerHTML =
         '<div class="header">' +
           '<div class="title">Codex Router ' + badgeHtml + '</div>' +
@@ -967,7 +1092,10 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '</div>' +
           '<div class="switch-row">' +
             '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="switch-sub">' + esc(t.swPrioritySub) + '</span></div>' +
-            '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
+            '<div class="switch-controls">' +
+              '<button class="default-btn' + (data.priorityDefault ? ' on' : '') + '" data-action="togglePriorityDefault" title="' + esc(t.swPriorityDefaultTip) + '">' + esc(t.swPriorityDefaultLabel) + '</button>' +
+              '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
+            '</div>' +
           '</div>' +
           '<div class="switch-row">' +
             '<div class="switch-label"><span class="switch-name">' + esc(t.swGuardPrefix + data.reservePercent + '%') + '</span><span class="switch-sub">' + esc(t.swGuardSub) + '</span></div>' +
@@ -975,7 +1103,10 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '</div>' +
           '<div class="switch-row">' +
             '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="switch-sub">' + esc(t.swModeSub) + '</span></div>' +
-            '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
+            '<div class="switch-controls">' +
+              '<button class="default-btn warn' + (data.writeDefault ? ' on' : '') + '" data-action="toggleWriteDefault" title="' + esc(t.swWriteDefaultTip) + '">' + esc(t.swWriteDefaultLabel) + '</button>' +
+              '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
+            '</div>' +
           '</div>' +
           switchAlerts +
         '</div>' +
@@ -1004,11 +1135,37 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '</div>' +
           runningHtml +
           tokenHtml +
-        '</div>';
+        '</div>' +
+        resetModalHtml;
 
       document.querySelectorAll('.bar-fill[data-pct]').forEach((el) => {
         const pct = Number(el.dataset.pct);
         el.style.width = pct + '%';
+      });
+
+      document.getElementById('btnResetQuota')?.addEventListener('click', () => {
+        if (resetAvailCount > 0 && !data.resetBusy) {
+          resetConfirmOpen = true;
+          if (lastRenderedData) render(lastRenderedData);
+        }
+      });
+
+      document.getElementById('btnCancelReset')?.addEventListener('click', () => {
+        resetConfirmOpen = false;
+        if (lastRenderedData) render(lastRenderedData);
+      });
+
+      document.getElementById('resetModalBackdrop')?.addEventListener('click', (e) => {
+        if (e.target && e.target.id === 'resetModalBackdrop') {
+          resetConfirmOpen = false;
+          if (lastRenderedData) render(lastRenderedData);
+        }
+      });
+
+      document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
+        resetConfirmOpen = false;
+        if (lastRenderedData) render({ ...lastRenderedData, resetBusy: true });
+        post({ type: 'codexResetQuota' });
       });
 
       document.getElementById('btnLang')?.addEventListener('click', () => {

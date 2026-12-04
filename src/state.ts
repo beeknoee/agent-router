@@ -11,11 +11,17 @@ export interface CodexWin {
   resetsAt: number
 }
 
+export interface CodexResetCredits {
+  availableCount: number
+  nextExpiresAt?: number
+}
+
 export interface CodexLimits {
   at: number
   plan: string
   p?: CodexWin
   s?: CodexWin
+  resetCredits?: CodexResetCredits
 }
 
 export interface RecentSession {
@@ -48,6 +54,8 @@ export const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 export const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
 export const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
 export const GUARD_PATH = join(DATA_DIR, 'codex-guard.txt')
+export const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
+export const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 export const CONFIG_PATH = join(DATA_DIR, 'config.json')
 export const ACTIVE_SESSION_PATH = join(DATA_DIR, 'active-session.json')
 export const RECENT_SESSIONS_PATH = join(DATA_DIR, 'recent-sessions.json')
@@ -106,9 +114,28 @@ export function writeGuardOn(on: boolean): boolean {
   return ensureWrite(GUARD_PATH, on ? 'on' : 'off')
 }
 
+export function readWriteDefault(): boolean {
+  return readTrimmed(WRITE_DEFAULT_PATH) === 'on'
+}
+
+export function writeWriteDefault(on: boolean): boolean {
+  return ensureWrite(WRITE_DEFAULT_PATH, on ? 'on' : 'off')
+}
+
+export function readPriorityDefault(): boolean {
+  return readTrimmed(PRIORITY_DEFAULT_PATH) === 'on'
+}
+
+export function writePriorityDefault(on: boolean): boolean {
+  return ensureWrite(PRIORITY_DEFAULT_PATH, on ? 'on' : 'off')
+}
+
 export function readWriteMode(sessionId: string | undefined): boolean {
-  if (!isValidSessionId(sessionId)) return false
-  return readTrimmed(join(DATA_DIR, 'write-mode', `${sessionId}.txt`)) === 'on'
+  if (isValidSessionId(sessionId)) {
+    const v = readTrimmed(join(DATA_DIR, 'write-mode', `${sessionId}.txt`))
+    if (v !== null) return v === 'on'
+  }
+  return readWriteDefault()
 }
 
 export function writeWriteMode(sessionId: string, on: boolean): boolean {
@@ -117,8 +144,11 @@ export function writeWriteMode(sessionId: string, on: boolean): boolean {
 }
 
 export function readPriorityMode(sessionId: string | undefined): boolean {
-  if (!isValidSessionId(sessionId)) return false
-  return readTrimmed(join(DATA_DIR, 'codex-priority', `${sessionId}.txt`)) === 'on'
+  if (isValidSessionId(sessionId)) {
+    const v = readTrimmed(join(DATA_DIR, 'codex-priority', `${sessionId}.txt`))
+    if (v !== null) return v === 'on'
+  }
+  return readPriorityDefault()
 }
 
 export function writePriorityMode(sessionId: string, on: boolean): boolean {
@@ -222,6 +252,34 @@ export function togglePriority(sessionId: string, lang: Lang = 'en'): { ok: bool
   }
 }
 
+export function togglePriorityDefault(lang: Lang = 'en'): { ok: boolean; defaultOn: boolean; message: string } {
+  const t = HOST_STRINGS[lang]
+  const next = !readPriorityDefault()
+  const ok = writePriorityDefault(next)
+  if (!ok) {
+    return { ok: false, defaultOn: !next, message: t.priorityDefaultFail }
+  }
+  return {
+    ok: true,
+    defaultOn: next,
+    message: next ? t.priorityDefaultOn : t.priorityDefaultOff,
+  }
+}
+
+export function toggleWriteDefault(lang: Lang = 'en'): { ok: boolean; defaultOn: boolean; message: string } {
+  const t = HOST_STRINGS[lang]
+  const next = !readWriteDefault()
+  const ok = writeWriteDefault(next)
+  if (!ok) {
+    return { ok: false, defaultOn: !next, message: t.writeDefaultFail }
+  }
+  return {
+    ok: true,
+    defaultOn: next,
+    message: next ? t.writeDefaultOn : t.writeDefaultOff,
+  }
+}
+
 export function saveRouterConfig(cfg: RouterConfig): boolean {
   return ensureWrite(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n')
 }
@@ -305,17 +363,24 @@ export function readRecentSessions(): RecentSession[] {
   } catch {
     // ignore
   }
+  const rest: RecentSession[] = []
   try {
     const arr = JSON.parse(readFileSync(RECENT_SESSIONS_PATH, 'utf8'))
     if (Array.isArray(arr)) {
-      for (const item of arr) pushIfValid(item)
+      for (const item of arr) {
+        const before = result.length
+        pushIfValid(item)
+        if (result.length > before) {
+          rest.push(result.pop()!)
+        }
+      }
     }
   } catch {
     // ignore
   }
 
-  result.sort((a, b) => b.updatedAt - a.updatedAt)
-  return result
+  rest.sort((a, b) => b.updatedAt - a.updatedAt)
+  return [...result, ...rest]
 }
 
 const STALE_RUNNING_MS = 15 * 60 * 1000

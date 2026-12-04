@@ -27,7 +27,7 @@ Repository: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/co
     - **Read / Write Mode** *(per conversation, Read-only by default)*: Only the user can enable Write mode (`-s workspace-write`). When enabled, it automatically upgrades models for safer edits (`gpt-6.2-astra` high for `hard`/`medium`, `gpt-6.2-sol` high for `easy`).
   - **Live Quota Bars (collapsible `▴` / `▾` + compact `Short` mode):**
     - Flashes the **Quota** label in yellow (≤ 20%) or red (≤ 10%) when either the 5-hour or Weekly window is running low.
-    - **Codex:** 5-hour and Weekly limits (read from `~/.codex/sessions`), plan badge, last-updated timestamp, and inline **Login / Logout** button (opens browser + provides **Copy link** while waiting for auth).
+    - **Codex:** Live 5-hour and Weekly limits (via `codex app-server`, with local `~/.codex/sessions` fallback), plan badge, clock timestamp, inline **Login / Logout** button, and a **banked quota reset counter (`0`, `1`, ...)** with confirmation popup to redeem reset credits directly.
     - **Antigravity:** 5-hour and Weekly limits for both Gemini and 3rd-party (`3P`) model groups (read from `agy usage --json`), cleanly handling epoch-1970 reset times as "not started yet".
   - **Real-time Codex Token Ledger:** Shows active Codex commands with a live elapsed-seconds timer and per-model usage stats from `~/.gemini/codex-router/ledger.jsonl` (fresh tokens = `max(0, input − cached) + output`, cached tokens, call count), filterable by current conversation or all.
 - **Status Bar Indicator:** Compact live status (e.g. `Codex 5h 83%`, `Codex: Off`, `Codex: Paused`), with login/install hints when needed. Click to open the sidebar panel.
@@ -47,13 +47,13 @@ codex login
 
 ### Antigravity IDE (from a `.vsix` package)
 
-Download the latest `codex-router-0.3.0.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
+Download the latest `codex-router-0.3.1.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.3.0.vsix
+antigravity-ide --install-extension codex-router-0.3.1.vsix
 ```
 
-Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.3.0.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.3.1.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
 
 ### Antigravity Desktop (2.0 — MCP App UI)
 

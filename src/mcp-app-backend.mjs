@@ -6,11 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { HOST_STRINGS } from './i18n.ts'
 import {
   checkAntigravityLimits, checkCodexLimits, checkCodexStatus, readCodexAccount,
-  readCodexLedger, runCodexLogout, startCodexLogin,
+  readCodexLedger, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
-  CONFIG_PATH, DATA_DIR, applyGuard, readGuardOn, readPriorityMode, readRecentSessions,
-  readRunningTasks, readWriteMode, toggleGuard, toggleOff, togglePriority, toggleWrite,
+  CONFIG_PATH, DATA_DIR, applyGuard, readGuardOn, readPriorityDefault, readPriorityMode, readRecentSessions,
+  readRunningTasks, readWriteDefault, readWriteMode, toggleGuard, toggleOff, togglePriority, togglePriorityDefault,
+  toggleWrite, toggleWriteDefault,
 } from './state.ts'
 
 const bin = dirname(fileURLToPath(import.meta.url))
@@ -19,6 +20,7 @@ let selectedSessionId = ''
 let newestKey = ''
 let tokenScope = 'session'
 let authBusy = 'idle'
+let resetBusy = false
 let login
 let loginUrl = ''
 let notice = ''
@@ -95,9 +97,10 @@ export async function buildPanelSnapshot({ refresh = false } = {}) {
     ...prefs, sessions, selectedSessionId, tokenScope, codexStatus, codexLimits, agyLimits,
     codexAccount: readCodexAccount(), reservePercent: reserve,
     offState: applyGuard(codexLimits, reserve), guardOn: readGuardOn(),
-    priorityOn: readPriorityMode(selectedSessionId), writeOn: readWriteMode(selectedSessionId),
+    priorityOn: readPriorityMode(selectedSessionId), priorityDefault: readPriorityDefault(),
+    writeOn: readWriteMode(selectedSessionId), writeDefault: readWriteDefault(),
     running: readRunningTasks(), ledger: readCodexLedger(tokenScope === 'session' ? selectedSessionId : undefined),
-    authBusy, loginUrl, notice: Date.now() < noticeUntil ? notice : undefined, updatedAt: Date.now(),
+    authBusy, resetBusy, loginUrl, notice: Date.now() < noticeUntil ? notice : undefined, updatedAt: Date.now(),
   }
 }
 
@@ -129,6 +132,12 @@ export async function handleAppAction(args) {
       showNotice(toggle(limits, reservePercent(), lang).message)
       break
     }
+    case 'togglePriorityDefault':
+      showNotice(togglePriorityDefault(lang).message)
+      break
+    case 'toggleWriteDefault':
+      showNotice(toggleWriteDefault(lang).message)
+      break
     case 'selectSession':
     case 'toggleWrite':
     case 'togglePriority': {
@@ -168,6 +177,19 @@ export async function handleAppAction(args) {
         authBusy = 'logout'
         showNotice(t.noticeLoggingOut)
         await runCodexLogout(lang).then(finishAuth)
+      }
+      break
+    case 'codexResetQuota':
+      if (!resetBusy) {
+        resetBusy = true
+        try {
+          const res = await runCodexResetQuota(bin, lang)
+          expiresAt = 0
+          showNotice(res.message)
+          return await buildPanelSnapshot({ refresh: true })
+        } finally {
+          resetBusy = false
+        }
       }
       break
     default:

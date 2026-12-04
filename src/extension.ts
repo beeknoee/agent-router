@@ -14,6 +14,7 @@ import {
   readCodexAccount,
   readCodexLedger,
   runCodexLogout,
+  runCodexResetQuota,
   startCodexLogin,
 } from './metrics'
 import {
@@ -26,15 +27,19 @@ import {
   leftPct,
   readGuardOn,
   readOffState,
+  readPriorityDefault,
   readPriorityMode,
   readRecentSessions,
   readRunningTasks,
+  readWriteDefault,
   readWriteMode,
   saveRouterConfig,
   toggleGuard,
   toggleOff,
   togglePriority,
+  togglePriorityDefault,
   toggleWrite,
+  toggleWriteDefault,
 } from './state'
 import { PanelSnapshot, renderWebviewHtml } from './webview'
 
@@ -60,6 +65,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private lastSeenActiveAt = 0
   private tokenScope: 'session' | 'all' = 'session'
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
+  private resetBusy = false
   private refreshing = false
   private loginUrl = ''
   private loginHandle?: LoginHandle
@@ -140,8 +146,19 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     }
   }
 
+  private matchesCurrentWorkspace(s: RecentSession): boolean {
+    const folders = vscode.workspace.workspaceFolders
+    if (!folders || folders.length === 0) return true
+    const roots = folders.map((f) => f.uri.fsPath.replace(/[\\/]+$/, '').toLowerCase())
+    return s.workspacePaths.some((p) => {
+      const n = p.replace(/[\\/]+$/, '').toLowerCase()
+      return roots.some((r) => n === r || n.startsWith(r + '\\') || n.startsWith(r + '/'))
+    })
+  }
+
   private syncSelectedSession(): void {
-    const newest = this.sessions[0]
+    // Prefer the most recently active conversation in THIS IDE window's workspace, falling back to global newest.
+    const newest = this.sessions.find((s) => this.matchesCurrentWorkspace(s)) ?? this.sessions[0]
     const newestId = newest?.conversationId ?? ''
     const newestAt = newest?.updatedAt ?? 0
     if (!this.selectedSessionId || !this.sessions.some((s) => s.conversationId === this.selectedSessionId)) {
@@ -150,7 +167,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       this.lastSeenActiveAt = newestAt
       return
     }
-    // Auto-follow whenever a new conversation becomes active OR the newest one gets new activity
+    // Auto-follow whenever a new user turn starts in this workspace (invocationNum === 0)
     if (newestId && (newestId !== this.lastSeenActiveId || newestAt > this.lastSeenActiveAt)) {
       this.selectedSessionId = newestId
       this.lastSeenActiveId = newestId
@@ -264,12 +281,15 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       selectedSessionId: sessionId,
       sessions: this.sessions,
       priorityOn: readPriorityMode(sessionId),
+      priorityDefault: readPriorityDefault(),
       writeOn: readWriteMode(sessionId),
+      writeDefault: readWriteDefault(),
       codexLimits: this.codexLimits,
       agyLimits: this.agyLimits,
       tokenScope: this.tokenScope,
       running: this.running,
       authBusy: this.authBusy,
+      resetBusy: this.resetBusy,
       loginUrl: this.loginUrl,
       ledger: readCodexLedger(filter),
       notice: this.lastNotice || undefined,
@@ -358,6 +378,20 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.pushState()
           break
         }
+        case 'togglePriorityDefault': {
+          const r = togglePriorityDefault(lang)
+          this.showNotice(r.message)
+          this.updateStatusBar()
+          this.pushState()
+          break
+        }
+        case 'toggleWriteDefault': {
+          const r = toggleWriteDefault(lang)
+          this.showNotice(r.message)
+          this.updateStatusBar()
+          this.pushState()
+          break
+        }
         case 'toggleWrite':
         case 'togglePriority': {
           const sessionId = typeof msg.sessionId === 'string' && msg.sessionId ? msg.sessionId : this.selectedSessionId
@@ -425,6 +459,17 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'cancelLogin': {
           this.loginHandle?.cancel()
+          break
+        }
+        case 'codexResetQuota': {
+          if (this.resetBusy) break
+          this.resetBusy = true
+          this.showNotice(t.resetRunning)
+          this.pushState()
+          const res = await runCodexResetQuota(this.pluginBinDir, lang)
+          this.resetBusy = false
+          this.showNotice(res.message)
+          await this.refreshFast()
           break
         }
       }

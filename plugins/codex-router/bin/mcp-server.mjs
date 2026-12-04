@@ -297,9 +297,16 @@ async function handleCodexDelegate(args) {
 
   const runId = randomUUID()
   let writeOn = false
+  let hasSessionWriteFlag = false
   if (sessionInfo.source === 'overwrite' && /^[\w-]+$/.test(sessionInfo.id)) {
     try {
       writeOn = readFileSync(join(DATA_DIR, 'write-mode', `${sessionInfo.id}.txt`), 'utf8').trim() === 'on'
+      hasSessionWriteFlag = true
+    } catch {}
+  }
+  if (!hasSessionWriteFlag) {
+    try {
+      writeOn = readFileSync(join(DATA_DIR, 'write-mode-default.txt'), 'utf8').trim() === 'on'
     } catch {}
   }
   const fallbackModel = (writeOn ? DEFAULT_WRITE_MODELS[tier] : DEFAULT_MODELS[tier]) || 'codex'

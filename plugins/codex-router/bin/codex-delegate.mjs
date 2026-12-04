@@ -38,12 +38,21 @@ const cd = args.cd || process.cwd()
 const session = args.session || 'unknown'
 const ledger = args.ledger || join(homedir(), '.gemini', 'codex-router', 'ledger.jsonl')
 
-// Read-only unless the USER switched write mode on for this session in the chip's card,
-// which writes "on" to write-mode/<session>.txt next to the ledger. There is no argument
-// for it, so the model that calls this script cannot turn it on.
+// Read-only unless the USER switched write mode on for this session (or enabled global default)
+// in Codex Router, which writes "on" to write-mode/<session>.txt or write-mode-default.txt.
+// There is no CLI argument for it, so the model that calls this script cannot turn it on.
 let writeOn = false
+let hasSessionWriteFlag = false
 if (session !== 'unknown' && /^[\w-]+$/.test(session)) {
-  try { writeOn = readFileSync(join(dirname(ledger), 'write-mode', `${session}.txt`), 'utf8').trim() === 'on' } catch {}
+  try {
+    writeOn = readFileSync(join(dirname(ledger), 'write-mode', `${session}.txt`), 'utf8').trim() === 'on'
+    hasSessionWriteFlag = true
+  } catch {}
+}
+if (!hasSessionWriteFlag) {
+  try {
+    writeOn = readFileSync(join(dirname(ledger), 'write-mode-default.txt'), 'utf8').trim() === 'on'
+  } catch {}
 }
 const tierDefaults = writeOn ? WRITE_TIERS[tier] : TIERS[tier]
 const model = args.model || tierDefaults.model
@@ -84,7 +93,7 @@ try { guardOff = readFileSync(join(dirname(ledger), 'codex-guard.txt'), 'utf8').
 if (reserve > 0 && !guardOff) {
   try {
     const here = dirname(fileURLToPath(import.meta.url))
-    const lim = JSON.parse(execFileSync(process.execPath, [join(here, 'codex-limits.mjs')], { encoding: 'utf8', timeout: 15000 }))
+    const lim = JSON.parse(execFileSync(process.execPath, [join(here, 'codex-limits.mjs'), '--local'], { encoding: 'utf8', timeout: 15000 }))
     const w = lim.p
     if (w && w.resetsAt > Date.now() && 100 - w.used <= reserve) {
       const m = Math.max(1, Math.round((w.resetsAt - Date.now()) / 60000))

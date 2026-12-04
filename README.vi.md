@@ -27,7 +27,7 @@ Kho mã nguồn: [beeknoee/codex-router-ide-extension](https://github.com/beekno
     - **Chế độ Đọc / Sửa** *(theo hội thoại, mặc định Chỉ đọc)*: chỉ người dùng mới bật được chế độ Sửa (`-s workspace-write`), khi bật sẽ tự động ưu tiên model mạnh (`gpt-6.2-astra` high cho `hard`/`medium`, `gpt-6.2-sol` high cho `easy`).
   - **Thanh Quota (có nút thu gọn / mở rộng `▴` / `▾` và chế độ thu gọn `Short`):**
     - Tự động nhấp nháy chữ **Quota** màu vàng (≤ 20%) hoặc đỏ (≤ 10%) khi mốc 5 giờ hoặc Tuần sắp hết.
-    - **Codex:** mốc 5 giờ và Tuần (đọc từ `~/.codex/sessions`), kèm gói và giờ cập nhật cùng hàng tiêu đề, nút **Login / Logout** ngay cạnh logo (tự mở trình duyệt + nút **Copy link** khi chờ đăng nhập).
+    - **Codex:** mốc 5 giờ và Tuần trực tiếp (qua `codex app-server`, tự fallback `~/.codex/sessions` khi offline), kèm gói, icon đồng hồ, nút **Login / Logout** và nút hiển thị **số lượt reset quota trong kho (`0`, `1`, ...)** kèm popup xác nhận reset ngay trong bảng.
     - **Antigravity:** mốc 5 giờ và Tuần cho 2 nhóm model (Gemini và Model bên thứ 3 `3P`, đọc từ `agy usage --json`), xử lý mốc năm 1970 là "chưa bắt đầu tính".
   - **Bảng token Codex (realtime):** hiển thị lệnh Codex đang chạy kèm bộ đếm giây tức thì, thống kê theo từng model từ `~/.gemini/codex-router/ledger.jsonl` (token mới = `max(0, input − cached) + output`, token cache, số lần gọi), lọc theo hội thoại hoặc xem tất cả.
 - **Thanh trạng thái (Status Bar):** Hiển thị ngắn gọn (ví dụ `Codex 5h 83%`, `Codex: Đã tắt`, `Codex: Tạm dừng`), kèm `(chưa đăng nhập)` hoặc `(chưa cài Codex)` khi cần. Bấm vào để mở bảng bên.
@@ -47,13 +47,13 @@ codex login
 
 ### Cho Antigravity IDE (từ file `.vsix`)
 
-Tải file `codex-router-0.3.0.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
+Tải file `codex-router-0.3.1.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.3.0.vsix
+antigravity-ide --install-extension codex-router-0.3.1.vsix
 ```
 
-Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.3.0.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
+Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.3.1.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
 
 ### Cho Antigravity Desktop (2.0 — MCP App UI)
 
