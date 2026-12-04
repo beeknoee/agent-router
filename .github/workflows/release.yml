@@ -23,14 +23,7 @@ jobs:
       - run: npm run package
 
       - name: Create or update GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VSIX=$(ls codex-router-*.vsix | head -n 1)
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" "$VSIX" --clobber
-          else
-            gh release create "${GITHUB_REF_NAME}" "$VSIX" \
-              --title "${GITHUB_REF_NAME}" \
-              --generate-notes
-          fi
+        uses: softprops/action-gh-release@v2
+        with:
+          files: codex-router-*.vsix
+          generate_release_notes: true
