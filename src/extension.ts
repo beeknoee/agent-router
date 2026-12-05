@@ -494,6 +494,16 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 }
 
+function compareSemver(a: string, b: string): number {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0)
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
 function syncGlobalPlugin(extensionPath: string): void {
   const srcDir = join(extensionPath, 'plugins', 'codex-router')
   const destDir = join(homedir(), '.gemini', 'config', 'plugins', 'codex-router')
@@ -510,8 +520,13 @@ function syncGlobalPlugin(extensionPath: string): void {
 
   const srcVer = readVersion(srcDir)
   const destVer = readVersion(destDir)
-  // Sync if missing, version changed, or mcp-server.mjs missing
-  if (destVer === srcVer && existsSync(join(destDir, 'bin', 'mcp-server.mjs'))) {
+  // Never downgrade a newer global plugin (e.g. when Desktop uses a newer plugin than an older IDE VSIX).
+  if (
+    destVer &&
+    srcVer &&
+    compareSemver(destVer, srcVer) >= 0 &&
+    existsSync(join(destDir, 'bin', 'mcp-server.mjs'))
+  ) {
     return
   }
 
