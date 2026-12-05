@@ -47,13 +47,13 @@ codex login
 
 ### Antigravity IDE (from a `.vsix` package)
 
-Download the latest `codex-router-0.3.2.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
+Download the latest `codex-router-0.3.3.vsix` from [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), then install it:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.3.2.vsix
+antigravity-ide --install-extension codex-router-0.3.3.vsix
 ```
 
-Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.3.2.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
+Or inside Antigravity IDE: open **Extensions** → `...` → **Install from VSIX...** → select `codex-router-0.3.3.vsix`, then reload the IDE window to load the agent plugin and sidebar panel.
 
 ### Antigravity Desktop (2.0 — MCP App UI)
 

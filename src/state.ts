@@ -325,7 +325,17 @@ function inspectConversation(id: string): { title: string; isInternal: boolean }
       if (bytes <= 0) continue
       const firstLine = buf.subarray(0, bytes).toString('utf8').split('\n')[0] || ''
       if (!firstLine.startsWith('{')) continue
+      if (
+        firstLine.includes('"type":"SYSTEM_MESSAGE"') ||
+        firstLine.includes('"source":"SYSTEM"') ||
+        firstLine.includes('The following is a <SYSTEM_MESSAGE>')
+      ) {
+        return { title: '', isInternal: true }
+      }
       const parsed = JSON.parse(firstLine)
+      if (parsed?.source === 'SYSTEM' || parsed?.type === 'SYSTEM_MESSAGE') {
+        return { title: '', isInternal: true }
+      }
       const content = typeof parsed?.content === 'string' ? parsed.content : ''
       const reqMatch = content.match(/<USER_REQUEST>([\s\S]*?)(?:<\/USER_REQUEST>|$)/)
       if (!reqMatch && INTERNAL_SYSTEM_PREFIX.test(content.trim())) {

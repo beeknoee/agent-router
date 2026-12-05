@@ -103,7 +103,17 @@ function isInternalSystemSession(input) {
     if (bytes <= 0) return false
     const firstLine = buf.subarray(0, bytes).toString('utf8').split('\n')[0] || ''
     if (!firstLine.startsWith('{')) return false
+    if (
+      firstLine.includes('"type":"SYSTEM_MESSAGE"') ||
+      firstLine.includes('"source":"SYSTEM"') ||
+      firstLine.includes('The following is a <SYSTEM_MESSAGE>')
+    ) {
+      return true
+    }
     const parsed = JSON.parse(firstLine)
+    if (parsed?.source === 'SYSTEM' || parsed?.type === 'SYSTEM_MESSAGE') {
+      return true
+    }
     const content = typeof parsed?.content === 'string' ? parsed.content.trim() : ''
     if (!content) return false
     if (!content.includes('<USER_REQUEST>') && INTERNAL_SYSTEM_PREFIX.test(content)) {
