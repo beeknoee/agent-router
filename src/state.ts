@@ -1,4 +1,4 @@
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { HOST_STRINGS, Lang } from './i18n'
@@ -50,6 +50,18 @@ export interface RouterConfig {
   reserve_percent: number
 }
 
+export interface CodexProfileConfig {
+  id: string
+  label: string
+  codexHome: string
+  locked?: boolean
+}
+
+export interface CodexAccountsStore {
+  activeId: string
+  accounts: CodexProfileConfig[]
+}
+
 export const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 export const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
 export const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
@@ -57,9 +69,14 @@ export const GUARD_PATH = join(DATA_DIR, 'codex-guard.txt')
 export const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
 export const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 export const CONFIG_PATH = join(DATA_DIR, 'config.json')
+export const ACCOUNTS_PATH = join(DATA_DIR, 'accounts.json')
+export const PROFILES_DIR = join(DATA_DIR, 'profiles')
 export const ACTIVE_SESSION_PATH = join(DATA_DIR, 'active-session.json')
 export const RECENT_SESSIONS_PATH = join(DATA_DIR, 'recent-sessions.json')
 export const RUNNING_PATH = join(DATA_DIR, 'running.json')
+
+const DEFAULT_ACCOUNT: CodexProfileConfig = { id: 'default', label: 'TK 1', codexHome: '' }
+const MAX_ACCOUNTS = 10
 
 const SAFE_ID = /^[\w-]+$/
 
@@ -162,19 +179,146 @@ export function writePriorityMode(sessionId: string, on: boolean): boolean {
   return ensureWrite(join(DATA_DIR, 'codex-priority', `${sessionId}.txt`), on ? 'on' : 'off')
 }
 
-export function applyGuard(limits: CodexLimits, reserve: number): OffState {
+export function readCodexAccountsStore(): CodexAccountsStore {
+  const accounts: CodexProfileConfig[] = [{ ...DEFAULT_ACCOUNT }]
+  const seen = new Set<string>(['default'])
+  let activeId = 'default'
+  try {
+    const parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, 'utf8')) as Partial<CodexAccountsStore>
+    if (Array.isArray(parsed.accounts)) {
+      for (const item of parsed.accounts) {
+        if (!item || typeof item !== 'object') continue
+        const id = typeof item.id === 'string' ? item.id.trim() : ''
+        if (!id || !SAFE_ID.test(id)) continue
+        if (id === 'default') {
+          if (typeof item.label === 'string' && item.label.trim()) {
+            accounts[0].label = item.label.trim()
+          }
+          if (item.locked === true) {
+            accounts[0].locked = true
+          }
+          continue
+        }
+        if (seen.has(id)) continue
+        seen.add(id)
+        const codexHome = typeof item.codexHome === 'string' && item.codexHome.trim()
+          ? item.codexHome.trim()
+          : join(PROFILES_DIR, id)
+        const label = typeof item.label === 'string' && item.label.trim() ? item.label.trim() : id
+        accounts.push({ id, label, codexHome, ...(item.locked === true ? { locked: true } : {}) })
+      }
+    }
+    if (typeof parsed.activeId === 'string' && seen.has(parsed.activeId)) {
+      activeId = parsed.activeId
+    }
+    const renumber = (list: CodexProfileConfig[]) =>
+      list.map((a, idx) => ({ ...a, label: `#${idx + 1}` }))
+    return { activeId, accounts: renumber(accounts) }
+  } catch {
+    // default single account
+  }
+  return { activeId, accounts: [{ ...DEFAULT_ACCOUNT, label: '#1' }] }
+}
+
+export function saveCodexAccountsStore(store: CodexAccountsStore): boolean {
+  return ensureWrite(ACCOUNTS_PATH, JSON.stringify(store, null, 2) + '\n')
+}
+
+export function addCodexAccount(): { ok: boolean; account?: CodexProfileConfig; store: CodexAccountsStore } {
+  const store = readCodexAccountsStore()
+  if (store.accounts.length >= MAX_ACCOUNTS) {
+    return { ok: false, store }
+  }
+  const used = new Set(store.accounts.map((a) => a.id))
+  let n = 2
+  while (used.has(`acc-${n}`)) n += 1
+  const id = `acc-${n}`
+  const codexHome = join(PROFILES_DIR, id)
+  try {
+    mkdirSync(codexHome, { recursive: true })
+  } catch {
+    return { ok: false, store }
+  }
+  const account: CodexProfileConfig = { id, label: `#${store.accounts.length + 1}`, codexHome }
+  store.accounts.push(account)
+  const ok = saveCodexAccountsStore(store)
+  return { ok, account: ok ? account : undefined, store }
+}
+
+export function removeCodexAccount(id: string): { ok: boolean; store: CodexAccountsStore } {
+  const store = readCodexAccountsStore()
+  if (!id || id === 'default') return { ok: false, store }
+  const target = store.accounts.find((a) => a.id === id)
+  if (!target) return { ok: false, store }
+  store.accounts = store.accounts
+    .filter((a) => a.id !== id)
+    .map((a, idx) => ({ ...a, label: `#${idx + 1}` }))
+  if (store.activeId === id) {
+    store.activeId = store.accounts[0]?.id || 'default'
+  }
+  const ok = saveCodexAccountsStore(store)
+  if (ok && target.codexHome) {
+    try {
+      rmSync(target.codexHome, { recursive: true, force: true })
+    } catch {
+      // ignore cleanup error
+    }
+  }
+  return { ok, store }
+}
+
+export function setActiveCodexAccount(id: string): { ok: boolean; reason?: 'locked' | 'missing'; store: CodexAccountsStore } {
+  const store = readCodexAccountsStore()
+  const target = store.accounts.find((a) => a.id === id)
+  if (!target) return { ok: false, reason: 'missing', store }
+  if (target.locked) return { ok: false, reason: 'locked', store }
+  store.activeId = id
+  const ok = saveCodexAccountsStore(store)
+  return { ok, store }
+}
+
+export function toggleCodexAccountLock(id: string): { ok: boolean; locked: boolean; label: string; store: CodexAccountsStore } {
+  const store = readCodexAccountsStore()
+  const target = store.accounts.find((a) => a.id === id)
+  if (!target) return { ok: false, locked: false, label: id, store }
+  const nextLocked = !target.locked
+  target.locked = nextLocked || undefined
+  if (nextLocked && store.activeId === id) {
+    const fallback = store.accounts.find((a) => !a.locked)
+    if (fallback) store.activeId = fallback.id
+  } else if (!nextLocked) {
+    const curActive = store.accounts.find((a) => a.id === store.activeId)
+    if (!curActive || curActive.locked) store.activeId = id
+  }
+  const ok = saveCodexAccountsStore(store)
+  return { ok, locked: nextLocked, label: target.label, store }
+}
+
+export function applyGuardMulti(limitsList: CodexLimits[], reserve: number): OffState {
   const st = readOffState()
   const guardOn = readGuardOn()
-  const left = pausedLeft(limits, reserve)
-  if (guardOn && left !== null && st === 'enabled') {
+  const withData = limitsList.filter((l) => l && l.at > 0 && l.p)
+  if (withData.length === 0) {
+    if (st === 'auto' && !guardOn) {
+      writeOffState('enabled')
+      return 'enabled'
+    }
+    return st
+  }
+  const allPaused = withData.every((l) => pausedLeft(l, reserve) !== null)
+  if (guardOn && allPaused && st === 'enabled') {
     writeOffState('auto')
     return 'auto'
   }
-  if (st === 'auto' && (!guardOn || (limits.at > 0 && left === null))) {
+  if (st === 'auto' && (!guardOn || !allPaused)) {
     writeOffState('enabled')
     return 'enabled'
   }
   return st
+}
+
+export function applyGuard(limits: CodexLimits, reserve: number): OffState {
+  return applyGuardMulti([limits], reserve)
 }
 
 export function toggleOff(limits: CodexLimits, reserve: number, lang: Lang = 'en'): { ok: boolean; state: OffState; message: string } {

@@ -7,12 +7,11 @@ import { logActivity, shortId } from './logger'
 import {
   AgyLimits,
   CodexAccountInfo,
+  CodexAccountSlot,
   CodexCliStatus,
   LoginHandle,
   checkAntigravityLimits,
-  checkCodexLimits,
-  checkCodexStatus,
-  readCodexAccount,
+  probeAllCodexAccounts,
   readCodexLedger,
   runCodexLogout,
   runCodexResetQuota,
@@ -24,8 +23,10 @@ import {
   OffState,
   RecentSession,
   RunningTask,
-  applyGuard,
+  addCodexAccount,
+  applyGuardMulti,
   leftPct,
+  readCodexAccountsStore,
   readGuardOn,
   readOffState,
   readPriorityDefault,
@@ -36,7 +37,10 @@ import {
   readWriteDefault,
   readWriteMode,
   readWriteOverride,
+  removeCodexAccount,
   saveRouterConfig,
+  setActiveCodexAccount,
+  toggleCodexAccountLock,
   toggleGuard,
   toggleOff,
   togglePriority,
@@ -60,6 +64,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private codexStatus: CodexCliStatus = 'unknown'
   private codexAccount: CodexAccountInfo = {}
   private codexLimits: CodexLimits = { at: 0, plan: '' }
+  private codexAccounts: CodexAccountSlot[] = []
+  private activeAccountId = 'default'
   private agyLimits: AgyLimits = { at: 0, buckets: [] }
   private sessions: RecentSession[] = []
   private running: RunningTask[] = []
@@ -68,7 +74,9 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private lastSeenActiveAt = 0
   private tokenScope: 'session' | 'all' = 'session'
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
+  private authAccountId = ''
   private resetBusy = false
+  private resetAccountId = ''
   private refreshing = false
   private loginUrl = ''
   private loginHandle?: LoginHandle
@@ -205,24 +213,42 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.pushState()
   }
 
+  private applyAccountsProbe(res: { activeId: string; slots: CodexAccountSlot[] }): void {
+    this.activeAccountId = res.activeId
+    this.codexAccounts = res.slots
+    const activeSlot = res.slots.find((s) => s.isActive) || res.slots[0]
+    this.codexStatus = res.slots.some((s) => s.status === 'ok')
+      ? 'ok'
+      : (activeSlot?.status || 'unknown')
+    this.codexAccount = activeSlot?.account || {}
+    this.codexLimits = activeSlot?.limits || { at: 0, plan: '' }
+    const signedInLimits = res.slots.filter((s) => s.status === 'ok' && !s.locked).map((s) => s.limits)
+    applyGuardMulti(signedInLimits.length ? signedInLimits : [this.codexLimits], this.getReservePercent())
+  }
+
+  private findAccountHome(accountId?: string): { id: string; label: string; codexHome?: string } {
+    const store = readCodexAccountsStore()
+    const found = store.accounts.find((a) => a.id === accountId) || store.accounts.find((a) => a.id === store.activeId) || store.accounts[0]
+    return { id: found?.id || 'default', label: found?.label || 'TK 1', codexHome: found?.codexHome || undefined }
+  }
+
   public async refreshFast(): Promise<void> {
     this.sessions = readRecentSessions()
     this.running = readRunningTasks()
     this.syncSelectedSession()
-    this.codexLimits = await checkCodexLimits(this.pluginBinDir)
-    applyGuard(this.codexLimits, this.getReservePercent())
+    const probed = await probeAllCodexAccounts(this.pluginBinDir, false)
+    this.applyAccountsProbe(probed)
     this.updateStatusBar()
     this.pushState()
   }
 
   public async refreshSlow(): Promise<void> {
     const lang = this.getLang()
-    const [status, agy] = await Promise.all([
-      checkCodexStatus(this.pluginBinDir),
+    const [probed, agy] = await Promise.all([
+      probeAllCodexAccounts(this.pluginBinDir, true),
       checkAntigravityLimits(lang),
     ])
-    this.codexStatus = status
-    this.codexAccount = status === 'ok' ? readCodexAccount() : {}
+    this.applyAccountsProbe(probed)
     this.agyLimits = agy
     this.updateStatusBar()
     this.pushState()
@@ -290,11 +316,22 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       writeDefault: readWriteDefault(),
       writeInherited: readWriteOverride(sessionId) === null,
       codexLimits: this.codexLimits,
+      codexAccounts: (() => {
+        const live = readCodexAccountsStore()
+        const lockMap = new Map(live.accounts.map((a) => [a.id, Boolean(a.locked)]))
+        return this.codexAccounts.map((s) => {
+          const locked = lockMap.get(s.id) ?? Boolean(s.locked)
+          return { ...s, locked, isActive: s.id === live.activeId && !locked }
+        })
+      })(),
+      activeAccountId: readCodexAccountsStore().activeId,
       agyLimits: this.agyLimits,
       tokenScope: this.tokenScope,
       running: this.running,
       authBusy: this.authBusy,
+      authAccountId: this.authAccountId,
       resetBusy: this.resetBusy,
+      resetAccountId: this.resetAccountId,
       loginUrl: this.loginUrl,
       ledger: readCodexLedger(filter),
       notice: this.lastNotice || undefined,
@@ -412,21 +449,92 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.pushState()
           break
         }
-        case 'codexLogin': {
+        case 'addCodexAccount': {
           if (this.authBusy !== 'idle') break
+          const added = addCodexAccount()
+          if (!added.ok || !added.account) {
+            this.showNotice(lang === 'vi' ? 'Đã đạt số tài khoản tối đa.' : 'Maximum number of accounts reached.')
+            this.pushState()
+            break
+          }
+          await this.refreshFast()
           this.authBusy = 'login'
+          this.authAccountId = added.account.id
           this.loginUrl = ''
           this.showNotice(t.noticeOpeningLogin)
           this.pushState()
           const handle = startCodexLogin((url) => {
             this.loginUrl = url
             this.pushState()
-          }, lang)
+          }, lang, added.account.codexHome)
           this.loginHandle = handle
           const res = await handle.done
           if (this.loginHandle === handle) {
             this.loginHandle = undefined
             this.authBusy = 'idle'
+            this.authAccountId = ''
+            this.loginUrl = ''
+          }
+          this.showNotice(res.message)
+          await this.refreshAll()
+          break
+        }
+        case 'removeCodexAccount': {
+          const targetId = typeof msg.accountId === 'string' ? msg.accountId : ''
+          if (!targetId || targetId === 'default') break
+          const removed = removeCodexAccount(targetId)
+          if (removed.ok) {
+            this.showNotice(lang === 'vi' ? 'Đã xoá hồ sơ tài khoản Codex.' : 'Removed Codex account profile.')
+            await this.refreshAll()
+          }
+          break
+        }
+        case 'selectCodexAccount': {
+          const targetId = typeof msg.accountId === 'string' ? msg.accountId : ''
+          if (!targetId) break
+          const res = setActiveCodexAccount(targetId)
+          if (res.ok) {
+            const picked = res.store.accounts.find((a) => a.id === targetId)
+            this.activeAccountId = targetId
+            this.showNotice(lang === 'vi' ? `Đang dùng ${picked?.label || targetId} cho request Codex tiếp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`)
+            await this.refreshFast()
+          } else if (res.reason === 'locked') {
+            this.showNotice(lang === 'vi' ? 'Tài khoản này đang bị khoá — hãy mở khoá trước khi dùng.' : 'This account is locked — unlock it first.')
+            this.pushState()
+          }
+          break
+        }
+        case 'toggleCodexAccountLock': {
+          const targetId = typeof msg.accountId === 'string' ? msg.accountId : ''
+          if (!targetId) break
+          const res = toggleCodexAccountLock(targetId)
+          if (res.ok) {
+            this.activeAccountId = res.store.activeId
+            this.showNotice(res.locked
+              ? (lang === 'vi' ? `Đã khoá ${res.label} — plugin sẽ không dùng tài khoản này.` : `Locked ${res.label} — plugin will skip this account.`)
+              : (lang === 'vi' ? `Đã mở khoá ${res.label}.` : `Unlocked ${res.label}.`))
+            await this.refreshFast()
+          }
+          break
+        }
+        case 'codexLogin': {
+          if (this.authBusy !== 'idle') break
+          const acc = this.findAccountHome(typeof msg.accountId === 'string' ? msg.accountId : undefined)
+          this.authBusy = 'login'
+          this.authAccountId = acc.id
+          this.loginUrl = ''
+          this.showNotice(t.noticeOpeningLogin)
+          this.pushState()
+          const handle = startCodexLogin((url) => {
+            this.loginUrl = url
+            this.pushState()
+          }, lang, acc.codexHome)
+          this.loginHandle = handle
+          const res = await handle.done
+          if (this.loginHandle === handle) {
+            this.loginHandle = undefined
+            this.authBusy = 'idle'
+            this.authAccountId = ''
             this.loginUrl = ''
           }
           this.showNotice(res.message)
@@ -435,16 +543,19 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'codexLogout': {
           if (this.authBusy !== 'idle') break
+          const acc = this.findAccountHome(typeof msg.accountId === 'string' ? msg.accountId : undefined)
           const pick = await vscode.window.showWarningMessage(
-            t.confirmLogoutTitle,
+            `${t.confirmLogoutTitle} (${acc.label})`,
             t.confirmLogoutBtn,
           )
           if (pick !== t.confirmLogoutBtn) break
           this.authBusy = 'logout'
+          this.authAccountId = acc.id
           this.showNotice(t.noticeLoggingOut)
           this.pushState()
-          const res = await runCodexLogout(lang)
+          const res = await runCodexLogout(lang, acc.codexHome)
           this.authBusy = 'idle'
+          this.authAccountId = ''
           this.showNotice(res.message)
           await this.refreshAll()
           break
@@ -469,11 +580,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'codexResetQuota': {
           if (this.resetBusy) break
+          const acc = this.findAccountHome(typeof msg.accountId === 'string' ? msg.accountId : undefined)
           this.resetBusy = true
+          this.resetAccountId = acc.id
           this.showNotice(t.resetRunning)
           this.pushState()
-          const res = await runCodexResetQuota(this.pluginBinDir, lang)
+          const res = await runCodexResetQuota(this.pluginBinDir, lang, acc.codexHome)
           this.resetBusy = false
+          this.resetAccountId = ''
           this.showNotice(res.message)
           await this.refreshFast()
           break

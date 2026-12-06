@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { HOST_STRINGS, Lang } from './i18n'
-import { CodexLimits, LEDGER_PATH } from './state'
+import { CodexLimits, CodexProfileConfig, LEDGER_PATH, readCodexAccountsStore } from './state'
 
 export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
 
@@ -13,6 +13,19 @@ export interface CodexAccountInfo {
   name?: string
   plan?: string
   authMode?: string
+  accountId?: string
+}
+
+export interface CodexAccountSlot {
+  id: string
+  label: string
+  codexHome: string
+  isDefault: boolean
+  isActive: boolean
+  locked: boolean
+  status: CodexCliStatus
+  account: CodexAccountInfo
+  limits: CodexLimits
 }
 
 export interface AgyBucket {
@@ -40,9 +53,14 @@ export interface TokenRow {
 const NO_CODEX_LIMITS: CodexLimits = { at: 0, plan: '' }
 const LEDGER_CHUNK_SIZE = 64 * 1024
 
-function runExecFile(cmd: string, args: string[], timeoutMs = 15000): Promise<{ code: number; stdout: string; stderr: string }> {
+function envWithCodexHome(codexHome?: string): NodeJS.ProcessEnv {
+  if (!codexHome) return process.env
+  return { ...process.env, CODEX_HOME: codexHome }
+}
+
+function runExecFile(cmd: string, args: string[], timeoutMs = 15000, codexHome?: string): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    execFile(cmd, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof (err as NodeJS.ErrnoException & { code?: number | string }).code === 'number'
           ? Number((err as NodeJS.ErrnoException & { code?: number }).code)
@@ -55,17 +73,17 @@ function runExecFile(cmd: string, args: string[], timeoutMs = 15000): Promise<{ 
   })
 }
 
-export async function checkCodexStatus(pluginBinDir: string): Promise<CodexCliStatus> {
+export async function checkCodexStatus(pluginBinDir: string, codexHome?: string): Promise<CodexCliStatus> {
   const script = join(pluginBinDir, 'codex-status.mjs')
-  const r = await runExecFile(process.execPath, [script], 20000)
+  const r = await runExecFile(process.execPath, [script], 20000, codexHome)
   const word = r.stdout.trim()
   if (word === 'ok' || word === 'login' || word === 'missing') return word
   return 'unknown'
 }
 
-export function readCodexAccount(): CodexAccountInfo {
+export function readCodexAccount(codexHome?: string): CodexAccountInfo {
   try {
-    const authPath = join(homedir(), '.codex', 'auth.json')
+    const authPath = join(codexHome || join(homedir(), '.codex'), 'auth.json')
     const raw = readFileSync(authPath, 'utf8')
     const parsed = JSON.parse(raw) as Record<string, unknown>
     const authMode = typeof parsed.auth_mode === 'string' ? parsed.auth_mode : undefined
@@ -75,6 +93,9 @@ export function readCodexAccount(): CodexAccountInfo {
     const idToken = typeof tokens?.id_token === 'string'
       ? tokens.id_token
       : (typeof parsed.id_token === 'string' ? parsed.id_token : '')
+    const accountId = typeof tokens?.account_id === 'string'
+      ? tokens.account_id
+      : undefined
 
     if (idToken) {
       const parts = idToken.split('.')
@@ -85,17 +106,19 @@ export function readCodexAccount(): CodexAccountInfo {
         const email = typeof payload.email === 'string' ? payload.email.trim() : undefined
         const name = typeof payload.name === 'string' ? payload.name.trim() : undefined
         const authClaim = payload['https://api.openai.com/auth']
-        const plan = (authClaim && typeof authClaim === 'object' && typeof (authClaim as Record<string, unknown>).chatgpt_plan_type === 'string')
-          ? String((authClaim as Record<string, unknown>).chatgpt_plan_type).trim()
+        const claimObj = authClaim && typeof authClaim === 'object' ? (authClaim as Record<string, unknown>) : undefined
+        const plan = typeof claimObj?.chatgpt_plan_type === 'string'
+          ? String(claimObj.chatgpt_plan_type).trim()
           : undefined
-        return { email, name, plan, authMode }
+        const acctId = accountId || (typeof claimObj?.chatgpt_account_id === 'string' ? String(claimObj.chatgpt_account_id).trim() : undefined)
+        return { email, name, plan, authMode, accountId: acctId }
       }
     }
 
     if (authMode === 'apikey' || Boolean(parsed.OPENAI_API_KEY)) {
       return { authMode: 'apikey' }
     }
-    return { authMode }
+    return { authMode, accountId }
   } catch {
     return {}
   }
@@ -108,7 +131,7 @@ export interface LoginHandle {
 
 const URL_RE = /https?:\/\/[^\s"'<>()]+/g
 
-export function startCodexLogin(onUrl: (url: string) => void, lang: Lang = 'en'): LoginHandle {
+export function startCodexLogin(onUrl: (url: string) => void, lang: Lang = 'en', codexHome?: string): LoginHandle {
   const t = HOST_STRINGS[lang]
   const isWin = process.platform === 'win32'
   let child: ChildProcess | undefined
@@ -122,6 +145,7 @@ export function startCodexLogin(onUrl: (url: string) => void, lang: Lang = 'en')
         shell: isWin,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        env: envWithCodexHome(codexHome),
       })
     } catch (e) {
       resolve({
@@ -197,7 +221,7 @@ export function startCodexLogin(onUrl: (url: string) => void, lang: Lang = 'en')
   }
 }
 
-export async function runCodexLogout(lang: Lang = 'en'): Promise<{ ok: boolean; message: string }> {
+export async function runCodexLogout(lang: Lang = 'en', codexHome?: string): Promise<{ ok: boolean; message: string }> {
   const t = HOST_STRINGS[lang]
   const isWin = process.platform === 'win32'
   return new Promise((resolve) => {
@@ -205,6 +229,7 @@ export async function runCodexLogout(lang: Lang = 'en'): Promise<{ ok: boolean; 
       shell: isWin,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
+      env: envWithCodexHome(codexHome),
     })
     let text = ''
     child.stdout?.setEncoding('utf8')
@@ -225,9 +250,9 @@ export async function runCodexLogout(lang: Lang = 'en'): Promise<{ ok: boolean; 
   })
 }
 
-export async function checkCodexLimits(pluginBinDir: string): Promise<CodexLimits> {
+export async function checkCodexLimits(pluginBinDir: string, codexHome?: string): Promise<CodexLimits> {
   const script = join(pluginBinDir, 'codex-limits.mjs')
-  const r = await runExecFile(process.execPath, [script], 15000)
+  const r = await runExecFile(process.execPath, [script], 15000, codexHome)
   try {
     const o = JSON.parse(r.stdout.trim() || '{}')
     if (o && o.at) {
@@ -253,10 +278,10 @@ export async function checkCodexLimits(pluginBinDir: string): Promise<CodexLimit
   return NO_CODEX_LIMITS
 }
 
-export async function runCodexResetQuota(pluginBinDir: string, lang: Lang = 'en'): Promise<{ ok: boolean; outcome?: string; message: string }> {
+export async function runCodexResetQuota(pluginBinDir: string, lang: Lang = 'en', codexHome?: string): Promise<{ ok: boolean; outcome?: string; message: string }> {
   const t = HOST_STRINGS[lang]
   const script = join(pluginBinDir, 'codex-reset.mjs')
-  const r = await runExecFile(process.execPath, [script], 20000)
+  const r = await runExecFile(process.execPath, [script], 20000, codexHome)
   try {
     const o = JSON.parse(r.stdout.trim() || '{}')
     if (o && o.outcome === 'reset') return { ok: true, outcome: 'reset', message: t.resetSuccess }
@@ -269,6 +294,34 @@ export async function runCodexResetQuota(pluginBinDir: string, lang: Lang = 'en'
     const err = (r.stderr || r.stdout || `exit ${r.code}`).trim()
     return { ok: false, message: t.resetFail(err) }
   }
+}
+
+export async function probeAllCodexAccounts(pluginBinDir: string, includeStatus = true): Promise<{ activeId: string; slots: CodexAccountSlot[] }> {
+  const store = readCodexAccountsStore()
+  const slots = await Promise.all(
+    store.accounts.map(async (prof: CodexProfileConfig): Promise<CodexAccountSlot> => {
+      const home = prof.codexHome || undefined
+      const account = readCodexAccount(home)
+      const [status, limits] = await Promise.all([
+        includeStatus
+          ? checkCodexStatus(pluginBinDir, home)
+          : Promise.resolve<CodexCliStatus>(account.email || account.authMode ? 'ok' : 'login'),
+        checkCodexLimits(pluginBinDir, home),
+      ])
+      return {
+        id: prof.id,
+        label: prof.label,
+        codexHome: prof.codexHome,
+        isDefault: prof.id === 'default',
+        isActive: prof.id === store.activeId && !prof.locked,
+        locked: Boolean(prof.locked),
+        status,
+        account: status === 'ok' ? account : {},
+        limits: status === 'ok' ? limits : NO_CODEX_LIMITS,
+      }
+    }),
+  )
+  return { activeId: store.activeId, slots }
 }
 
 const BUCKET_META: Record<string, { group: string; label: string; order: number }> = {

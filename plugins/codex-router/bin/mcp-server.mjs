@@ -411,6 +411,7 @@ const APP_ACTION_TOOL_DEF = {
       lang: { type: 'string' },
       card: { type: 'string' },
       compact: { type: 'boolean' },
+      accountId: { type: 'string' },
     },
     required: ['action'],
   },

@@ -10,7 +10,7 @@
 // with the token counts. Each call appends one JSON line to the ledger.
 // Needs Node 18+ and the `codex` command on PATH (npm i -g @openai/codex, signed in).
 import { execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -83,26 +83,118 @@ if (disabled) {
   process.exit(0)
 }
 
-// Keep a reserve of the 5 hour limit for the user's own use: when that window has this many
-// percent or less left, pause instead of calling Codex. It starts again by itself once the
-// window resets. --reserve 0 turns the guard off; no figures (never ran Codex) means go on.
+// Multi-account CODEX_HOME support with automatic quota failover.
+const accountsPath = join(dirname(ledger), 'accounts.json')
+function readAccountsStore() {
+  const accounts = [{ id: 'default', label: 'TK 1', codexHome: '' }]
+  const seen = new Set(['default'])
+  let activeId = 'default'
+  try {
+    const parsed = JSON.parse(readFileSync(accountsPath, 'utf8'))
+    if (Array.isArray(parsed?.accounts)) {
+      for (const a of parsed.accounts) {
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string') continue
+        const id = a.id.trim()
+        if (!id || !/^[\w-]+$/.test(id)) continue
+        if (id === 'default') {
+          if (typeof a.label === 'string' && a.label.trim()) accounts[0].label = a.label.trim()
+          if (a.locked === true) accounts[0].locked = true
+          continue
+        }
+        if (seen.has(id)) continue
+        seen.add(id)
+        accounts.push({
+          id,
+          label: (typeof a.label === 'string' && a.label.trim()) ? a.label.trim() : id,
+          codexHome: (typeof a.codexHome === 'string' && a.codexHome.trim())
+            ? a.codexHome.trim()
+            : join(dirname(ledger), 'profiles', id),
+          ...(a.locked === true ? { locked: true } : {}),
+        })
+      }
+    }
+    if (typeof parsed?.activeId === 'string' && seen.has(parsed.activeId)) activeId = parsed.activeId
+  } catch {}
+  return { activeId, accounts }
+}
+
+function saveActiveAccount(store, nextId) {
+  if (!nextId || store.activeId === nextId) return
+  store.activeId = nextId
+  try {
+    mkdirSync(dirname(accountsPath), { recursive: true })
+    writeFileSync(accountsPath, JSON.stringify(store, null, 2) + '\n', 'utf8')
+  } catch {}
+}
+
+function envForAccount(acc) {
+  return acc?.codexHome ? { ...process.env, CODEX_HOME: acc.codexHome } : process.env
+}
+
+function hasAccountAuth(acc) {
+  const base = acc?.codexHome || join(homedir(), '.codex')
+  return existsSync(join(base, 'auth.json'))
+}
+
+function readLocalLimitsFor(here, acc) {
+  try {
+    return JSON.parse(
+      execFileSync(process.execPath, [join(here, 'codex-limits.mjs'), '--local'], {
+        encoding: 'utf8',
+        timeout: 15000,
+        env: envForAccount(acc),
+      }),
+    )
+  } catch {
+    return null
+  }
+}
+
+const accountsStore = readAccountsStore()
+const orderedAccounts = [
+  ...accountsStore.accounts.filter((a) => a.id === accountsStore.activeId),
+  ...accountsStore.accounts.filter((a) => a.id !== accountsStore.activeId),
+]
+const unlockedAccounts = orderedAccounts.filter((a) => !a.locked)
+if (unlockedAccounts.length === 0) {
+  console.log('[codex is paused: all Codex accounts are currently locked by the user. Nothing was sent to Codex. Unlock an account in Codex Router to resume.]')
+  process.exit(0)
+}
+const signedInAccounts = unlockedAccounts.filter(hasAccountAuth)
+const candidatePool = signedInAccounts.length > 0 ? signedInAccounts : [unlockedAccounts[0]]
+
+// Keep a reserve of the 5 hour limit for the user's own use: when an account's 5h window
+// has this many percent or less left, automatically failover to the next signed-in account.
+// Only pause if EVERY signed-in account is at or below the reserve.
 const reserve = args.reserve !== undefined && args.reserve !== '' && Number.isFinite(Number(args.reserve)) ? Number(args.reserve) : 20
-// The card's "Tự tắt" switch writes "off" to codex-guard.txt: then there is no pause at all.
 let guardOff = false
 try { guardOff = readFileSync(join(dirname(ledger), 'codex-guard.txt'), 'utf8').trim() === 'off' } catch {}
+const here = dirname(fileURLToPath(import.meta.url))
+let eligibleAccounts = candidatePool
 if (reserve > 0 && !guardOff) {
-  try {
-    const here = dirname(fileURLToPath(import.meta.url))
-    const lim = JSON.parse(execFileSync(process.execPath, [join(here, 'codex-limits.mjs'), '--local'], { encoding: 'utf8', timeout: 15000 }))
-    const w = lim.p
+  const eligible = []
+  let earliestReset = 0
+  let bestLeft = 0
+  for (const acc of candidatePool) {
+    const lim = readLocalLimitsFor(here, acc)
+    const w = lim?.p
     if (w && w.resetsAt > Date.now() && 100 - w.used <= reserve) {
-      const m = Math.max(1, Math.round((w.resetsAt - Date.now()) / 60000))
-      console.log(`[codex is paused: its 5-hour limit has ${Math.max(0, Math.round(100 - w.used))}% left, at or below the ${reserve}% the user keeps for themselves. Nothing was sent to Codex. It starts again in about ${Math.floor(m / 60)}h ${m % 60}m. Do this task yourself and do not call codex_delegate again until then.]`)
-      process.exit(0)
+      const left = Math.max(0, Math.round(100 - w.used))
+      if (!earliestReset || w.resetsAt < earliestReset) {
+        earliestReset = w.resetsAt
+        bestLeft = left
+      }
+      continue
     }
-  } catch {
-    // limits unknown: do not block
+    eligible.push(acc)
   }
+  if (eligible.length === 0 && earliestReset > 0) {
+    const m = Math.max(1, Math.round((earliestReset - Date.now()) / 60000))
+    const accMsg = candidatePool.length > 1 ? `all ${candidatePool.length} Codex accounts have` : 'its 5-hour limit has'
+    console.log(`[codex is paused: ${accMsg} ${bestLeft}% left, at or below the ${reserve}% the user keeps for themselves. Nothing was sent to Codex. It starts again in about ${Math.floor(m / 60)}h ${m % 60}m. Do this task yourself and do not call codex_delegate again until then.]`)
+    process.exit(0)
+  }
+  if (eligible.length > 0) eligibleAccounts = eligible
 }
 
 const isWin = process.platform === 'win32'
@@ -123,62 +215,94 @@ const argv = [
   '-s', sandbox, '-C', cd, '--skip-git-repo-check', '--json', '-',
 ].map(q)
 
-const started = Date.now()
-const child = spawn('codex', argv, { shell: isWin, stdio: ['pipe', 'pipe', 'pipe'] })
-let carry = ''
-let err = Buffer.alloc(0)
-let input = 0, cached = 0, output = 0, reasoning = 0, reply = '', errMsg = '', failed = false
+const RATE_LIMIT_RE = /usage.?limit|rate.?limit|too many requests|\b429\b|limit reached|insufficient_quota|quota exceeded/i
 
-function parseEvent(line) {
-  if (!line.startsWith('{')) return
-  let ev
-  try { ev = JSON.parse(line) } catch { return }
-  if (ev.type === 'turn.completed' && ev.usage) {
-    input += ev.usage.input_tokens ?? 0
-    cached += ev.usage.cached_input_tokens ?? 0
-    output += ev.usage.output_tokens ?? 0
-    reasoning += ev.usage.reasoning_output_tokens ?? 0
-  } else if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && ev.item.text) {
-    reply = ev.item.text
-  } else if (ev.type === 'turn.failed' || ev.type === 'error') {
-    failed = true
-    errMsg = ev.error?.message || ev.message || errMsg
-  }
+function runOnceOnAccount(acc) {
+  return new Promise((resolve) => {
+    const started = Date.now()
+    const child = spawn('codex', argv, {
+      shell: isWin,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: envForAccount(acc),
+    })
+    let carry = ''
+    let err = Buffer.alloc(0)
+    let input = 0, cached = 0, output = 0, reasoning = 0, reply = '', errMsg = '', failed = false
+
+    function parseEvent(line) {
+      if (!line.startsWith('{')) return
+      let ev
+      try { ev = JSON.parse(line) } catch { return }
+      if (ev.type === 'turn.completed' && ev.usage) {
+        input += ev.usage.input_tokens ?? 0
+        cached += ev.usage.cached_input_tokens ?? 0
+        output += ev.usage.output_tokens ?? 0
+        reasoning += ev.usage.reasoning_output_tokens ?? 0
+      } else if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && ev.item.text) {
+        reply = ev.item.text
+      } else if (ev.type === 'turn.failed' || ev.type === 'error') {
+        failed = true
+        errMsg = ev.error?.message || ev.message || errMsg
+      }
+    }
+
+    child.stdout.setEncoding('utf8')
+    child.stdin.on('error', () => {})
+    child.stdout.on('data', chunk => {
+      const lines = (carry + chunk).split('\n')
+      carry = lines.pop()
+      for (const line of lines) parseEvent(line)
+    })
+    child.stderr.on('data', chunk => {
+      err = Buffer.concat([err, chunk]).subarray(-64 * 1024)
+    })
+    child.on('error', e => {
+      resolve({ spawnErr: e.message, acc, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText: '', failed: true })
+    })
+    child.stdin.end(GUARD + prompt)
+
+    child.on('close', code => {
+      parseEvent(carry)
+      failed ||= code !== 0
+      const errText = err.toString('utf8').trim()
+      resolve({ acc, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText, failed })
+    })
+  })
 }
 
-child.stdout.setEncoding('utf8')
-child.stdin.on('error', () => {}) // the child may exit before it reads the prompt (EPIPE)
-child.stdout.on('data', chunk => {
-  const lines = (carry + chunk).split('\n')
-  carry = lines.pop()
-  for (const line of lines) parseEvent(line)
-})
-child.stderr.on('data', chunk => {
-  err = Buffer.concat([err, chunk]).subarray(-64 * 1024)
-})
-child.on('error', e => {
-  console.error(`codex-delegate: cannot start codex (${e.message}). Install it and sign in first.`)
-  process.exit(127)
-})
-child.stdin.end(GUARD + prompt)
-
-child.on('close', code => {
-  parseEvent(carry)
-  failed ||= code !== 0
-  const ms = Date.now() - started
-  try {
-    mkdirSync(dirname(ledger), { recursive: true })
-    appendFileSync(ledger, JSON.stringify({
-      ts: new Date().toISOString(), session, tier, model, effort, task: args.task || '',
-      input, cached, output, reasoning, ms, ok: !failed, mode,
-    }) + '\n')
-  } catch (e) {
-    console.error(`codex-delegate: ledger not written (${e.message})`)
+let finalResult = null
+for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
+  const acc = eligibleAccounts[idx]
+  saveActiveAccount(accountsStore, acc.id)
+  const res = await runOnceOnAccount(acc)
+  if (res.spawnErr) {
+    console.error(`codex-delegate: cannot start codex (${res.spawnErr}). Install it and sign in first.`)
+    process.exit(127)
   }
-  const fresh = Math.max(0, input - cached) + output
-  if (reply) console.log(reply)
-  else if (failed) console.log('[codex error] ' + errMsg + '\n' + err.toString('utf8').trim().split('\n').slice(-10).join('\n'))
-  console.log(`---\n[codex ${model} effort=${effort} tier=${tier} mode=${mode} ok=${!failed}: input=${input} cached=${cached} output=${output} fresh=${fresh} time=${Math.round(ms / 1000)}s session=${session}]`)
-  if (writeOn) console.log('[write mode: Codex may have changed files. Run git diff (or compare) and review every change before reporting it as done.]')
-  process.exitCode = failed ? 1 : 0 // let piped output drain instead of cutting it with exit()
-})
+  finalResult = res
+  const combinedErr = `${res.errMsg || ''}\n${res.errText || ''}`
+  if (!res.failed) break
+  // Failover automatically to the next eligible account if this account hit a rate/quota limit
+  if (idx + 1 < eligibleAccounts.length && RATE_LIMIT_RE.test(combinedErr)) {
+    continue
+  }
+  break
+}
+
+const { acc, ms, input, cached, output, reasoning, reply, errMsg, errText, failed } = finalResult
+try {
+  mkdirSync(dirname(ledger), { recursive: true })
+  appendFileSync(ledger, JSON.stringify({
+    ts: new Date().toISOString(), session, tier, model, effort, task: args.task || '',
+    account: acc.id,
+    input, cached, output, reasoning, ms, ok: !failed, mode,
+  }) + '\n')
+} catch (e) {
+  console.error(`codex-delegate: ledger not written (${e.message})`)
+}
+const fresh = Math.max(0, input - cached) + output
+if (reply) console.log(reply)
+else if (failed) console.log('[codex error] ' + errMsg + '\n' + errText.split('\n').slice(-10).join('\n'))
+console.log(`---\n[codex ${model} effort=${effort} tier=${tier} mode=${mode} account=${acc.label} ok=${!failed}: input=${input} cached=${cached} output=${output} fresh=${fresh} time=${Math.round(ms / 1000)}s session=${session}]`)
+if (writeOn) console.log('[write mode: Codex may have changed files. Run git diff (or compare) and review every change before reporting it as done.]')
+process.exitCode = failed ? 1 : 0

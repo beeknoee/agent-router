@@ -117,6 +117,7 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.lang !== undefined) args.lang = msg.lang
   if (msg.card !== undefined) args.card = msg.card
   if (msg.compact !== undefined) args.compact = msg.compact
+  if (msg.accountId !== undefined) args.accountId = msg.accountId
   await callAction(args, false)
 }
 

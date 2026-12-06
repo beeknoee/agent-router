@@ -178,7 +178,7 @@ import { join as join3 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 // src/state.ts
-import { closeSync, mkdirSync as mkdirSync2, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync as mkdirSync2, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { dirname, join as join2 } from "node:path";
 var DATA_DIR = join2(homedir2(), ".gemini", "codex-router");
@@ -188,9 +188,13 @@ var GUARD_PATH = join2(DATA_DIR, "codex-guard.txt");
 var PRIORITY_DEFAULT_PATH = join2(DATA_DIR, "codex-priority-default.txt");
 var WRITE_DEFAULT_PATH = join2(DATA_DIR, "write-mode-default.txt");
 var CONFIG_PATH = join2(DATA_DIR, "config.json");
+var ACCOUNTS_PATH = join2(DATA_DIR, "accounts.json");
+var PROFILES_DIR = join2(DATA_DIR, "profiles");
 var ACTIVE_SESSION_PATH = join2(DATA_DIR, "active-session.json");
 var RECENT_SESSIONS_PATH = join2(DATA_DIR, "recent-sessions.json");
 var RUNNING_PATH = join2(DATA_DIR, "running.json");
+var DEFAULT_ACCOUNT = { id: "default", label: "TK 1", codexHome: "" };
+var MAX_ACCOUNTS = 10;
 var SAFE_ID = /^[\w-]+$/;
 function ensureWrite(filePath, content) {
   try {
@@ -272,19 +276,132 @@ function writePriorityMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
   return ensureWrite(join2(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
 }
-function applyGuard(limits, reserve) {
+function readCodexAccountsStore() {
+  const accounts = [{ ...DEFAULT_ACCOUNT }];
+  const seen = /* @__PURE__ */ new Set(["default"]);
+  let activeId = "default";
+  try {
+    const parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, "utf8"));
+    if (Array.isArray(parsed.accounts)) {
+      for (const item of parsed.accounts) {
+        if (!item || typeof item !== "object") continue;
+        const id = typeof item.id === "string" ? item.id.trim() : "";
+        if (!id || !SAFE_ID.test(id)) continue;
+        if (id === "default") {
+          if (typeof item.label === "string" && item.label.trim()) {
+            accounts[0].label = item.label.trim();
+          }
+          if (item.locked === true) {
+            accounts[0].locked = true;
+          }
+          continue;
+        }
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const codexHome = typeof item.codexHome === "string" && item.codexHome.trim() ? item.codexHome.trim() : join2(PROFILES_DIR, id);
+        const label = typeof item.label === "string" && item.label.trim() ? item.label.trim() : id;
+        accounts.push({ id, label, codexHome, ...item.locked === true ? { locked: true } : {} });
+      }
+    }
+    if (typeof parsed.activeId === "string" && seen.has(parsed.activeId)) {
+      activeId = parsed.activeId;
+    }
+    const renumber = (list) => list.map((a, idx) => ({ ...a, label: `#${idx + 1}` }));
+    return { activeId, accounts: renumber(accounts) };
+  } catch {
+  }
+  return { activeId, accounts: [{ ...DEFAULT_ACCOUNT, label: "#1" }] };
+}
+function saveCodexAccountsStore(store) {
+  return ensureWrite(ACCOUNTS_PATH, JSON.stringify(store, null, 2) + "\n");
+}
+function addCodexAccount() {
+  const store = readCodexAccountsStore();
+  if (store.accounts.length >= MAX_ACCOUNTS) {
+    return { ok: false, store };
+  }
+  const used = new Set(store.accounts.map((a) => a.id));
+  let n = 2;
+  while (used.has(`acc-${n}`)) n += 1;
+  const id = `acc-${n}`;
+  const codexHome = join2(PROFILES_DIR, id);
+  try {
+    mkdirSync2(codexHome, { recursive: true });
+  } catch {
+    return { ok: false, store };
+  }
+  const account = { id, label: `#${store.accounts.length + 1}`, codexHome };
+  store.accounts.push(account);
+  const ok = saveCodexAccountsStore(store);
+  return { ok, account: ok ? account : void 0, store };
+}
+function removeCodexAccount(id) {
+  const store = readCodexAccountsStore();
+  if (!id || id === "default") return { ok: false, store };
+  const target = store.accounts.find((a) => a.id === id);
+  if (!target) return { ok: false, store };
+  store.accounts = store.accounts.filter((a) => a.id !== id).map((a, idx) => ({ ...a, label: `#${idx + 1}` }));
+  if (store.activeId === id) {
+    store.activeId = store.accounts[0]?.id || "default";
+  }
+  const ok = saveCodexAccountsStore(store);
+  if (ok && target.codexHome) {
+    try {
+      rmSync(target.codexHome, { recursive: true, force: true });
+    } catch {
+    }
+  }
+  return { ok, store };
+}
+function setActiveCodexAccount(id) {
+  const store = readCodexAccountsStore();
+  const target = store.accounts.find((a) => a.id === id);
+  if (!target) return { ok: false, reason: "missing", store };
+  if (target.locked) return { ok: false, reason: "locked", store };
+  store.activeId = id;
+  const ok = saveCodexAccountsStore(store);
+  return { ok, store };
+}
+function toggleCodexAccountLock(id) {
+  const store = readCodexAccountsStore();
+  const target = store.accounts.find((a) => a.id === id);
+  if (!target) return { ok: false, locked: false, label: id, store };
+  const nextLocked = !target.locked;
+  target.locked = nextLocked || void 0;
+  if (nextLocked && store.activeId === id) {
+    const fallback = store.accounts.find((a) => !a.locked);
+    if (fallback) store.activeId = fallback.id;
+  } else if (!nextLocked) {
+    const curActive = store.accounts.find((a) => a.id === store.activeId);
+    if (!curActive || curActive.locked) store.activeId = id;
+  }
+  const ok = saveCodexAccountsStore(store);
+  return { ok, locked: nextLocked, label: target.label, store };
+}
+function applyGuardMulti(limitsList, reserve) {
   const st = readOffState();
   const guardOn = readGuardOn();
-  const left = pausedLeft(limits, reserve);
-  if (guardOn && left !== null && st === "enabled") {
+  const withData = limitsList.filter((l) => l && l.at > 0 && l.p);
+  if (withData.length === 0) {
+    if (st === "auto" && !guardOn) {
+      writeOffState("enabled");
+      return "enabled";
+    }
+    return st;
+  }
+  const allPaused = withData.every((l) => pausedLeft(l, reserve) !== null);
+  if (guardOn && allPaused && st === "enabled") {
     writeOffState("auto");
     return "auto";
   }
-  if (st === "auto" && (!guardOn || limits.at > 0 && left === null)) {
+  if (st === "auto" && (!guardOn || !allPaused)) {
     writeOffState("enabled");
     return "enabled";
   }
   return st;
+}
+function applyGuard(limits, reserve) {
+  return applyGuardMulti([limits], reserve);
 }
 function toggleOff(limits, reserve, lang = "en") {
   const t = HOST_STRINGS[lang];
@@ -509,9 +626,13 @@ function readRunningTasks() {
 // src/metrics.ts
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
-function runExecFile(cmd, args, timeoutMs = 15e3) {
+function envWithCodexHome(codexHome) {
+  if (!codexHome) return process.env;
+  return { ...process.env, CODEX_HOME: codexHome };
+}
+function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -521,21 +642,22 @@ function runExecFile(cmd, args, timeoutMs = 15e3) {
     });
   });
 }
-async function checkCodexStatus(pluginBinDir) {
+async function checkCodexStatus(pluginBinDir, codexHome) {
   const script = join3(pluginBinDir, "codex-status.mjs");
-  const r = await runExecFile(process.execPath, [script], 2e4);
+  const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
   return "unknown";
 }
-function readCodexAccount() {
+function readCodexAccount(codexHome) {
   try {
-    const authPath = join3(homedir3(), ".codex", "auth.json");
+    const authPath = join3(codexHome || join3(homedir3(), ".codex"), "auth.json");
     const raw = readFileSync2(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
     const idToken = typeof tokens?.id_token === "string" ? tokens.id_token : typeof parsed.id_token === "string" ? parsed.id_token : "";
+    const accountId = typeof tokens?.account_id === "string" ? tokens.account_id : void 0;
     if (idToken) {
       const parts = idToken.split(".");
       if (parts.length >= 2) {
@@ -545,20 +667,22 @@ function readCodexAccount() {
         const email = typeof payload.email === "string" ? payload.email.trim() : void 0;
         const name = typeof payload.name === "string" ? payload.name.trim() : void 0;
         const authClaim = payload["https://api.openai.com/auth"];
-        const plan = authClaim && typeof authClaim === "object" && typeof authClaim.chatgpt_plan_type === "string" ? String(authClaim.chatgpt_plan_type).trim() : void 0;
-        return { email, name, plan, authMode };
+        const claimObj = authClaim && typeof authClaim === "object" ? authClaim : void 0;
+        const plan = typeof claimObj?.chatgpt_plan_type === "string" ? String(claimObj.chatgpt_plan_type).trim() : void 0;
+        const acctId = accountId || (typeof claimObj?.chatgpt_account_id === "string" ? String(claimObj.chatgpt_account_id).trim() : void 0);
+        return { email, name, plan, authMode, accountId: acctId };
       }
     }
     if (authMode === "apikey" || Boolean(parsed.OPENAI_API_KEY)) {
       return { authMode: "apikey" };
     }
-    return { authMode };
+    return { authMode, accountId };
   } catch {
     return {};
   }
 }
 var URL_RE = /https?:\/\/[^\s"'<>()]+/g;
-function startCodexLogin(onUrl, lang = "en") {
+function startCodexLogin(onUrl, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
   const isWin = process.platform === "win32";
   let child;
@@ -570,7 +694,8 @@ function startCodexLogin(onUrl, lang = "en") {
       child = spawn("codex", ["login"], {
         shell: isWin,
         stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true
+        windowsHide: true,
+        env: envWithCodexHome(codexHome)
       });
     } catch (e) {
       resolve({
@@ -639,14 +764,15 @@ function startCodexLogin(onUrl, lang = "en") {
     done
   };
 }
-async function runCodexLogout(lang = "en") {
+async function runCodexLogout(lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
   const isWin = process.platform === "win32";
   return new Promise((resolve) => {
     const child = spawn("codex", ["logout"], {
       shell: isWin,
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true
+      windowsHide: true,
+      env: envWithCodexHome(codexHome)
     });
     let text = "";
     child.stdout?.setEncoding("utf8");
@@ -666,9 +792,9 @@ async function runCodexLogout(lang = "en") {
     });
   });
 }
-async function checkCodexLimits(pluginBinDir) {
+async function checkCodexLimits(pluginBinDir, codexHome) {
   const script = join3(pluginBinDir, "codex-limits.mjs");
-  const r = await runExecFile(process.execPath, [script], 15e3);
+  const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
     if (o && o.at) {
@@ -688,10 +814,10 @@ async function checkCodexLimits(pluginBinDir) {
   }
   return NO_CODEX_LIMITS;
 }
-async function runCodexResetQuota(pluginBinDir, lang = "en") {
+async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
   const script = join3(pluginBinDir, "codex-reset.mjs");
-  const r = await runExecFile(process.execPath, [script], 2e4);
+  const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
     if (o && o.outcome === "reset") return { ok: true, outcome: "reset", message: t.resetSuccess };
@@ -704,6 +830,31 @@ async function runCodexResetQuota(pluginBinDir, lang = "en") {
     const err = (r.stderr || r.stdout || `exit ${r.code}`).trim();
     return { ok: false, message: t.resetFail(err) };
   }
+}
+async function probeAllCodexAccounts(pluginBinDir, includeStatus = true) {
+  const store = readCodexAccountsStore();
+  const slots = await Promise.all(
+    store.accounts.map(async (prof) => {
+      const home = prof.codexHome || void 0;
+      const account = readCodexAccount(home);
+      const [status, limits] = await Promise.all([
+        includeStatus ? checkCodexStatus(pluginBinDir, home) : Promise.resolve(account.email || account.authMode ? "ok" : "login"),
+        checkCodexLimits(pluginBinDir, home)
+      ]);
+      return {
+        id: prof.id,
+        label: prof.label,
+        codexHome: prof.codexHome,
+        isDefault: prof.id === "default",
+        isActive: prof.id === store.activeId && !prof.locked,
+        locked: Boolean(prof.locked),
+        status,
+        account: status === "ok" ? account : {},
+        limits: status === "ok" ? limits : NO_CODEX_LIMITS
+      };
+    })
+  );
+  return { activeId: store.activeId, slots };
 }
 var BUCKET_META = {
   "gemini-5h": { group: "Gemini", label: "5 gi\u1EDD", order: 1 },
@@ -883,7 +1034,9 @@ var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
 var authBusy = "idle";
+var authAccountId = "";
 var resetBusy = false;
+var resetAccountId = "";
 var login;
 var loginUrl = "";
 var notice = "";
@@ -897,9 +1050,11 @@ function readObject(path) {
 }
 function preferences() {
   const prefs = readObject(prefsPath);
+  const codexCompactMap = prefs.codexCompactMap && typeof prefs.codexCompactMap === "object" && !Array.isArray(prefs.codexCompactMap) ? prefs.codexCompactMap : {};
   return {
     lang: prefs.lang === "vi" ? "vi" : "en",
     codexCompact: prefs.codexCompact === true,
+    codexCompactMap,
     agyCompact: prefs.agyCompact === true
   };
 }
@@ -939,17 +1094,33 @@ function metrics(lang, refresh) {
     probing = true;
     probeLang = lang;
     expiresAt = Date.now() + 15e3;
-    probe = Promise.all([checkCodexStatus(bin), checkCodexLimits(bin), checkAntigravityLimits(lang)]).finally(() => {
+    probe = Promise.all([probeAllCodexAccounts(bin, true), checkAntigravityLimits(lang)]).finally(() => {
       probing = false;
     });
   }
   return probe;
 }
+function findAccountHome(accountId) {
+  const store = readCodexAccountsStore();
+  const found = store.accounts.find((a) => a.id === accountId) || store.accounts.find((a) => a.id === store.activeId) || store.accounts[0];
+  return { id: found?.id || "default", label: found?.label || "TK 1", codexHome: found?.codexHome || void 0 };
+}
 async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
-  const [codexStatus, codexLimits, agyLimits] = await metrics(preferences().lang, refresh);
+  const [accountsProbe, agyLimits] = await metrics(preferences().lang, refresh);
   const prefs = preferences();
   const { sessions, activeId } = sessionsAndSelection(sessionId);
   const reserve = reservePercent();
+  const liveStore = readCodexAccountsStore();
+  const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]));
+  const codexAccounts = (accountsProbe?.slots || []).map((s) => {
+    const locked = lockMap.get(s.id) ?? Boolean(s.locked);
+    return { ...s, locked, isActive: s.id === liveStore.activeId && !locked };
+  });
+  const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0];
+  const signedInLimits = codexAccounts.filter((s) => s.status === "ok" && !s.locked).map((s) => s.limits);
+  const codexStatus = codexAccounts.some((s) => s.status === "ok") ? "ok" : activeSlot?.status || "unknown";
+  const codexLimits = activeSlot?.limits || { at: 0, plan: "" };
+  const codexAccount = activeSlot?.account || {};
   return {
     ...prefs,
     sessions,
@@ -958,9 +1129,11 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     codexStatus,
     codexLimits,
     agyLimits,
-    codexAccount: readCodexAccount(),
+    codexAccount,
+    codexAccounts,
+    activeAccountId: liveStore.activeId,
     reservePercent: reserve,
-    offState: applyGuard(codexLimits, reserve),
+    offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
     guardOn: readGuardOn(),
     priorityOn: readPriorityMode(activeId),
     priorityDefault: readPriorityDefault(),
@@ -971,7 +1144,9 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     running: readRunningTasks(),
     ledger: readCodexLedger(tokenScope === "session" ? activeId : void 0),
     authBusy,
+    authAccountId,
     resetBusy,
+    resetAccountId,
     loginUrl,
     notice: Date.now() < noticeUntil ? notice : void 0,
     updatedAt: Date.now()
@@ -979,6 +1154,7 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
 }
 function finishAuth(result) {
   authBusy = "idle";
+  authAccountId = "";
   login = void 0;
   loginUrl = "";
   expiresAt = 0;
@@ -1002,7 +1178,9 @@ async function handleAppAction(args) {
     }
     case "toggleOff":
     case "toggleGuard": {
-      const [, limits] = await metrics(lang, false);
+      const [accountsProbe] = await metrics(lang, false);
+      const activeSlot = (accountsProbe?.slots || []).find((s) => s.isActive) || accountsProbe?.slots?.[0];
+      const limits = activeSlot?.limits || { at: 0, plan: "" };
       const toggle = action === "toggleOff" ? toggleOff : toggleGuard;
       showNotice(toggle(limits, reservePercent(), lang).message);
       break;
@@ -1040,15 +1218,75 @@ async function handleAppAction(args) {
       break;
     case "setCompact":
       if (!["codex", "agy"].includes(args.card) || typeof args.compact !== "boolean") throw new Error("Invalid card preference");
-      savePreference(args.card + "Compact", args.compact);
+      if (args.card === "codex" && typeof args.accountId === "string" && args.accountId) {
+        const curMap = { ...preferences().codexCompactMap, [args.accountId]: args.compact };
+        savePreference("codexCompactMap", curMap);
+      } else {
+        savePreference(args.card + "Compact", args.compact);
+      }
       break;
-    case "codexLogin":
+    case "addCodexAccount":
       if (authBusy === "idle") {
+        const added = addCodexAccount();
+        if (!added.ok || !added.account) {
+          showNotice(lang === "vi" ? "\u0110\xE3 \u0111\u1EA1t s\u1ED1 t\xE0i kho\u1EA3n t\u1ED1i \u0111a." : "Maximum number of accounts reached.");
+          break;
+        }
+        expiresAt = 0;
         authBusy = "login";
+        authAccountId = added.account.id;
         showNotice(t.noticeOpeningLogin);
         login = startCodexLogin((url) => {
           loginUrl = url;
-        }, lang);
+        }, lang, added.account.codexHome);
+        void login.done.then(finishAuth);
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+      }
+      break;
+    case "removeCodexAccount": {
+      const targetId = typeof args.accountId === "string" ? args.accountId : "";
+      if (targetId && targetId !== "default") {
+        const removed = removeCodexAccount(targetId);
+        if (removed.ok) {
+          expiresAt = 0;
+          showNotice(lang === "vi" ? "\u0110\xE3 xo\xE1 h\u1ED3 s\u01A1 t\xE0i kho\u1EA3n Codex." : "Removed Codex account profile.");
+          return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+        }
+      }
+      break;
+    }
+    case "selectCodexAccount": {
+      const targetId = typeof args.accountId === "string" ? args.accountId : "";
+      if (targetId) {
+        const res = setActiveCodexAccount(targetId);
+        if (res.ok) {
+          const picked = res.store.accounts.find((a) => a.id === targetId);
+          showNotice(lang === "vi" ? `\u0110ang d\xF9ng ${picked?.label || targetId} cho request Codex ti\u1EBFp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`);
+        } else if (res.reason === "locked") {
+          showNotice(lang === "vi" ? "T\xE0i kho\u1EA3n n\xE0y \u0111ang b\u1ECB kho\xE1 \u2014 h\xE3y m\u1EDF kho\xE1 tr\u01B0\u1EDBc khi d\xF9ng." : "This account is locked \u2014 unlock it first.");
+        }
+      }
+      break;
+    }
+    case "toggleCodexAccountLock": {
+      const targetId = typeof args.accountId === "string" ? args.accountId : "";
+      if (targetId) {
+        const res = toggleCodexAccountLock(targetId);
+        if (res.ok) {
+          showNotice(res.locked ? lang === "vi" ? `\u0110\xE3 kho\xE1 ${res.label} \u2014 plugin s\u1EBD kh\xF4ng d\xF9ng t\xE0i kho\u1EA3n n\xE0y.` : `Locked ${res.label} \u2014 plugin will skip this account.` : lang === "vi" ? `\u0110\xE3 m\u1EDF kho\xE1 ${res.label}.` : `Unlocked ${res.label}.`);
+        }
+      }
+      break;
+    }
+    case "codexLogin":
+      if (authBusy === "idle") {
+        const acc = findAccountHome(typeof args.accountId === "string" ? args.accountId : "");
+        authBusy = "login";
+        authAccountId = acc.id;
+        showNotice(t.noticeOpeningLogin);
+        login = startCodexLogin((url) => {
+          loginUrl = url;
+        }, lang, acc.codexHome);
         void login.done.then(finishAuth);
       }
       break;
@@ -1057,22 +1295,27 @@ async function handleAppAction(args) {
       break;
     case "codexLogout":
       if (authBusy === "idle") {
+        const acc = findAccountHome(typeof args.accountId === "string" ? args.accountId : "");
         authBusy = "logout";
+        authAccountId = acc.id;
         showNotice(t.noticeLoggingOut);
-        await runCodexLogout(lang).then(finishAuth);
+        await runCodexLogout(lang, acc.codexHome).then(finishAuth);
       }
       break;
     case "codexResetQuota":
       if (!resetBusy) {
+        const acc = findAccountHome(typeof args.accountId === "string" ? args.accountId : "");
         resetBusy = true;
+        resetAccountId = acc.id;
         try {
-          const res = await runCodexResetQuota(bin, lang);
-          logActivity("app", "reset_quota", { ok: res.ok, outcome: res.outcome || "" });
+          const res = await runCodexResetQuota(bin, lang, acc.codexHome);
+          logActivity("app", "reset_quota", { ok: res.ok, outcome: res.outcome || "", account: acc.id });
           expiresAt = 0;
           showNotice(res.message);
           return await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
         } finally {
           resetBusy = false;
+          resetAccountId = "";
         }
       }
       break;

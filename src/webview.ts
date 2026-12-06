@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { Lang, WEBVIEW_STRINGS } from './i18n'
-import type { AgyLimits, CodexAccountInfo, CodexCliStatus, TokenRow } from './metrics'
+import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, TokenRow } from './metrics'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
 
 export interface PanelSnapshot {
   lang: Lang
   codexStatus: CodexCliStatus
   codexAccount?: CodexAccountInfo
+  codexAccounts?: CodexAccountSlot[]
+  activeAccountId?: string
   refreshing?: boolean
   offState: OffState
   guardOn: boolean
@@ -24,7 +26,9 @@ export interface PanelSnapshot {
   tokenScope: 'session' | 'all'
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'
+  authAccountId?: string
   resetBusy?: boolean
+  resetAccountId?: string
   loginUrl: string
   ledger: {
     rows: TokenRow[]
@@ -50,7 +54,13 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
     let state;
     const render = createPanel((message) => {
       if (message.type === 'setCompact') {
-        vscode.setState({ ...vscode.getState(), [message.card + 'Compact']: message.compact });
+        const cur = vscode.getState() || {};
+        if (message.card === 'codex' && message.accountId) {
+          const nextMap = { ...(cur.codexCompactMap || {}), [message.accountId]: message.compact };
+          vscode.setState({ ...cur, codexCompactMap: nextMap });
+        } else {
+          vscode.setState({ ...cur, [message.card + 'Compact']: message.compact });
+        }
         if (state) render({ ...state, ...vscode.getState() });
       } else vscode.postMessage(message);
     }, ${JSON.stringify(WEBVIEW_STRINGS)}, ${JSON.stringify(assets.codexLogoUri)}, ${JSON.stringify(assets.agyLogoUri)});
@@ -665,6 +675,80 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     .quota-label {
       font-weight: 600;
     }
+    .quota-label.is-active {
+      color: var(--cr-green);
+    }
+    .quota-label.clickable {
+      cursor: pointer;
+    }
+    .quota-label.clickable:hover {
+      text-decoration: underline;
+    }
+    .acct-tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--cr-muted);
+      letter-spacing: 0.02em;
+    }
+    .acct-tag.is-active {
+      color: var(--cr-green);
+    }
+    .lock-btn {
+      background: transparent;
+      border: none;
+      padding: 2px;
+      margin-left: 2px;
+      border-radius: 4px;
+      color: var(--cr-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .lock-btn:hover {
+      color: var(--cr-fg);
+      background: rgba(128, 128, 128, 0.16);
+    }
+    .lock-btn.locked {
+      color: var(--cr-red);
+    }
+    .lock-btn.locked:hover {
+      color: var(--cr-red);
+      background: rgba(248, 81, 73, 0.14);
+    }
+    .lock-btn svg {
+      width: 12px;
+      height: 12px;
+      display: block;
+    }
+    .remove-acct-btn {
+      background: transparent;
+      border: none;
+      padding: 2px 4px;
+      color: var(--cr-muted);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+    .section:hover .remove-acct-btn,
+    .section:focus-within .remove-acct-btn {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .remove-acct-btn:hover:not(:disabled) {
+      color: var(--cr-red);
+    }
+    .remove-acct-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
     .quota-label.warn-blink {
       color: var(--cr-yellow);
       animation: cr-quota-blink 1.4s ease-in-out infinite;
@@ -705,8 +789,11 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
   <script${nonceAttr}>
   function createPanel(post, I18N, CODEX_LOGO, AGY_LOGO) {
     const REFRESH_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.67"/><path d="M13.5 2.5v2.7h-2.7"/></svg>';
+    const PLUS_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>';
+    const LOCK_OPEN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5"/><path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 4.7-1.2"/></svg>';
+    const LOCK_CLOSED_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5"/><path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3"/></svg>';
     const CLOCK_SVG = '<svg class="meta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>';
-    let resetConfirmOpen = false;
+    let resetConfirmAccountId = '';
     let lastRenderedData = null;
 
     function shortWinLabel(label, t) {
@@ -733,10 +820,11 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       return b.label;
     }
 
-    function chevronBtn(which, isCompact, t) {
+    function chevronBtn(which, isCompact, t, accountId) {
       const title = isCompact ? t.expandTip : t.compactTip;
       const icon = isCompact ? '▾' : '▴';
-      return '<button class="collapse-btn" data-compact="' + which + '" title="' + title + '">' + icon + '</button>';
+      const aidAttr = accountId ? ' data-account-id="' + esc(accountId) + '"' : '';
+      return '<button class="collapse-btn" data-compact="' + which + '"' + aidAttr + ' title="' + title + '">' + icon + '</button>';
     }
 
     function esc(s) {
@@ -877,111 +965,166 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
         switchAlerts += '<div class="alert">' + t.alertWriteHtml + '</div>';
       }
 
-      // Codex limits + right-aligned compact header meta (e.g. "Team · Update 13:49")
-      const codexWins = [data.codexLimits.p, data.codexLimits.s].filter(Boolean);
+      // Codex multi-account quota cards (TK 1, TK 2, TK 3...); active account's "QUOTA" text is highlighted in green
+      const rawAccounts = (Array.isArray(data.codexAccounts) && data.codexAccounts.length > 0)
+        ? data.codexAccounts
+        : [{
+            id: 'default',
+            label: '#1',
+            codexHome: '',
+            isDefault: true,
+            isActive: true,
+            locked: false,
+            status: data.codexStatus,
+            account: data.codexAccount || {},
+            limits: data.codexLimits || { at: 0, plan: '' },
+          }];
+      const hasMulti = rawAccounts.length > 1;
+      const codexCompactMap = (data.codexCompactMap && typeof data.codexCompactMap === 'object') ? data.codexCompactMap : {};
       const codexWarnThreshold = Math.max(20, Number(data.reservePercent) || 20);
-      const codexMinPct = codexWins.length > 0
-        ? Math.min(...codexWins.map(w => codexLeftPct(w, now)))
-        : null;
-      const codexQuotaCls = codexMinPct === null
-        ? ''
-        : codexMinPct <= 10
-          ? ' crit-blink'
-          : codexMinPct <= codexWarnThreshold
-            ? ' warn-blink'
-            : '';
-      const codexQuotaTip = codexMinPct !== null && codexMinPct <= codexWarnThreshold
-        ? t.codexQuotaLowPrefix + codexMinPct + t.codexQuotaLowSuffix
-        : t.codexQuotaTip;
-      // Codex account tooltip on Codex logo hover
-      const codexAcctLines = ['Codex'];
-      const acct = data.codexAccount || {};
-      const planText = cap(acct.plan || data.codexLimits.plan || '');
-      if (data.codexStatus === 'missing') {
-        codexAcctLines.push(t.accountMissing);
-      } else if (data.codexStatus === 'login') {
-        codexAcctLines.push(t.accountNotSignedIn);
-      } else {
-        if (acct.email) codexAcctLines.push(t.accountLabel + acct.email);
-        else if (acct.name) codexAcctLines.push(t.accountLabel + acct.name);
-        else if (acct.authMode === 'apikey') codexAcctLines.push(t.accountApiKey);
-        else codexAcctLines.push(t.accountSignedIn);
-        if (planText) codexAcctLines.push(t.planLabel + planText);
-      }
-      const codexLogoTip = codexAcctLines.join('\\n');
+      const isVi = lang === 'vi';
 
-      const codexTimeStr = data.codexLimits.at ? hhmm(data.codexLimits.at) : '';
-      const codexMetaParts = [];
-      if (data.codexLimits.plan) codexMetaParts.push(esc(cap(data.codexLimits.plan)));
-      if (codexTimeStr) codexMetaParts.push(CLOCK_SVG + esc(codexTimeStr));
-      const codexMetaHtml = codexMetaParts.length > 0
-        ? '<span class="title-meta"' + (codexTimeStr ? ' title="' + esc(t.updatedAtTip + codexTimeStr) + '"' : '') + '>' + codexMetaParts.join(' · ') + '</span>'
-        : '';
-
-      // Login / Logout button + banked quota reset count button right next to it
-      let codexAuthBtnHtml = '';
-      if (data.codexStatus !== 'missing') {
-        if (data.authBusy === 'login') {
-          codexAuthBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningIn) + '</button>';
-        } else if (data.authBusy === 'logout') {
-          codexAuthBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningOut) + '</button>';
-        } else if (data.codexStatus === 'ok') {
-          const resetInfo = data.codexLimits && data.codexLimits.resetCredits;
-          const resetCount = resetInfo && typeof resetInfo.availableCount === 'number' ? resetInfo.availableCount : 0;
-          const hasReset = resetCount > 0;
-          const resetTip = hasReset
-            ? t.resetCountAvailPrefix + resetCount + t.resetCountAvailSuffix
-            : t.resetCountZeroTip;
-          const resetBtnHtml = data.resetBusy
-            ? '<button class="mini-btn reset-count-btn" disabled>' + esc(t.resetBusy) + '</button>'
-            : '<button class="mini-btn reset-count-btn' + (hasReset ? ' has-credit' : '') + '" id="btnResetQuota"' + (!hasReset ? ' disabled' : '') + ' title="' + esc(resetTip) + '">' + resetCount + '</button>';
-          codexAuthBtnHtml =
-            '<button class="mini-btn danger" data-action="codexLogout" title="' + esc(t.logoutTip) + '">Logout</button>' +
-            resetBtnHtml;
-        } else {
-          codexAuthBtnHtml = '<button class="mini-btn" data-action="codexLogin" title="' + esc(t.loginTip) + '">Login</button>';
+      const codexCardsHtml = rawAccounts.map((slot, slotIdx) => {
+        const displayNum = slotIdx + 1;
+        const displayTitle = hasMulti ? (displayNum + '. Quota') : 'Quota';
+        const displayTag = '#' + displayNum;
+        const slotCompact = Object.prototype.hasOwnProperty.call(codexCompactMap, slot.id)
+          ? Boolean(codexCompactMap[slot.id])
+          : Boolean(codexCompact);
+        const slotLimits = slot.limits || { at: 0, plan: '' };
+        const slotWins = [slotLimits.p, slotLimits.s].filter(Boolean);
+        const slotMinPct = slotWins.length > 0
+          ? Math.min(...slotWins.map(w => codexLeftPct(w, now)))
+          : null;
+        let slotQuotaCls = (slot.isActive && !slot.locked) ? ' is-active' : '';
+        if (slotMinPct !== null) {
+          if (slotMinPct <= 10) slotQuotaCls = ' crit-blink';
+          else if (slotMinPct <= codexWarnThreshold) slotQuotaCls = ' warn-blink';
         }
-      }
+        const canSelect = hasMulti && !slot.isActive && !slot.locked && slot.status === 'ok';
+        const slotQuotaTip = slot.locked
+          ? (isVi ? 'Tài khoản ' + displayTag + ' đang bị khoá (plugin không sử dụng)' : 'Account ' + displayTag + ' is locked (skipped by plugin)')
+          : slot.isActive
+            ? (isVi ? 'Đang dùng tài khoản ' + displayTag : 'Active Codex account (' + displayTag + ')')
+            : (canSelect
+                ? (isVi ? 'Bấm để chuyển sang dùng tài khoản ' + displayTag : 'Click to switch active account to ' + displayTag)
+                : (slotMinPct !== null && slotMinPct <= codexWarnThreshold
+                    ? t.codexQuotaLowPrefix + slotMinPct + t.codexQuotaLowSuffix
+                    : t.codexQuotaTip));
 
-      let codexAuthBoxHtml = '';
-      if (data.authBusy === 'login') {
-        codexAuthBoxHtml =
-          '<div class="auth-box">' +
-            '<div>' + esc(t.authWaiting) + '</div>' +
-            '<div class="auth-actions">' +
-              (data.loginUrl
-                ? '<button class="btn" data-action="copyLoginUrl">' + esc(t.copyLink) + '</button>' +
-                  '<button class="btn" data-action="openLoginUrl">' + esc(t.openBrowser) + '</button>'
-                : '<span class="muted">' + esc(t.fetchingLink) + '</span>') +
-              '<button class="btn" data-action="cancelLogin">' + esc(t.cancel) + '</button>' +
-            '</div>' +
-          '</div>';
-      }
+        const acct = slot.account || {};
+        const planText = cap(acct.plan || slotLimits.plan || '');
+        const acctLines = ['Codex · ' + displayTag + (slot.isActive && !slot.locked ? (isVi ? ' (Đang dùng)' : ' (Active)') : '')];
+        if (slot.status === 'missing') {
+          acctLines.push(t.accountMissing);
+        } else if (slot.status === 'login') {
+          acctLines.push(t.accountNotSignedIn);
+        } else {
+          if (acct.email) acctLines.push(t.accountLabel + acct.email);
+          else if (acct.name) acctLines.push(t.accountLabel + acct.name);
+          else if (acct.authMode === 'apikey') acctLines.push(t.accountApiKey);
+          else acctLines.push(t.accountSignedIn);
+          if (planText) acctLines.push(t.planLabel + planText);
+        }
+        const logoTip = acctLines.join('\\n');
 
-      let codexLimitsHtml = '';
-      if (codexWins.length === 0) {
-        codexLimitsHtml = '<div class="muted">' + esc(t.codexNoData) + '</div>';
-      } else if (codexCompact) {
-        codexLimitsHtml = '<div class="short-row"><div class="short-items">' + codexWins.map(w => {
-          const pct = codexLeftPct(w, now);
-          const wName = winName(w.minutes, t);
-          const tip = wName + ': ' + leftText(pct, t) + ' · ' + resetLabel(w.resetsAt, now, t);
-          return '<span class="short-chip" title="' + esc(tip) + '">' +
-            '<span class="short-label">' + esc(shortWinLabel(wName, t)) + '</span>' +
-            '<span class="short-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></span>' +
-            '<span class="short-pct">' + pct + '%</span>' +
-          '</span>';
-        }).join('') + '</div></div>';
-      } else {
-        codexLimitsHtml = codexWins.map(w => {
-          const pct = codexLeftPct(w, now);
-          return '<div class="bar-group">' +
-            '<div class="bar-head"><span>' + esc(winName(w.minutes, t)) + '</span><span>' + esc(leftText(pct, t)) + '</span></div>' +
-            '<div class="bar-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></div>' +
-            '<div class="bar-meta"><span>' + esc(resetLabel(w.resetsAt, now, t)) + '</span></div>' +
-          '</div>';
-        }).join('');
-      }
+        const timeStr = slotLimits.at ? hhmm(slotLimits.at) : '';
+        const metaParts = [];
+        if (slotLimits.plan) metaParts.push(esc(cap(slotLimits.plan)));
+        if (timeStr) metaParts.push(CLOCK_SVG + esc(timeStr));
+        const metaHtml = metaParts.length > 0
+          ? '<span class="title-meta"' + (timeStr ? ' title="' + esc(t.updatedAtTip + timeStr) + '"' : '') + '>' + metaParts.join(' · ') + '</span>'
+          : '';
+
+        const isThisAuth = data.authBusy !== 'idle' && ((data.authAccountId || 'default') === slot.id);
+        const isThisReset = Boolean(data.resetBusy && ((data.resetAccountId || 'default') === slot.id));
+        let authBtnHtml = '';
+        if (slot.status !== 'missing') {
+          if (isThisAuth && data.authBusy === 'login') {
+            authBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningIn) + '</button>';
+          } else if (isThisAuth && data.authBusy === 'logout') {
+            authBtnHtml = '<button class="mini-btn" disabled>' + esc(t.authSigningOut) + '</button>';
+          } else if (slot.status === 'ok') {
+            const resetInfo = slotLimits.resetCredits;
+            const resetCount = resetInfo && typeof resetInfo.availableCount === 'number' ? resetInfo.availableCount : 0;
+            const hasReset = resetCount > 0;
+            const resetTip = hasReset
+              ? t.resetCountAvailPrefix + resetCount + t.resetCountAvailSuffix
+              : t.resetCountZeroTip;
+            const resetBtnHtml = isThisReset
+              ? '<button class="mini-btn reset-count-btn" disabled>' + esc(t.resetBusy) + '</button>'
+              : '<button class="mini-btn reset-count-btn' + (hasReset ? ' has-credit' : '') + '" data-reset-account="' + esc(slot.id) + '"' + (!hasReset ? ' disabled' : '') + ' title="' + esc(resetTip) + '">' + resetCount + '</button>';
+            authBtnHtml =
+              '<button class="mini-btn danger" data-action="codexLogout" data-account-id="' + esc(slot.id) + '" title="' + esc(t.logoutTip) + '">Logout</button>' +
+              resetBtnHtml;
+          } else {
+            authBtnHtml = '<button class="mini-btn" data-action="codexLogin" data-account-id="' + esc(slot.id) + '" title="' + esc(t.loginTip) + '">Login</button>';
+          }
+          if (!slot.isDefault) {
+            const rmTip = isVi ? 'Xoá hồ sơ ' + displayTag : 'Remove ' + displayTag;
+            authBtnHtml += '<button class="remove-acct-btn" data-action="removeCodexAccount" data-account-id="' + esc(slot.id) + '"' + (data.authBusy !== 'idle' ? ' disabled' : '') + ' title="' + esc(rmTip) + '" aria-label="' + esc(rmTip) + '">×</button>';
+          }
+        }
+
+        let authBoxHtml = '';
+        if (isThisAuth && data.authBusy === 'login') {
+          authBoxHtml =
+            '<div class="auth-box">' +
+              '<div>' + esc(t.authWaiting) + ' (' + esc(slot.label) + ')</div>' +
+              '<div class="auth-actions">' +
+                (data.loginUrl
+                  ? '<button class="btn" data-action="copyLoginUrl">' + esc(t.copyLink) + '</button>' +
+                    '<button class="btn" data-action="openLoginUrl">' + esc(t.openBrowser) + '</button>'
+                  : '<span class="muted">' + esc(t.fetchingLink) + '</span>') +
+                '<button class="btn" data-action="cancelLogin">' + esc(t.cancel) + '</button>' +
+              '</div>' +
+            '</div>';
+        }
+
+        let limitsHtml = '';
+        if (slotWins.length === 0) {
+          limitsHtml = '<div class="muted">' + esc(slot.status === 'login' ? t.accountNotSignedIn : t.codexNoData) + '</div>';
+        } else if (slotCompact) {
+          limitsHtml = '<div class="short-row"><div class="short-items">' + slotWins.map(w => {
+            const pct = codexLeftPct(w, now);
+            const wName = winName(w.minutes, t);
+            const tip = wName + ': ' + leftText(pct, t) + ' · ' + resetLabel(w.resetsAt, now, t);
+            return '<span class="short-chip" title="' + esc(tip) + '">' +
+              '<span class="short-label">' + esc(shortWinLabel(wName, t)) + '</span>' +
+              '<span class="short-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></span>' +
+              '<span class="short-pct">' + pct + '%</span>' +
+            '</span>';
+          }).join('') + '</div></div>';
+        } else {
+          limitsHtml = slotWins.map(w => {
+            const pct = codexLeftPct(w, now);
+            return '<div class="bar-group">' +
+              '<div class="bar-head"><span>' + esc(winName(w.minutes, t)) + '</span><span>' + esc(leftText(pct, t)) + '</span></div>' +
+              '<div class="bar-track"><div class="bar-fill ' + barClass(pct) + '" data-pct="' + pct + '"></div></div>' +
+              '<div class="bar-meta"><span>' + esc(resetLabel(w.resetsAt, now, t)) + '</span></div>' +
+            '</div>';
+          }).join('');
+        }
+
+        const quotaAttr = canSelect ? ' data-select-account="' + esc(slot.id) + '"' : '';
+        const lockTip = slot.locked
+          ? (isVi ? 'Đang khoá ' + displayTag + ' (plugin không dùng) — bấm để mở khoá' : displayTag + ' is locked (skipped by plugin) — click to unlock')
+          : (isVi ? 'Khoá ' + displayTag + ' (tạm không cho plugin dùng)' : 'Lock ' + displayTag + ' (prevent plugin from using this account)');
+        const lockBtnHtml = '<button class="lock-btn' + (slot.locked ? ' locked' : '') + '" data-action="toggleCodexAccountLock" data-account-id="' + esc(slot.id) + '" title="' + esc(lockTip) + '" aria-label="' + esc(lockTip) + '">' + (slot.locked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG) + '</button>';
+
+        return '<div class="section">' +
+          '<div class="section-title">' +
+            '<span class="title-left">' +
+              '<span class="quota-label' + slotQuotaCls + (canSelect ? ' clickable' : '') + '"' + quotaAttr + ' title="' + esc(slotQuotaTip) + '">' + esc(displayTitle) + '</span> ' +
+              '<img class="brand-logo logo-mono" src="' + CODEX_LOGO + '" alt="Codex" title="' + esc(logoTip) + '" /> ' +
+              authBtnHtml +
+            '</span>' +
+            '<span class="title-right">' + metaHtml + lockBtnHtml + chevronBtn('codex', slotCompact, t, slot.id) + '</span>' +
+          '</div>' +
+          authBoxHtml +
+          limitsHtml +
+        '</div>';
+      }).join('');
 
       // Antigravity limits + right-aligned compact update time
       const agyBuckets = (data.agyLimits && Array.isArray(data.agyLimits.buckets)) ? data.agyLimits.buckets : [];
@@ -1085,14 +1228,17 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '</table>';
       }
 
-      const resetAvailCount = (data.codexLimits && data.codexLimits.resetCredits && typeof data.codexLimits.resetCredits.availableCount === 'number')
-        ? data.codexLimits.resetCredits.availableCount
+      const resetTargetSlot = resetConfirmAccountId
+        ? rawAccounts.find(s => s.id === resetConfirmAccountId)
+        : null;
+      const resetAvailCount = (resetTargetSlot && resetTargetSlot.limits && resetTargetSlot.limits.resetCredits && typeof resetTargetSlot.limits.resetCredits.availableCount === 'number')
+        ? resetTargetSlot.limits.resetCredits.availableCount
         : 0;
-      if (resetAvailCount <= 0) resetConfirmOpen = false;
-      const resetModalHtml = resetConfirmOpen
+      if (resetAvailCount <= 0) resetConfirmAccountId = '';
+      const resetModalHtml = resetConfirmAccountId
         ? '<div class="modal-backdrop" id="resetModalBackdrop">' +
             '<div class="modal-card">' +
-              '<div class="modal-title">' + esc(t.resetConfirmTitle) + '</div>' +
+              '<div class="modal-title">' + esc(t.resetConfirmTitle) + (resetTargetSlot ? ' (' + esc(resetTargetSlot.label) + ')' : '') + '</div>' +
               '<div class="modal-body">' + esc(t.resetConfirmBodyPrefix + resetAvailCount + t.resetConfirmBodySuffix) + '</div>' +
               '<div class="modal-actions">' +
                 '<button class="btn" id="btnCancelReset">' + esc(t.cancel) + '</button>' +
@@ -1102,10 +1248,18 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '</div>'
         : '';
 
+      const addAcctTip = isVi
+        ? 'Thêm tài khoản / workspace Codex mới (tự chuyển khi hết quota)'
+        : 'Add another Codex account / workspace (auto-failover)';
+      const addAcctBtnHtml = (data.codexStatus !== 'missing' && rawAccounts.length < 10)
+        ? '<button class="btn icon-btn" data-action="addCodexAccount"' + (data.authBusy !== 'idle' ? ' disabled' : '') + ' title="' + esc(addAcctTip) + '" aria-label="' + esc(addAcctTip) + '">' + PLUS_SVG + '</button>'
+        : '';
+
       document.getElementById('root').innerHTML =
         '<div class="header">' +
           '<div class="title">Codex Router ' + badgeHtml + '</div>' +
           '<div class="header-actions">' +
+            addAcctBtnHtml +
             '<button class="btn lang-btn" id="btnLang" title="' + esc(t.langSwitchTip) + '">' + lang.toUpperCase() + '</button>' +
             '<button class="btn icon-btn' + (data.refreshing ? ' spinning' : '') + '" id="btnRefresh" title="' + esc(t.refresh) + '" aria-label="' + esc(t.refresh) + '">' + REFRESH_SVG + '</button>' +
           '</div>' +
@@ -1141,14 +1295,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
           '</div>' +
           switchAlerts +
         '</div>' +
-        '<div class="section">' +
-          '<div class="section-title">' +
-            '<span class="title-left"><span class="quota-label' + codexQuotaCls + '" title="' + esc(codexQuotaTip) + '">Quota</span> <img class="brand-logo logo-mono" src="' + CODEX_LOGO + '" alt="Codex" title="' + esc(codexLogoTip) + '" /> ' + codexAuthBtnHtml + '</span>' +
-            '<span class="title-right">' + codexMetaHtml + chevronBtn('codex', codexCompact, t) + '</span>' +
-          '</div>' +
-          codexAuthBoxHtml +
-          codexLimitsHtml +
-        '</div>' +
+        codexCardsHtml +
         '<div class="section">' +
           '<div class="section-title">' +
             '<span class="title-left"><span class="quota-label' + agyQuotaCls + '" title="' + esc(agyQuotaTip) + '">Quota</span> <img class="brand-logo" src="' + AGY_LOGO + '" alt="Antigravity" title="Antigravity" /></span>' +
@@ -1174,29 +1321,40 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
         el.style.width = pct + '%';
       });
 
-      document.getElementById('btnResetQuota')?.addEventListener('click', () => {
-        if (resetAvailCount > 0 && !data.resetBusy) {
-          resetConfirmOpen = true;
-          if (lastRenderedData) render(lastRenderedData);
-        }
+      document.querySelectorAll('[data-reset-account]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const aid = el.getAttribute('data-reset-account') || 'default';
+          if (!data.resetBusy) {
+            resetConfirmAccountId = aid;
+            if (lastRenderedData) render(lastRenderedData);
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-select-account]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const aid = el.getAttribute('data-select-account');
+          if (aid) post({ type: 'selectCodexAccount', accountId: aid });
+        });
       });
 
       document.getElementById('btnCancelReset')?.addEventListener('click', () => {
-        resetConfirmOpen = false;
+        resetConfirmAccountId = '';
         if (lastRenderedData) render(lastRenderedData);
       });
 
       document.getElementById('resetModalBackdrop')?.addEventListener('click', (e) => {
         if (e.target && e.target.id === 'resetModalBackdrop') {
-          resetConfirmOpen = false;
+          resetConfirmAccountId = '';
           if (lastRenderedData) render(lastRenderedData);
         }
       });
 
       document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
-        resetConfirmOpen = false;
-        if (lastRenderedData) render({ ...lastRenderedData, resetBusy: true });
-        post({ type: 'codexResetQuota' });
+        const aid = resetConfirmAccountId || 'default';
+        resetConfirmAccountId = '';
+        if (lastRenderedData) render({ ...lastRenderedData, resetBusy: true, resetAccountId: aid });
+        post({ type: 'codexResetQuota', accountId: aid });
       });
 
       document.getElementById('btnLang')?.addEventListener('click', () => {
@@ -1214,10 +1372,13 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       document.querySelectorAll('[data-action]').forEach((el) => {
         el.addEventListener('click', () => {
           const type = el.getAttribute('data-action');
+          const accountId = el.getAttribute('data-account-id') || undefined;
           const selectEl = document.getElementById('sessionSelect');
           const currentSessionId = (selectEl && selectEl.value) ? selectEl.value : data.selectedSessionId;
           if (type === 'toggleWrite' || type === 'togglePriority') {
             post({ type, sessionId: currentSessionId });
+          } else if (accountId) {
+            post({ type, accountId });
           } else {
             post({ type });
           }
@@ -1233,7 +1394,15 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       document.querySelectorAll('[data-compact]').forEach((el) => {
         el.addEventListener('click', () => {
           const which = el.getAttribute('data-compact');
-          post({ type: 'setCompact', card: which, compact: !(which === 'codex' ? codexCompact : agyCompact) });
+          const accountId = el.getAttribute('data-account-id') || undefined;
+          if (which === 'codex' && accountId) {
+            const curCompact = Object.prototype.hasOwnProperty.call(codexCompactMap, accountId)
+              ? Boolean(codexCompactMap[accountId])
+              : Boolean(codexCompact);
+            post({ type: 'setCompact', card: 'codex', accountId, compact: !curCompact });
+          } else {
+            post({ type: 'setCompact', card: which, compact: !(which === 'codex' ? codexCompact : agyCompact) });
+          }
         });
       });
     }
