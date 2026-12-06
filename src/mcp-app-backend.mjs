@@ -7,7 +7,7 @@ import { HOST_STRINGS } from './i18n.ts'
 import { logActivity, shortId } from './logger.ts'
 import {
   checkAntigravityLimits, probeAllCodexAccounts,
-  readCodexLedger, runCodexLogout, runCodexResetQuota, startCodexLogin,
+  readCodexLedger, readCodexLedgerByAccount, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
   CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, readCodexAccountsStore,
@@ -135,7 +135,10 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
     priorityInherited: readPriorityOverride(activeId) === null,
     writeOn: readWriteMode(activeId), writeDefault: readWriteDefault(),
     writeInherited: readWriteOverride(activeId) === null,
-    running: readRunningTasks(), ledger: readCodexLedger(tokenScope === 'session' ? activeId : undefined),
+    running: readRunningTasks(),
+    ledger: tokenScope === 'account'
+      ? readCodexLedgerByAccount()
+      : readCodexLedger(tokenScope === 'session' ? activeId : undefined),
     authBusy, authAccountId, resetBusy, resetAccountId, loginUrl,
     notice: Date.now() < noticeUntil ? notice : undefined, updatedAt: Date.now(),
   }
@@ -199,7 +202,7 @@ export async function handleAppAction(args) {
       break
     }
     case 'setScope':
-      if (!['all', 'session'].includes(args.scope)) throw new Error('Invalid token scope')
+      if (!['all', 'session', 'account'].includes(args.scope)) throw new Error('Invalid token scope')
       tokenScope = args.scope
       break
     case 'setLanguage':

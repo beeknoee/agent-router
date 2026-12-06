@@ -13,6 +13,7 @@ import {
   checkAntigravityLimits,
   probeAllCodexAccounts,
   readCodexLedger,
+  readCodexLedgerByAccount,
   runCodexLogout,
   runCodexResetQuota,
   startCodexLogin,
@@ -72,7 +73,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private selectedSessionId = ''
   private lastSeenActiveId = ''
   private lastSeenActiveAt = 0
-  private tokenScope: 'session' | 'all' = 'session'
+  private tokenScope: 'session' | 'account' | 'all' = 'session'
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
   private authAccountId = ''
   private resetBusy = false
@@ -333,7 +334,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       resetBusy: this.resetBusy,
       resetAccountId: this.resetAccountId,
       loginUrl: this.loginUrl,
-      ledger: readCodexLedger(filter),
+      ledger: this.tokenScope === 'account' ? readCodexLedgerByAccount() : readCodexLedger(filter),
       notice: this.lastNotice || undefined,
       updatedAt: Date.now(),
     }
@@ -402,7 +403,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           }
           break
         case 'setScope':
-          if (msg.scope === 'session' || msg.scope === 'all') {
+          if (msg.scope === 'session' || msg.scope === 'account' || msg.scope === 'all') {
             this.tokenScope = msg.scope
             this.pushState()
           }

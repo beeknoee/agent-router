@@ -935,7 +935,8 @@ function createLedgerCache(stat) {
     carry: "",
     decoder: new StringDecoder("utf8"),
     bySession: /* @__PURE__ */ new Map(),
-    byModel: /* @__PURE__ */ new Map()
+    byModel: /* @__PURE__ */ new Map(),
+    byAccount: /* @__PURE__ */ new Map()
   };
 }
 var ledgerCache = createLedgerCache();
@@ -946,21 +947,33 @@ function parseLedgerLine(line) {
     const input = typeof o.input === "number" ? o.input : 0;
     const cached = typeof o.cached === "number" ? o.cached : 0;
     const output = typeof o.output === "number" ? o.output : 0;
+    const reasoning = typeof o.reasoning === "number" ? o.reasoning : 0;
     if (o.ok === false && !input && !output) return;
     return {
       session: typeof o.session === "string" ? o.session : "",
-      row: { model: String(o.model || "unknown"), calls: 1, fresh: Math.max(0, input - cached) + output, cached, output }
+      account: typeof o.account === "string" && o.account.trim() ? o.account.trim() : "default",
+      row: {
+        model: String(o.model || "unknown"),
+        calls: 1,
+        input,
+        fresh: Math.max(0, input - cached) + output,
+        cached,
+        output,
+        reasoning
+      }
     };
   } catch {
   }
 }
 function addTokenRow(byModel, entry) {
   const model = entry.model;
-  const row = byModel.get(model) ?? { model, calls: 0, fresh: 0, cached: 0, output: 0 };
+  const row = byModel.get(model) ?? { model, calls: 0, input: 0, fresh: 0, cached: 0, output: 0, reasoning: 0 };
   row.calls += entry.calls;
+  row.input += entry.input;
   row.fresh += entry.fresh;
   row.cached += entry.cached;
   row.output += entry.output;
+  row.reasoning += entry.reasoning;
   byModel.set(model, row);
 }
 function updateLedgerCache() {
@@ -991,6 +1004,7 @@ function updateLedgerCache() {
         }
         addTokenRow(sessionModels, entry.row);
         addTokenRow(ledgerCache.byModel, entry.row);
+        addTokenRow(ledgerCache.byAccount, { ...entry.row, model: entry.account });
       }
     }
     return true;
@@ -1006,8 +1020,25 @@ function updateLedgerCache() {
     }
   }
 }
+function summarizeRows(rows) {
+  let totalInput = 0;
+  let totalFresh = 0;
+  let totalCached = 0;
+  let totalOutput = 0;
+  let totalReasoning = 0;
+  let totalCalls = 0;
+  for (const r of rows) {
+    totalInput += r.input;
+    totalFresh += r.fresh;
+    totalCached += r.cached;
+    totalOutput += r.output;
+    totalReasoning += r.reasoning;
+    totalCalls += r.calls;
+  }
+  return { rows, totalInput, totalFresh, totalCached, totalOutput, totalReasoning, totalCalls };
+}
 function readCodexLedger(sessionFilter) {
-  if (!updateLedgerCache()) return { rows: [], totalFresh: 0, totalCached: 0, totalCalls: 0 };
+  if (!updateLedgerCache()) return summarizeRows([]);
   const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel;
   const byModel = /* @__PURE__ */ new Map();
   for (const row of cachedModels?.values() ?? []) addTokenRow(byModel, row);
@@ -1015,16 +1046,28 @@ function readCodexLedger(sessionFilter) {
   if (pending && (!sessionFilter || pending.session === sessionFilter)) {
     addTokenRow(byModel, pending.row);
   }
-  const rows = [...byModel.values()].sort((a, b) => b.fresh - a.fresh);
-  let totalFresh = 0;
-  let totalCached = 0;
-  let totalCalls = 0;
-  for (const r of rows) {
-    totalFresh += r.fresh;
-    totalCached += r.cached;
-    totalCalls += r.calls;
+  const rows = [...byModel.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
+  return summarizeRows(rows);
+}
+function readCodexLedgerByAccount() {
+  if (!updateLedgerCache()) return summarizeRows([]);
+  const store = readCodexAccountsStore();
+  const labelMap = /* @__PURE__ */ new Map();
+  store.accounts.forEach((a, idx) => {
+    const info = readCodexAccount(a.codexHome || void 0);
+    const shortEmail = info.email ? info.email.split("@")[0] : "";
+    labelMap.set(a.id, shortEmail ? `#${idx + 1} \xB7 ${shortEmail}` : `#${idx + 1}`);
+  });
+  const byAcc = /* @__PURE__ */ new Map();
+  for (const row of ledgerCache.byAccount.values()) {
+    addTokenRow(byAcc, { ...row, model: labelMap.get(row.model) || row.model });
   }
-  return { rows, totalFresh, totalCached, totalCalls };
+  const pending = parseLedgerLine(ledgerCache.carry);
+  if (pending) {
+    addTokenRow(byAcc, { ...pending.row, model: labelMap.get(pending.account) || pending.account });
+  }
+  const rows = [...byAcc.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
+  return summarizeRows(rows);
 }
 
 // src/mcp-app-backend.mjs
@@ -1142,7 +1185,7 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     writeDefault: readWriteDefault(),
     writeInherited: readWriteOverride(activeId) === null,
     running: readRunningTasks(),
-    ledger: readCodexLedger(tokenScope === "session" ? activeId : void 0),
+    ledger: tokenScope === "account" ? readCodexLedgerByAccount() : readCodexLedger(tokenScope === "session" ? activeId : void 0),
     authBusy,
     authAccountId,
     resetBusy,
@@ -1208,7 +1251,7 @@ async function handleAppAction(args) {
       break;
     }
     case "setScope":
-      if (!["all", "session"].includes(args.scope)) throw new Error("Invalid token scope");
+      if (!["all", "session", "account"].includes(args.scope)) throw new Error("Invalid token scope");
       tokenScope = args.scope;
       break;
     case "setLanguage":

@@ -45,9 +45,11 @@ export interface AgyLimits {
 export interface TokenRow {
   model: string
   calls: number
+  input: number
   fresh: number
   cached: number
   output: number
+  reasoning: number
 }
 
 const NO_CODEX_LIMITS: CodexLimits = { at: 0, plan: '' }
@@ -419,23 +421,34 @@ function createLedgerCache(stat?: Stats) {
     decoder: new StringDecoder('utf8'),
     bySession: new Map<string, Map<string, TokenRow>>(),
     byModel: new Map<string, TokenRow>(),
+    byAccount: new Map<string, TokenRow>(),
   }
 }
 
 let ledgerCache = createLedgerCache()
 
-function parseLedgerLine(line: string): { session: string; row: TokenRow } | undefined {
+function parseLedgerLine(line: string): { session: string; account: string; row: TokenRow } | undefined {
   if (!line.startsWith('{')) return
   try {
     const o = JSON.parse(line)
     const input = typeof o.input === 'number' ? o.input : 0
     const cached = typeof o.cached === 'number' ? o.cached : 0
     const output = typeof o.output === 'number' ? o.output : 0
+    const reasoning = typeof o.reasoning === 'number' ? o.reasoning : 0
     // Bỏ qua lần gọi lỗi trước khi tiêu tốn token nào
     if (o.ok === false && !input && !output) return
     return {
       session: typeof o.session === 'string' ? o.session : '',
-      row: { model: String(o.model || 'unknown'), calls: 1, fresh: Math.max(0, input - cached) + output, cached, output },
+      account: typeof o.account === 'string' && o.account.trim() ? o.account.trim() : 'default',
+      row: {
+        model: String(o.model || 'unknown'),
+        calls: 1,
+        input,
+        fresh: Math.max(0, input - cached) + output,
+        cached,
+        output,
+        reasoning,
+      },
     }
   } catch {
     // ignore malformed line
@@ -444,11 +457,13 @@ function parseLedgerLine(line: string): { session: string; row: TokenRow } | und
 
 function addTokenRow(byModel: Map<string, TokenRow>, entry: TokenRow): void {
   const model = entry.model
-  const row = byModel.get(model) ?? { model, calls: 0, fresh: 0, cached: 0, output: 0 }
+  const row = byModel.get(model) ?? { model, calls: 0, input: 0, fresh: 0, cached: 0, output: 0, reasoning: 0 }
   row.calls += entry.calls
+  row.input += entry.input
   row.fresh += entry.fresh
   row.cached += entry.cached
   row.output += entry.output
+  row.reasoning += entry.reasoning
   byModel.set(model, row)
 }
 
@@ -482,6 +497,7 @@ function updateLedgerCache(): boolean {
         }
         addTokenRow(sessionModels, entry.row)
         addTokenRow(ledgerCache.byModel, entry.row)
+        addTokenRow(ledgerCache.byAccount, { ...entry.row, model: entry.account })
       }
     }
     return true
@@ -495,8 +511,34 @@ function updateLedgerCache(): boolean {
   }
 }
 
-export function readCodexLedger(sessionFilter?: string): { rows: TokenRow[]; totalFresh: number; totalCached: number; totalCalls: number } {
-  if (!updateLedgerCache()) return { rows: [], totalFresh: 0, totalCached: 0, totalCalls: 0 }
+function summarizeRows(rows: TokenRow[]): {
+  rows: TokenRow[]
+  totalInput: number
+  totalFresh: number
+  totalCached: number
+  totalOutput: number
+  totalReasoning: number
+  totalCalls: number
+} {
+  let totalInput = 0
+  let totalFresh = 0
+  let totalCached = 0
+  let totalOutput = 0
+  let totalReasoning = 0
+  let totalCalls = 0
+  for (const r of rows) {
+    totalInput += r.input
+    totalFresh += r.fresh
+    totalCached += r.cached
+    totalOutput += r.output
+    totalReasoning += r.reasoning
+    totalCalls += r.calls
+  }
+  return { rows, totalInput, totalFresh, totalCached, totalOutput, totalReasoning, totalCalls }
+}
+
+export function readCodexLedger(sessionFilter?: string) {
+  if (!updateLedgerCache()) return summarizeRows([])
 
   const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel
   const byModel = new Map<string, TokenRow>()
@@ -508,15 +550,30 @@ export function readCodexLedger(sessionFilter?: string): { rows: TokenRow[]; tot
     addTokenRow(byModel, pending.row)
   }
 
-  const rows = [...byModel.values()].sort((a, b) => b.fresh - a.fresh)
-  let totalFresh = 0
-  let totalCached = 0
-  let totalCalls = 0
-  for (const r of rows) {
-    totalFresh += r.fresh
-    totalCached += r.cached
-    totalCalls += r.calls
+  const rows = [...byModel.values()].sort((a, b) => (b.input + b.output) - (a.input + a.output))
+  return summarizeRows(rows)
+}
+
+export function readCodexLedgerByAccount() {
+  if (!updateLedgerCache()) return summarizeRows([])
+
+  const store = readCodexAccountsStore()
+  const labelMap = new Map<string, string>()
+  store.accounts.forEach((a, idx) => {
+    const info = readCodexAccount(a.codexHome || undefined)
+    const shortEmail = info.email ? info.email.split('@')[0] : ''
+    labelMap.set(a.id, shortEmail ? `#${idx + 1} · ${shortEmail}` : `#${idx + 1}`)
+  })
+
+  const byAcc = new Map<string, TokenRow>()
+  for (const row of ledgerCache.byAccount.values()) {
+    addTokenRow(byAcc, { ...row, model: labelMap.get(row.model) || row.model })
+  }
+  const pending = parseLedgerLine(ledgerCache.carry)
+  if (pending) {
+    addTokenRow(byAcc, { ...pending.row, model: labelMap.get(pending.account) || pending.account })
   }
 
-  return { rows, totalFresh, totalCached, totalCalls }
+  const rows = [...byAcc.values()].sort((a, b) => (b.input + b.output) - (a.input + a.output))
+  return summarizeRows(rows)
 }
