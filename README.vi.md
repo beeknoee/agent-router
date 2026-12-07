@@ -10,7 +10,7 @@ Tiện ích VS Code (`.vsix`) cho **Antigravity IDE 2.9.0+** **kèm UI Plugin (M
 Kho mã nguồn: [beeknoee/codex-router-ide-extension](https://github.com/beeknoee/codex-router-ide-extension) · Dựa trên ý tưởng và bộ script lõi của [beeknoee/codex-router](https://github.com/beeknoee/codex-router) (MIT).
 
 <p align="center">
-  <img src="docs/preview.png" alt="Bảng điều khiển Codex Router" width="360" />
+  <img src="docs/preview.jpg" alt="Bảng điều khiển Codex Router" width="360" />
 </p>
 
 ## Tính năng chính
