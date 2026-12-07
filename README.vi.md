@@ -47,13 +47,13 @@ codex login
 
 ### Cho Antigravity IDE (từ file `.vsix`)
 
-Tải file `codex-router-0.4.2.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
+Tải file `codex-router-0.4.3.vsix` mới nhất tại mục [Releases](https://github.com/beeknoee/codex-router-ide-extension/releases/latest), sau đó cài đặt bằng lệnh:
 
 ```powershell
-antigravity-ide --install-extension codex-router-0.4.2.vsix
+antigravity-ide --install-extension codex-router-0.4.3.vsix
 ```
 
-Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.4.2.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
+Hoặc trong Antigravity IDE: mở **Extensions** → dấu `...` → **Install from VSIX...** → chọn file `codex-router-0.4.3.vsix`, sau đó khởi động lại cửa sổ IDE để plugin agent và bảng điều khiển nạp đầy đủ.
 
 ### Cho Antigravity Desktop (2.0 — MCP App UI)
 

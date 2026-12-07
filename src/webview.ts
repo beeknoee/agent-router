@@ -684,18 +684,16 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       display: flex;
       flex-direction: column;
       gap: 5px;
-      margin-bottom: 8px;
     }
     .running-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 5px 7px;
-      border-radius: 4px;
+      padding: 5px 8px;
+      border-radius: 5px;
       font-size: 11.5px;
       background: rgba(63, 185, 80, 0.12);
-      border-left: 3px solid var(--cr-green);
     }
     .running-left {
       display: flex;
@@ -1346,31 +1344,54 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
         }
       }
 
-      // Realtime running commands in Token Codex section
-      const runningList = (data.running || []).filter(r =>
-        data.tokenScope === 'all' || !data.selectedSessionId || r.session === data.selectedSessionId
-      );
-      let runningHtml = '';
+      // Realtime running card rendered below Token Codex card (only shown when active)
+      const runningList = Array.isArray(data.running) ? data.running : [];
+      const sessionTitleById = Object.create(null);
+      if (Array.isArray(data.sessions)) {
+        for (const s of data.sessions) {
+          if (s && s.conversationId) {
+            sessionTitleById[s.conversationId] = s.title || s.conversationId.slice(0, 8);
+          }
+        }
+      }
+      let runningSectionHtml = '';
       if (runningList.length > 0) {
-        runningHtml = '<div class="running-list">' + runningList.map(r => {
+        const runningTitle = (isVi ? 'Đang chạy' : 'Running') + ' (' + runningList.length + ')';
+        const itemsHtml = runningList.map(r => {
           const sec = Math.max(0, Math.floor((now - r.startedAt) / 1000));
-          const label = (r.task || 'codex_delegate') + ' (' + r.tier + ' · ' + r.model + ')';
-          return '<div class="running-item">' +
+          const taskName = r.task || 'codex_delegate';
+          const sessName = r.session ? (sessionTitleById[r.session] || r.session.slice(0, 8)) : '';
+          const modelInfo = (r.model || '') + (r.tier ? ' (' + r.tier + ')' : '');
+          const mainLabel = taskName + ' (' + r.tier + ' · ' + r.model + ')';
+          const tipLines = [
+            (isVi ? 'Lệnh: ' : 'Task: ') + taskName,
+            'Model: ' + (modelInfo || '—'),
+          ];
+          if (sessName) {
+            tipLines.push((isVi ? 'Phiên: ' : 'Session: ') + sessName);
+          }
+          const tip = tipLines.join('\\n');
+          return '<div class="running-item" title="' + esc(tip) + '">' +
             '<div class="running-left">' +
               '<span class="running-dot"></span>' +
-              '<span class="running-text" title="' + esc(label) + '">' + esc(t.runningPrefix + label) + '</span>' +
+              '<span class="running-text">' + esc(mainLabel) + (sessName ? ' <span class="muted">· ' + esc(sessName) + '</span>' : '') + '</span>' +
             '</div>' +
             '<span class="running-elapsed" data-started="' + r.startedAt + '">' + sec + 's</span>' +
           '</div>';
-        }).join('') + '</div>';
+        }).join('');
+        runningSectionHtml =
+          '<div class="section">' +
+            '<div class="section-title">' +
+              '<span class="title-left"><span>' + esc(runningTitle) + '</span></span>' +
+            '</div>' +
+            '<div class="running-list">' + itemsHtml + '</div>' +
+          '</div>';
       }
 
       // Token table
       let tokenHtml = '';
       if (!data.ledger || data.ledger.rows.length === 0) {
-        tokenHtml = runningHtml
-          ? ''
-          : '<div class="muted">' + esc(t.noCallsPrefix + (data.tokenScope === 'session' ? t.noCallsSession : t.noCallsAll)) + '</div>';
+        tokenHtml = '<div class="muted">' + esc(t.noCallsPrefix + (data.tokenScope === 'session' ? t.noCallsSession : t.noCallsAll)) + '</div>';
       } else {
         const bodyRows = data.ledger.rows.map(r => {
           const vIn = typeof r.input === 'number' ? r.input : (r.fresh || 0);
@@ -1524,9 +1545,9 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
               '<button class="tab ' + (data.tokenScope === 'all' ? 'active' : '') + '" data-scope="all">' + esc(t.tabAll) + '</button>' +
             '</div>' +
           '</div>' +
-          runningHtml +
           tokenHtml +
         '</div>' +
+        runningSectionHtml +
         resetModalHtml;
 
       document.querySelectorAll('.bar-fill[data-pct]').forEach((el) => {
