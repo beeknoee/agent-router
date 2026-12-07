@@ -362,6 +362,18 @@
       color: var(--cr-red);
       border-color: var(--cr-red);
     }
+    .mini-btn.mini-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+    .mini-btn.mini-icon svg {
+      width: 12px;
+      height: 12px;
+      display: block;
+    }
     .auth-box {
       margin-bottom: 8px;
       padding: 6px 8px;
@@ -401,22 +413,31 @@
     }
     .muted { color: var(--cr-muted); font-size: 11px; }
     .mt-4 { margin-top: 4px; }
+    .switch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+      gap: 2px 14px;
+    }
     .switch-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 6px 0;
+      gap: 4px;
+      padding: 4px 0;
       border-bottom: 1px solid rgba(128,128,128,0.12);
+      min-width: 0;
     }
-    .switch-row:last-child { border-bottom: none; padding-bottom: 0; }
     .switch-label {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       min-width: 0;
     }
-    .switch-name { font-weight: 500; font-size: 12px; }
+    .switch-name {
+      font-weight: 500;
+      font-size: 12px;
+      white-space: nowrap;
+    }
     .warn-icon {
       display: inline-flex;
       align-items: center;
@@ -433,38 +454,51 @@
     .switch-controls {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
+    .info-dot.warn-active {
+      color: var(--cr-yellow);
+      border-color: var(--cr-yellow);
+      background: rgba(210, 153, 34, 0.16);
+      opacity: 1;
+    }
     .default-btn {
-      font-size: 10px;
-      padding: 2px 6px;
-      border-radius: 999px;
-      border: 1px solid var(--cr-border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border: none;
       background: transparent;
       color: var(--cr-muted);
+      opacity: 0.45;
       cursor: pointer;
-      white-space: nowrap;
-      transition: border-color 0.15s, color 0.15s, background 0.15s;
+      flex-shrink: 0;
+      transition: color 0.15s, opacity 0.15s;
+    }
+    .default-btn svg {
+      width: 12px;
+      height: 12px;
+      display: block;
     }
     .default-btn:hover {
       color: var(--cr-fg);
-      border-color: var(--cr-muted);
+      opacity: 0.9;
     }
     .default-btn.on {
       color: var(--cr-green);
-      border-color: rgba(63, 185, 80, 0.6);
-      background: rgba(63, 185, 80, 0.14);
+      opacity: 1;
     }
     .default-btn.warn.on {
       color: var(--cr-yellow);
-      border-color: rgba(210, 153, 34, 0.65);
-      background: rgba(210, 153, 34, 0.14);
+      opacity: 1;
     }
     .toggle {
       position: relative;
-      width: 36px;
-      height: 20px;
+      width: 30px;
+      height: 17px;
       border-radius: 999px;
       border: 1px solid var(--cr-border);
       background: rgba(128,128,128,0.28);
@@ -478,8 +512,8 @@
       position: absolute;
       top: 2px;
       left: 2px;
-      width: 14px;
-      height: 14px;
+      width: 11px;
+      height: 11px;
       border-radius: 50%;
       background: #fff;
       transition: transform 0.15s ease;
@@ -488,7 +522,7 @@
       background: var(--cr-green);
       border-color: var(--cr-green);
     }
-    .toggle.on::after { transform: translateX(16px); }
+    .toggle.on::after { transform: translateX(13px); }
     .toggle.warn.on {
       background: var(--cr-yellow);
       border-color: var(--cr-yellow);
@@ -750,6 +784,12 @@
       opacity: 1;
       visibility: visible;
     }
+    .cr-tip-warn {
+      color: var(--cr-yellow);
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(210, 153, 34, 0.35);
+    }
     html[data-theme="light"] .cr-tip,
     body.vscode-light .cr-tip {
       background: #1f242d;
@@ -766,7 +806,9 @@
     const PLUS_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>';
     const LOCK_OPEN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5"/><path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 4.7-1.2"/></svg>';
     const LOCK_CLOSED_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5"/><path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3"/></svg>';
-    const WARN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.15 2.6a1 1 0 0 1 1.7 0l5.45 9.4a1 1 0 0 1-.85 1.5H2.55a1 1 0 0 1-.85-1.5z"/><path d="M8 6.2v3.1"/><circle cx="8" cy="11.4" r="0.6" fill="currentColor" stroke="none"/></svg>';
+    const PIN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.8 2.2l4 4-1.3 1.3-1-.2-2.6 2.6.2 1.6-1.2 1.2-2.3-2.3-3.1 3.1-.5-.5 3.1-3.1-2.3-2.3 1.2-1.2 1.6.2 2.6-2.6-.2-1z"/></svg>';
+    const LOGIN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5h2.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10"/><path d="M6.8 5.2L9.6 8l-2.8 2.8"/><path d="M9.6 8H2.5"/></svg>';
+    const LOGOUT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6"/><path d="M10.5 5.2L13.3 8l-2.8 2.8"/><path d="M13.3 8H6.2"/></svg>';
     const CLOCK_SVG = '<svg class="meta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>';
     let resetConfirmAccountId = '';
     let lastRenderedData = null;
@@ -900,10 +942,22 @@
     }
     function showTip(target) {
       const text = target && target.getAttribute('data-tip');
-      if (!text) { hideTip(); return; }
+      const warnText = target && target.getAttribute('data-tip-warn');
+      if (!text && !warnText) { hideTip(); return; }
       activeTipTarget = target;
       const el = ensureTipEl();
-      el.textContent = text;
+      el.textContent = '';
+      if (text) {
+        const mainDiv = document.createElement('div');
+        mainDiv.textContent = text;
+        el.appendChild(mainDiv);
+      }
+      if (warnText) {
+        const warnDiv = document.createElement('div');
+        warnDiv.className = 'cr-tip-warn';
+        warnDiv.textContent = warnText;
+        el.appendChild(warnDiv);
+      }
       el.classList.add('show');
       const pad = 8;
       const rect = target.getBoundingClientRect();
@@ -1080,10 +1134,10 @@
               ? '<button class="mini-btn reset-count-btn" disabled>' + esc(t.resetBusy) + '</button>'
               : '<button class="mini-btn reset-count-btn' + (hasReset ? ' has-credit' : '') + '" data-reset-account="' + esc(slot.id) + '"' + (!hasReset ? ' disabled' : '') + ' title="' + esc(resetTip) + '">' + resetCount + '</button>';
             authBtnHtml =
-              '<button class="mini-btn danger" data-action="codexLogout" data-account-id="' + esc(slot.id) + '" title="' + esc(t.logoutTip) + '">Logout</button>' +
+              '<button class="mini-btn mini-icon danger" data-action="codexLogout" data-account-id="' + esc(slot.id) + '" title="' + esc(t.logoutTip) + '" aria-label="' + esc(t.logoutTip) + '">' + LOGOUT_SVG + '</button>' +
               resetBtnHtml;
           } else {
-            authBtnHtml = '<button class="mini-btn" data-action="codexLogin" data-account-id="' + esc(slot.id) + '" title="' + esc(t.loginTip) + '">Login</button>';
+            authBtnHtml = '<button class="mini-btn mini-icon" data-action="codexLogin" data-account-id="' + esc(slot.id) + '" title="' + esc(t.loginTip) + '" aria-label="' + esc(t.loginTip) + '">' + LOGIN_SVG + '</button>';
           }
           if (!slot.isDefault) {
             const rmTip = isVi ? 'Xoá hồ sơ ' + displayTag : 'Remove ' + displayTag;
@@ -1325,9 +1379,9 @@
       const swWriteWarnInfo = isVi
         ? 'Cảnh báo: Chế độ Sửa đang BẬT cho hội thoại này.\n• Codex được phép trực tiếp tạo và chỉnh sửa file trong thư mục dự án đang mở.\n• Codex vẫn bị chặn xoá file, cài gói mới hoặc chạy git push/reset.\n• Sau khi Codex sửa xong, agent chính sẽ rà soát lại git diff và kiểm tra build/test trước khi báo hoàn thành.'
         : 'Warning: Write mode is ON for this conversation.\n• Codex is allowed to directly create and edit files inside the open project folder.\n• Codex is still blocked from deleting files, installing packages, or running git push/reset.\n• After Codex finishes, the main agent reviews git diff and verifies build/test before reporting done.';
-      const writeWarnIconHtml = (!isOff && data.writeOn)
-        ? '<span class="warn-icon" title="' + esc(swWriteWarnInfo) + '" aria-label="' + esc(swWriteWarnInfo) + '">' + WARN_SVG + '</span>'
-        : '';
+      const writeWarnActive = !isOff && data.writeOn;
+      const swModeDotCls = writeWarnActive ? 'info-dot warn-active' : 'info-dot';
+      const swModeWarnAttr = writeWarnActive ? ' data-tip-warn="' + esc(swWriteWarnInfo) + '"' : '';
 
       document.getElementById('root').innerHTML =
         '<div class="header">' +
@@ -1345,26 +1399,28 @@
         '</div>' +
         '<div class="section">' +
           '<div class="section-title"><span>' + esc(t.sectionSwitches) + '</span></div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swOffName) + '</span><span class="info-dot" title="' + esc(swOffInfo) + '" aria-label="' + esc(swOffInfo) + '">!</span></div>' +
-            '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="' + esc(t.swOffTip) + '"></button>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="info-dot" title="' + esc(swPriorityInfo) + '" aria-label="' + esc(swPriorityInfo) + '">!</span></div>' +
-            '<div class="switch-controls">' +
-              '<button class="default-btn' + (data.priorityDefault ? ' on' : '') + '" data-action="togglePriorityDefault" title="' + esc(t.swPriorityDefaultTip) + '">' + esc(t.swPriorityDefaultLabel) + '</button>' +
-              '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
+          '<div class="switch-grid">' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(t.swOffName) + '</span><span class="info-dot" title="' + esc(swOffInfo) + '" aria-label="' + esc(swOffInfo) + '">!</span></div>' +
+              '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="' + esc(t.swOffTip) + '"></button>' +
             '</div>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swGuardPrefix + data.reservePercent + '%') + '</span><span class="info-dot" title="' + esc(swGuardInfo) + '" aria-label="' + esc(swGuardInfo) + '">!</span></div>' +
-            '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="' + esc(t.swGuardTip) + '"></button>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="info-dot" title="' + esc(swModeInfo) + '" aria-label="' + esc(swModeInfo) + '">!</span>' + writeWarnIconHtml + '</div>' +
-            '<div class="switch-controls">' +
-              '<button class="default-btn warn' + (data.writeDefault ? ' on' : '') + '" data-action="toggleWriteDefault" title="' + esc(t.swWriteDefaultTip) + '">' + esc(t.swWriteDefaultLabel) + '</button>' +
-              '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(t.swGuardPrefix + data.reservePercent + '%') + '</span><span class="info-dot" title="' + esc(swGuardInfo) + '" aria-label="' + esc(swGuardInfo) + '">!</span></div>' +
+              '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="' + esc(t.swGuardTip) + '"></button>' +
+            '</div>' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="info-dot" title="' + esc(swPriorityInfo) + '" aria-label="' + esc(swPriorityInfo) + '">!</span></div>' +
+              '<div class="switch-controls">' +
+                '<button class="default-btn' + (data.priorityDefault ? ' on' : '') + '" data-action="togglePriorityDefault" title="' + esc(t.swPriorityDefaultTip) + '" aria-label="' + esc(t.swPriorityDefaultTip) + '">' + PIN_SVG + '</button>' +
+                '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="' + swModeDotCls + '" title="' + esc(swModeInfo) + '"' + swModeWarnAttr + ' aria-label="' + esc(swModeInfo) + '">!</span></div>' +
+              '<div class="switch-controls">' +
+                '<button class="default-btn warn' + (data.writeDefault ? ' on' : '') + '" data-action="toggleWriteDefault" title="' + esc(t.swWriteDefaultTip) + '" aria-label="' + esc(t.swWriteDefaultTip) + '">' + PIN_SVG + '</button>' +
+                '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           switchAlerts +
@@ -1600,8 +1656,8 @@ Boolean requesting whether a visible border and background is provided by the ho
 - "model": Tool visible to and callable by the agent
 - "app": Tool callable by the app from this server only`),csp:p.never().optional(),permissions:p.never().optional()}),UA=p.object({mimeTypes:p.array(p.string()).optional().describe('Array of supported MIME types for UI resources.\nMust include `"text/html;profile=mcp-app"` for MCP Apps support.')}),DA=p.object({method:p.literal("ui/download-file"),params:p.object({contents:p.array(p.union([wn,kn])).describe("Resource contents to download \u2014 embedded (inline data) or linked (host fetches). Uses standard MCP resource types.")})}),MA=p.object({method:p.literal("ui/message"),params:p.object({role:p.literal("user").describe('Message role, currently only "user" is supported.'),content:p.array(Bt).describe("Message content blocks (text, image, etc.).")})}),LA=p.object({method:p.literal("ui/notifications/sandbox-resource-ready"),params:p.object({html:p.string().describe("HTML content to load into the inner iframe."),sandbox:p.string().optional().describe("Optional override for the inner iframe's sandbox attribute."),csp:Mv.optional().describe("CSP configuration from resource metadata."),permissions:Lv.optional().describe("Sandbox permissions from resource metadata.")})}),RC=p.object({method:p.literal("ui/notifications/tool-result"),params:Ar.describe("Standard MCP tool execution result.")}),pz=p.object({toolInfo:p.object({id:kt.optional().describe("JSON-RPC id of the tools/call request."),tool:jr.describe("Tool definition including name, inputSchema, etc.")}).optional().describe("Metadata of the tool call that instantiated this App."),theme:dC.optional().describe("Current color theme preference."),styles:bC.optional().describe("Style configuration for theming the app."),displayMode:Oc.optional().describe("How the UI is currently displayed."),availableDisplayModes:p.array(Oc).optional().describe("Display modes the host supports."),containerDimensions:p.union([p.object({height:p.number().describe("Fixed container height in pixels.")}),p.object({maxHeight:p.union([p.number(),p.undefined()]).optional().describe("Maximum container height in pixels.")})]).and(p.union([p.object({width:p.number().describe("Fixed container width in pixels.")}),p.object({maxWidth:p.union([p.number(),p.undefined()]).optional().describe("Maximum container width in pixels.")})])).optional().describe(`Container dimensions. Represents the dimensions of the iframe or other
 container holding the app. Specify either width or maxWidth, and either height or maxHeight.`),locale:p.string().optional().describe("User's language and region preference in BCP 47 format."),timeZone:p.string().optional().describe("User's timezone in IANA format."),userAgent:p.string().optional().describe("Host application identifier."),platform:p.union([p.literal("web"),p.literal("desktop"),p.literal("mobile")]).optional().describe("Platform type for responsive design decisions."),deviceCapabilities:p.object({touch:p.boolean().optional().describe("Whether the device supports touch input."),hover:p.boolean().optional().describe("Whether the device supports hover interactions.")}).optional().describe("Device input capabilities."),safeAreaInsets:p.object({top:p.number().describe("Top safe area inset in pixels."),right:p.number().describe("Right safe area inset in pixels."),bottom:p.number().describe("Bottom safe area inset in pixels."),left:p.number().describe("Left safe area inset in pixels.")}).optional().describe("Mobile safe area boundaries in pixels.")}).passthrough(),PC=p.object({method:p.literal("ui/notifications/host-context-changed"),params:pz.describe("Partial context update containing only changed fields.")}),qA=p.object({method:p.literal("ui/update-model-context"),params:p.object({content:p.array(Bt).optional().describe("Context content blocks (text, image, etc.)."),structuredContent:p.record(p.string(),p.unknown().describe("Structured content for machine-readable context data.")).optional().describe("Structured content for machine-readable context data.")})}),VA=p.object({method:p.literal("ui/initialize"),params:p.object({appInfo:Ht.describe("App identification (name and version)."),appCapabilities:kC.describe("Features and capabilities this app provides."),protocolVersion:p.string().describe("Protocol version this app supports.")})}),TC=p.object({protocolVersion:p.string().describe('Negotiated protocol version string (e.g., "2025-11-21").'),hostInfo:Ht.describe("Host application identification and version."),hostCapabilities:wC.describe("Features and capabilities provided by the host."),hostContext:pz.describe("Rich context about the host environment.")}).passthrough(),CC={target:"draft-2020-12"};async function dz(e,t){let n=e["~standard"];if(n.jsonSchema)return n.jsonSchema[t](CC);throw Error(`Schema (vendor: ${n.vendor}) does not implement Standard JSON Schema (~standard.jsonSchema). Use a library that does (zod v4, ArkType, Valibot) or wrap your schema accordingly.`)}async function mz(e,t,n=""){let o=await e["~standard"].validate(t);if(o.issues){let r=o.issues.map(i=>{let a=i.path?.map(s=>typeof s=="object"?s.key:s).join(".");return a?`${a}: ${i.message}`:i.message}).join("; ");throw Error(n+r)}return o.value}function qv(e){let t=document.documentElement;t.setAttribute("data-theme",e),t.style.colorScheme=e}function Vv(e,t=document.documentElement){for(let[n,o]of Object.entries(e))o!==void 0&&t.style.setProperty(n,o)}function EC(e,t){let n={...e,...t};return t.experimental!==void 0&&(n.experimental={...e.experimental,...t.experimental}),t.tools!==void 0&&(n.tools={...e.tools,...t.tools}),n}var qd=class e extends Cc{_appInfo;_appCapabilities;options;_hostCapabilities;_hostInfo;_hostContext;_registeredTools={};_initializedSent=!1;_registeredEvents=new Set;_events=new Av;_methods=new Uv;setRequestHandler=(...t)=>{let[n,...o]=lz("request",t)??t;this._methods.claim(n,"setRequestHandler"),super.setRequestHandler.call(this,n,...o)};setNotificationHandler=(...t)=>{let[n,...o]=lz("notification",t)??t;this._methods.claim(n,"setNotificationHandler"),super.setNotificationHandler.call(this,n,...o)};removeRequestHandler=t=>{this._methods.release(t),super.removeRequestHandler(t)};removeNotificationHandler=t=>{this._methods.release(t),super.removeNotificationHandler(t)};replaceRequestHandler=(t,...n)=>{this._methods.replace(t),super.setRequestHandler.call(this,t,...n)};_assertInitialized(t){if(this._initializedSent)return;let n=`[ext-apps] App.${t}() called before connect() completed the ui/initialize handshake. Await app.connect() before calling this method, or move data loading to an ontoolresult handler.`;if(this.options?.strict)throw Error(n);console.warn(`${n}. This will throw in a future release.`)}eventSchemas={toolinput:vC,toolinputpartial:SC,toolresult:RC,toolcancelled:_C,hostcontextchanged:PC};static ONE_SHOT_EVENTS=new Set(["toolinput","toolinputpartial","toolresult","toolcancelled"]);_everHadListener=new Set;_assertHandlerTiming(t){if(!e.ONE_SHOT_EVENTS.has(t)||this._everHadListener.has(t)||(this._everHadListener.add(t),!this._initializedSent))return;let n=`[ext-apps] "${String(t)}" handler registered after connect() completed the ui/initialize handshake. The host may have already sent this notification. Register handlers before calling app.connect().`;if(this.options?.strict)throw Error(n);console.warn(n)}setEventHandler(t,n){n&&this._assertHandlerTiming(t),this._ensureEventSlot(t),this._events.setHandler(t,n)}addEventListener(t,n){this._assertHandlerTiming(t),this._ensureEventSlot(t),this._events.addEventListener(t,n)}removeEventListener(t,n){this._events.removeEventListener(t,n)}_ensureEventSlot(t){if(this._registeredEvents.has(t))return;let n=this.eventSchemas[t];if(!n)throw Error(`Unknown event: ${String(t)}`);this.setNotificationHandler(n.shape.method.value,{params:n.shape.params},o=>{let r=o;t==="hostcontextchanged"&&(this._hostContext={...this._hostContext,...r}),this._events.dispatch(t,r)}),this._registeredEvents.add(t)}getEventHandler(t){return this._events.getHandler(t)}warnIfRequestHandlerReplaced(t,n,o){n&&o&&console.warn(`[MCP Apps] ${t} handler replaced. Previous handler will no longer be called.`)}constructor(t,n={},o={autoResize:!0}){super(o),this._appInfo=t,this._appCapabilities=n,this.options=o,this._methods.replace("notifications/cancelled"),this._methods.replace("notifications/progress"),!o.allowUnsafeEval&&p.config({jitless:!0}),this.replaceRequestHandler("ping",r=>(console.log("Received ping:",r.params),{})),this.setEventHandler("hostcontextchanged",void 0)}buildContext(t){return t}registerAppCapabilities(t){if(this.transport)throw Error("Cannot register capabilities after transport is established");this._appCapabilities=EC(this._appCapabilities,t)}registerTool(t,n,o){if(this._registeredTools[t])throw Error(`Tool ${t} is already registered`);let r=this,i=()=>{r._initializedSent&&r._appCapabilities.tools?.listChanged&&r.sendToolListChanged()},a=n.inputSchema!==void 0,s={title:n.title,description:n.description,inputSchema:n.inputSchema,outputSchema:n.outputSchema,annotations:n.annotations,_meta:n._meta,enabled:!0,enable(){this.enabled=!0,i()},disable(){this.enabled=!1,i()},update(c){Object.assign(this,c),i()},remove(){r._registeredTools[t]===s&&(delete r._registeredTools[t],i())},handler:async(c,l)=>{if(!s.enabled)throw Error(`Tool ${t} is disabled`);let d;if(a){let m=s.inputSchema,f=m?await mz(m,c??{},`Invalid input for tool ${t}: `):c??{};d=await o(f,l)}else d=await o(l);return s.outputSchema&&!d.isError&&(d.structuredContent=await mz(s.outputSchema,d.structuredContent,`Invalid output for tool ${t}: `)),d}};return this._registeredTools[t]=s,!this._appCapabilities.tools&&!this.transport&&this.registerAppCapabilities({tools:{listChanged:!0}}),this.ensureToolHandlersInitialized(),i(),s}_toolHandlersInitialized=!1;ensureToolHandlersInitialized(){this._toolHandlersInitialized||(this._toolHandlersInitialized=!0,this.oncalltool=async(t,n)=>{let o=this._registeredTools[t.name];if(!o)throw Error(`Tool ${t.name} not found`);return o.handler(t.arguments,n)},this.onlisttools=async(t,n)=>({tools:await Promise.all(Object.entries(this._registeredTools).filter(([o,r])=>r.enabled).map(async([o,r])=>{let i={name:o,title:r.title,description:r.description,inputSchema:r.inputSchema?await dz(r.inputSchema,"input"):{type:"object",properties:{}}};return r.outputSchema&&(i.outputSchema=await dz(r.outputSchema,"output")),r.annotations&&(i.annotations=r.annotations),r._meta&&(i._meta=r._meta),i}))}))}async sendToolListChanged(t={}){this._assertInitialized("sendToolListChanged"),await this.notification({method:"notifications/tools/list_changed",params:t})}getHostCapabilities(){return this._hostCapabilities}getHostVersion(){return this._hostInfo}getHostContext(){return this._hostContext}get ontoolinput(){return this.getEventHandler("toolinput")}set ontoolinput(t){this.setEventHandler("toolinput",t)}get ontoolinputpartial(){return this.getEventHandler("toolinputpartial")}set ontoolinputpartial(t){this.setEventHandler("toolinputpartial",t)}get ontoolresult(){return this.getEventHandler("toolresult")}set ontoolresult(t){this.setEventHandler("toolresult",t)}get ontoolcancelled(){return this.getEventHandler("toolcancelled")}set ontoolcancelled(t){this.setEventHandler("toolcancelled",t)}get onhostcontextchanged(){return this.getEventHandler("hostcontextchanged")}set onhostcontextchanged(t){this.setEventHandler("hostcontextchanged",t)}_onteardown;get onteardown(){return this._onteardown}set onteardown(t){this.warnIfRequestHandlerReplaced("onteardown",this._onteardown,t),this._onteardown=t,this.replaceRequestHandler("ui/resource-teardown",{params:$C.shape.params,result:zC},(n,o)=>{if(!this._onteardown)throw Error("No onteardown handler set");return this._onteardown(n,o)})}_oncalltool;get oncalltool(){return this._oncalltool}set oncalltool(t){this.warnIfRequestHandlerReplaced("oncalltool",this._oncalltool,t),this._oncalltool=t,this.replaceRequestHandler("tools/call",(n,o)=>{if(!this._oncalltool)throw Error("No oncalltool handler set");return this._oncalltool(n.params,o)})}_onlisttools;get onlisttools(){return this._onlisttools}set onlisttools(t){this.warnIfRequestHandlerReplaced("onlisttools",this._onlisttools,t),this._onlisttools=t,this.replaceRequestHandler("tools/list",(n,o)=>{if(!this._onlisttools)throw Error("No onlisttools handler set");return this._onlisttools(n.params,o)})}assertCapabilityForMethod(t){switch(t){case"sampling/createMessage":if(!this._hostCapabilities?.sampling)throw Error(`Host does not support sampling (required for ${t})`);break}}assertRequestHandlerCapability(t){switch(t){case"tools/call":case"tools/list":if(!this._appCapabilities.tools)throw Error(`Client does not support tool capability (required for ${t})`);return;default:return}}assertNotificationCapability(t){}async callServerTool(t,n){if(this._assertInitialized("callServerTool"),typeof t=="string")throw Error(`callServerTool() expects an object as its first argument, but received a string ("${t}"). Did you mean: callServerTool({ name: "${t}", arguments: { ... } })?`);return await this.request({method:"tools/call",params:t},{onprogress:()=>{},resetTimeoutOnProgress:!0,...n})}async readServerResource(t,n){return this._assertInitialized("readServerResource"),await this.request({method:"resources/read",params:t},n)}async listServerResources(t,n){return this._assertInitialized("listServerResources"),await this.request({method:"resources/list",params:t},n)}async createSamplingMessage(t,n){return this._assertInitialized("createSamplingMessage"),await this.request({method:"sampling/createMessage",params:t},n)}sendMessage(t,n){return this._assertInitialized("sendMessage"),this.request({method:"ui/message",params:t},gC,n)}sendLog(t){return this.notification({method:"notifications/message",params:t})}updateModelContext(t,n){return this._assertInitialized("updateModelContext"),this.request({method:"ui/update-model-context",params:t},Or,n)}openLink(t,n){return this._assertInitialized("openLink"),this.request({method:"ui/open-link",params:t},fC,n)}sendOpenLink=this.openLink;downloadFile(t,n){return this._assertInitialized("downloadFile"),this.request({method:"ui/download-file",params:t},hC,n)}requestTeardown(t={}){return this.notification({method:"ui/notifications/request-teardown",params:t})}requestDisplayMode(t,n){return this._assertInitialized("requestDisplayMode"),this.request({method:"ui/request-display-mode",params:t},xC,n)}sendSizeChanged(t){return this.notification({method:"ui/notifications/size-changed",params:t})}setupSizeChangedNotifications(){let t=!1,n=0,o=0,r=()=>{t||(t=!0,requestAnimationFrame(()=>{t=!1;let a=document.documentElement,s=a.style.height;a.style.height="max-content";let c=Math.ceil(a.getBoundingClientRect().height);a.style.height=s;let l=Math.ceil(window.innerWidth);(l!==n||c!==o)&&(n=l,o=c,this.sendSizeChanged({width:l,height:c}))}))};r();let i=new ResizeObserver(r);return i.observe(document.documentElement),i.observe(document.body),()=>i.disconnect()}async connect(t=new Dv(window.parent,window.parent),n){if(this.transport)throw Error("App is already connected. Call close() before connecting again.");this._initializedSent=!1;try{await super.connect(t);let o=await this.request({method:"ui/initialize",params:{appCapabilities:this._appCapabilities,appInfo:this._appInfo,protocolVersion:lC}},TC,n);if(o===void 0)throw Error(`Server sent invalid initialize result: ${o}`);this._hostCapabilities=o.hostCapabilities,this._hostInfo=o.hostInfo,this._hostContext=o.hostContext,await this.notification({method:"ui/notifications/initialized"}),this._initializedSent=!0,this.options?.autoResize&&this.setupSizeChangedNotifications()}catch(o){throw this.close(),o}}};var fz={en:{loading:"Loading Codex Router...",expandTip:"Expand details",compactTip:"Compact view (quick look)",langSwitchTip:"Switch language (EN / VI)",refresh:"Refresh",updatedAtTip:"Updated at ",accountLabel:"Account: ",planLabel:"Plan: ",accountApiKey:"Signed in via API Key",accountSignedIn:"Signed in",accountNotSignedIn:"Not signed in",accountMissing:"Codex CLI not installed",dayUnit:"d",hourUnit:"h",minUnit:"m",notStarted:"not started yet",alreadyReset:"reset",resetsIn:"resets in",win5h:"5 hours",win5hShort:"5h",winWeek:"Week",winWeekShort:"Week",winHoursSuffix:"h",winMinsSuffix:"m",group3p:"3rd-party (3P)",groupOther:"Other",leftPrefix:"",leftSuffix:"% left",badgeMissing:"Codex missing",badgeLogin:"Not signed in",badgeOff:"Off",badgeAuto:"Auto-paused",badgeOn:"On",sectionSession:"Active Conversation",sessionAutoHint:"Automatically follows the most recently active chat.",sessionEmpty:"No conversations recorded yet. Send a message to the agent to detect it.",alertMissingHtml:"Command <code>codex</code> not found in PATH. Install via <code>npm i -g @openai/codex</code> and restart the IDE.",alertLoginHtml:"Codex is not signed in. Click <strong>Login</strong> below or run <code>codex login</code> in terminal.",alertAutoPrefix:"Codex is auto-paused because 5h quota is \u2264 ",alertAutoMid:'%. Turn off "Auto-pause \u2264 ',alertAutoSuffix:'%" to keep using it.',alertOff:"Codex delegation is disabled for all conversations. Antigravity will handle all tasks.",alertWriteHtml:"Write mode is ON for this conversation: Codex may edit project files (the agent will review <code>git diff</code> afterwards).",codexQuotaLowPrefix:"Codex quota running low (lowest window at ",codexQuotaLowSuffix:"%)",codexQuotaTip:"Codex Quota",agyQuotaLowPrefix:"Antigravity quota running low (lowest window at ",agyQuotaLowSuffix:"%)",agyQuotaTip:"Antigravity Quota",authSigningIn:"Signing in...",authSigningOut:"Signing out...",logoutTip:"Sign out of Codex CLI account",loginTip:"Sign in to Codex CLI via browser",resetCountZeroTip:"Banked quota resets: 0 (no resets available)",resetCountAvailPrefix:"Banked quota resets: ",resetCountAvailSuffix:`
-Click to use 1 reset credit to clear Codex quota.`,resetConfirmTitle:"Reset Codex Quota?",resetConfirmBodyPrefix:"Use 1 banked reset credit to reset your Codex quota? (",resetConfirmBodySuffix:" remaining in bank)",resetConfirmBtn:"Confirm Reset",resetBusy:"Resetting...",authWaiting:"Waiting for Codex sign-in in browser...",copyLink:"Copy link",openBrowser:"Open browser",fetchingLink:"Fetching login link...",cancel:"Cancel",codexNoData:"No quota data yet (run Codex once on this machine to populate).",agyNoData:"Could not read Antigravity quota.",runningPrefix:"Running: ",noCallsPrefix:"No Codex calls yet",noCallsSession:" in this conversation.",noCallsAll:".",colModel:"Model",colFresh:"Fresh",colCache:"Cache",colCalls:"Calls",rowTotal:"Total",freshFormula:"Fresh = max(0, input \u2212 cached) + output.",sectionSwitches:"Control Switches",swOffName:"Codex On / Off",swOffSub:"Applies to all conversations",swOffTip:"Toggle Codex delegation globally",swPriorityName:"Codex Priority",swPrioritySub:"Per chat \xB7 includes hard tasks",swScopeCustom:"Custom",swScopeDefault:"Default",swPriorityTip:"Inject Codex priority reminder",swPriorityDefaultLabel:"Default",swPriorityDefaultTip:"Always enable Codex Priority for new conversations (from the very first message)",swGuardPrefix:"Auto-pause \u2264 ",swGuardSub:"Global \xB7 reserve 5h quota",swGuardTip:"Auto-pause when 5h quota is low",swModeWrite:"Mode: Write",swModeRead:"Mode: Read",swModeSub:"Per conversation \xB7 read-only by default",swModeTip:"Allow Codex to edit project files",swWriteDefaultLabel:"Default",swWriteDefaultTip:"Always enable Write mode for new conversations (from the very first message)",sectionTokens:"Codex Tokens",tabSession:"Chat",tabAll:"All"},vi:{loading:"\u0110ang t\u1EA3i d\u1EEF li\u1EC7u Codex Router...",expandTip:"M\u1EDF r\u1ED9ng chi ti\u1EBFt",compactTip:"Thu g\u1ECDn (xem nhanh)",langSwitchTip:"\u0110\u1ED5i ng\xF4n ng\u1EEF (EN / VI)",refresh:"L\xE0m m\u1EDBi",updatedAtTip:"C\u1EADp nh\u1EADt l\xFAc ",accountLabel:"T\xE0i kho\u1EA3n: ",planLabel:"G\xF3i: ",accountApiKey:"\u0110\u0103ng nh\u1EADp b\u1EB1ng API Key",accountSignedIn:"\u0110\xE3 \u0111\u0103ng nh\u1EADp",accountNotSignedIn:"Ch\u01B0a \u0111\u0103ng nh\u1EADp",accountMissing:"Ch\u01B0a c\xE0i Codex CLI",dayUnit:" ng\xE0y",hourUnit:"g",minUnit:"p",notStarted:"ch\u01B0a b\u1EAFt \u0111\u1EA7u t\xEDnh",alreadyReset:"\u0111\xE3 \u0111\u1EB7t l\u1EA1i",resetsIn:"\u0111\u1EB7t l\u1EA1i sau",win5h:"5 gi\u1EDD",win5hShort:"5h",winWeek:"Tu\u1EA7n",winWeekShort:"Tu\u1EA7n",winHoursSuffix:" gi\u1EDD",winMinsSuffix:" ph\xFAt",group3p:"Model b\xEAn th\u1EE9 3 (3P)",groupOther:"Kh\xE1c",leftPrefix:"c\xF2n ",leftSuffix:"%",badgeMissing:"ch\u01B0a c\xE0i Codex",badgeLogin:"ch\u01B0a \u0111\u0103ng nh\u1EADp",badgeOff:"T\u1EAFt",badgeAuto:"T\u1EF1 t\u1EA1m d\u1EEBng",badgeOn:"B\u1EADt",sectionSession:"H\u1ED9i tho\u1EA1i \u0111ang ch\u1ECDn",sessionAutoHint:"T\u1EF1 \u0111\u1ED9ng ch\u1ECDn cu\u1ED9c tr\xF2 chuy\u1EC7n v\u1EEBa ho\u1EA1t \u0111\u1ED9ng g\u1EA7n nh\u1EA5t.",sessionEmpty:"Ch\u01B0a ghi nh\u1EADn h\u1ED9i tho\u1EA1i n\xE0o. H\xE3y g\u1EEDi 1 tin nh\u1EAFn cho agent \u0111\u1EC3 t\u1EF1 nh\u1EADn di\u1EC7n.",alertMissingHtml:"Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh <code>codex</code> trong PATH. C\xE0i b\u1EB1ng <code>npm i -g @openai/codex</code> r\u1ED3i kh\u1EDFi \u0111\u1ED9ng l\u1EA1i IDE.",alertLoginHtml:"Codex ch\u01B0a \u0111\u0103ng nh\u1EADp. B\u1EA5m n\xFAt <strong>Login</strong> b\xEAn d\u01B0\u1EDBi ho\u1EB7c ch\u1EA1y <code>codex login</code> trong terminal.",alertAutoPrefix:"Codex \u0111ang t\u1EF1 t\u1EA1m d\u1EEBng v\xEC h\u1EA1n m\u1EE9c 5 gi\u1EDD c\xF2n \u2264 ",alertAutoMid:'%. T\u1EAFt c\xF4ng t\u1EAFc "T\u1EF1 t\u1EAFt \u2264 ',alertAutoSuffix:'%" n\u1EBFu b\u1EA1n v\u1EABn mu\u1ED1n d\xF9ng ti\u1EBFp.',alertOff:"\u0110\xE3 t\u1EAFt giao vi\u1EC7c cho Codex \u1EDF m\u1ECDi h\u1ED9i tho\u1EA1i. Antigravity s\u1EBD t\u1EF1 l\xE0m to\xE0n b\u1ED9 c\xF4ng vi\u1EC7c.",alertWriteHtml:"Ch\u1EBF \u0111\u1ED9 S\u1EEDa \u0111ang B\u1EACT cho h\u1ED9i tho\u1EA1i n\xE0y: Codex \u0111\u01B0\u1EE3c ph\xE9p s\u1EEDa file trong th\u01B0 m\u1EE5c d\u1EF1 \xE1n (agent s\u1EBD ki\u1EC3m tra <code>git diff</code> sau khi giao).",codexQuotaLowPrefix:"Quota Codex s\u1EAFp h\u1EBFt (m\u1ED1c th\u1EA5p nh\u1EA5t c\xF2n ",codexQuotaLowSuffix:"%)",codexQuotaTip:"Quota Codex",agyQuotaLowPrefix:"Quota Antigravity s\u1EAFp h\u1EBFt (m\u1ED1c th\u1EA5p nh\u1EA5t c\xF2n ",agyQuotaLowSuffix:"%)",agyQuotaTip:"Quota Antigravity",authSigningIn:"\u0110ang \u0111\u0103ng nh\u1EADp...",authSigningOut:"\u0110ang tho\xE1t...",logoutTip:"\u0110\u0103ng xu\u1EA5t t\xE0i kho\u1EA3n Codex CLI",loginTip:"\u0110\u0103ng nh\u1EADp Codex CLI qua tr\xECnh duy\u1EC7t",resetCountZeroTip:"L\u01B0\u1EE3t reset quota trong kho: 0 (ch\u01B0a c\xF3 l\u01B0\u1EE3t n\xE0o)",resetCountAvailPrefix:"L\u01B0\u1EE3t reset quota trong kho: ",resetCountAvailSuffix:`
-B\u1EA5m \u0111\u1EC3 d\xF9ng 1 l\u01B0\u1EE3t reset l\xE0m m\u1EDBi quota Codex.`,resetConfirmTitle:"Reset quota Codex?",resetConfirmBodyPrefix:"S\u1EED d\u1EE5ng 1 l\u01B0\u1EE3t reset trong kho \u0111\u1EC3 l\xE0m m\u1EDBi quota Codex? (C\xF2n ",resetConfirmBodySuffix:" l\u01B0\u1EE3t)",resetConfirmBtn:"X\xE1c nh\u1EADn reset",resetBusy:"\u0110ang reset...",authWaiting:"\u0110ang ch\u1EDD \u0111\u0103ng nh\u1EADp Codex tr\xEAn tr\xECnh duy\u1EC7t...",copyLink:"Copy link",openBrowser:"M\u1EDF tr\xECnh duy\u1EC7t",fetchingLink:"\u0110ang l\u1EA5y link \u0111\u0103ng nh\u1EADp...",cancel:"Hu\u1EF7",codexNoData:"Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u (ch\u1EA1y Codex m\u1ED9t l\u1EA7n tr\xEAn m\xE1y n\xE0y l\xE0 c\xF3).",agyNoData:"Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity.",runningPrefix:"\u0110ang g\u1ECDi: ",noCallsPrefix:"Ch\u01B0a c\xF3 l\u1EA7n g\u1ECDi Codex n\xE0o",noCallsSession:" trong h\u1ED9i tho\u1EA1i n\xE0y.",noCallsAll:".",colModel:"Model",colFresh:"Token m\u1EDBi",colCache:"Cache",colCalls:"L\u1EA7n",rowTotal:"T\u1ED5ng",freshFormula:"Token m\u1EDBi = max(0, input \u2212 cached) + output.",sectionSwitches:"C\xF4ng t\u1EAFc \u0111i\u1EC1u khi\u1EC3n",swOffName:"Codex b\u1EADt / t\u1EAFt",swOffSub:"\xC1p d\u1EE5ng m\u1ECDi h\u1ED9i tho\u1EA1i",swOffTip:"B\u1EADt/t\u1EAFt giao vi\u1EC7c cho Codex",swPriorityName:"\u01AFu ti\xEAn Codex",swPrioritySub:"Theo h\u1ED9i tho\u1EA1i \xB7 giao c\u1EA3 vi\u1EC7c kh\xF3",swScopeCustom:"Ri\xEAng h\u1ED9i tho\u1EA1i",swScopeDefault:"Theo m\u1EB7c \u0111\u1ECBnh",swPriorityTip:"Ch\xE8n ghi ch\xFA \u01B0u ti\xEAn Codex",swPriorityDefaultLabel:"M\u1EB7c \u0111\u1ECBnh",swPriorityDefaultTip:"Lu\xF4n b\u1EADt \u01AFu ti\xEAn Codex cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",swGuardPrefix:"T\u1EF1 t\u1EAFt \u2264 ",swGuardSub:"M\u1ECDi h\u1ED9i tho\u1EA1i \xB7 gi\u1EEF ph\u1EA7n h\u1EA1n m\u1EE9c 5h",swGuardTip:"T\u1EF1 t\u1EA1m d\u1EEBng khi h\u1EA1n m\u1EE9c 5h th\u1EA5p",swModeWrite:"Ch\u1EBF \u0111\u1ED9: S\u1EEDa",swModeRead:"Ch\u1EBF \u0111\u1ED9: \u0110\u1ECDc",swModeSub:"Theo h\u1ED9i tho\u1EA1i \xB7 m\u1EB7c \u0111\u1ECBnh ch\u1EC9 \u0111\u1ECDc",swModeTip:"Cho ph\xE9p Codex s\u1EEDa file trong d\u1EF1 \xE1n",swWriteDefaultLabel:"M\u1EB7c \u0111\u1ECBnh",swWriteDefaultTip:"Lu\xF4n b\u1EADt Ch\u1EBF \u0111\u1ED9 S\u1EEDa cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",sectionTokens:"Token Codex",tabSession:"H\u1ED9i tho\u1EA1i",tabAll:"T\u1EA5t c\u1EA3"}};var ao=new qd({name:"Codex Router",version:"0.1.10"},{}),rt=null,oo="",Nc=0,Zv=!1,Vd=window.createPanel?window.createPanel(e=>{OC(e)},fz,window.__CODEX_LOGO__||"",window.__AGY_LOGO__||""):()=>{};function hz(e,t){if(t<Nc)return;let n=e;if(n&&n.structuredContent&&typeof n.structuredContent=="object"){let o=n.structuredContent,r=Array.isArray(o.sessions)?o.sessions:[];oo&&!r.some(i=>i?.conversationId===oo)&&(oo=""),rt=o,Vd(rt)}}async function Fv(e,t=!1){if(t&&Zv)return;let n=t?Nc:++Nc;t||(Zv=!0);try{let o={...e};o.sessionId===void 0&&oo&&(o.sessionId=oo),o.action==="refresh"&&rt&&Vd({...rt,refreshing:!0});let r=await ao.callServerTool({name:"codex_router_app_action",arguments:o});hz(r,n)}catch(o){!t&&n>=Nc&&rt&&Vd({...rt,refreshing:!1,notice:o instanceof Error?o.message:String(o)})}finally{t||(Zv=!1)}}async function OC(e){let t=String(e.type||"");if(t==="copyLoginUrl"){let o=typeof rt?.loginUrl=="string"?rt.loginUrl:"";if(o&&navigator.clipboard)try{if(await navigator.clipboard.writeText(o),rt){let r=rt.lang==="vi";Vd({...rt,notice:r?"\u0110\xE3 sao ch\xE9p link \u0111\u0103ng nh\u1EADp Codex v\xE0o clipboard.":"Copied Codex login link to clipboard."})}}catch{}return}if(t==="openLoginUrl"){let o=typeof rt?.loginUrl=="string"?rt.loginUrl:"";if(o)try{await ao.openLink({url:o})}catch{}return}t==="selectSession"&&typeof e.sessionId=="string"&&(oo=e.sessionId);let n={action:t};e.sessionId!==void 0&&(n.sessionId=e.sessionId),e.scope!==void 0&&(n.scope=e.scope),e.lang!==void 0&&(n.lang=e.lang),e.card!==void 0&&(n.card=e.card),e.compact!==void 0&&(n.compact=e.compact),e.accountId!==void 0&&(n.accountId=e.accountId),await Fv(n,!1)}ao.ontoolresult=e=>{hz(e,Nc)};ao.onhostcontextchanged=e=>{e?.theme&&qv(e.theme),e?.styles?.variables&&Vv(e.styles.variables)};(async()=>{await ao.connect();let e=ao.getHostContext();e?.theme&&qv(e.theme),e?.styles?.variables&&Vv(e.styles.variables),rt||await Fv({action:"getState"},!0),setInterval(()=>{Fv({action:"getState"},!0)},4e3)})();})();
+Click to use 1 reset credit to clear Codex quota.`,resetConfirmTitle:"Reset Codex Quota?",resetConfirmBodyPrefix:"Use 1 banked reset credit to reset your Codex quota? (",resetConfirmBodySuffix:" remaining in bank)",resetConfirmBtn:"Confirm Reset",resetBusy:"Resetting...",authWaiting:"Waiting for Codex sign-in in browser...",copyLink:"Copy link",openBrowser:"Open browser",fetchingLink:"Fetching login link...",cancel:"Cancel",codexNoData:"No quota data yet (run Codex once on this machine to populate).",agyNoData:"Could not read Antigravity quota.",runningPrefix:"Running: ",noCallsPrefix:"No Codex calls yet",noCallsSession:" in this conversation.",noCallsAll:".",colModel:"Model",colFresh:"Fresh",colCache:"Cache",colCalls:"Calls",rowTotal:"Total",freshFormula:"Fresh = max(0, input \u2212 cached) + output.",sectionSwitches:"Codex Control Switches",swOffName:"On / Off",swOffSub:"Applies to all conversations",swOffTip:"Toggle Codex delegation globally",swPriorityName:"Priority",swPrioritySub:"Per chat \xB7 includes hard tasks",swScopeCustom:"Custom",swScopeDefault:"Default",swPriorityTip:"Inject Codex priority reminder",swPriorityDefaultLabel:"Default",swPriorityDefaultTip:"Always enable Codex Priority for new conversations (from the very first message)",swGuardPrefix:"Keep ",swGuardSub:"Global \xB7 reserve 5h quota",swGuardTip:"Auto-pause when 5h quota is low",swModeWrite:"Write",swModeRead:"Read-only",swModeSub:"Per conversation \xB7 read-only by default",swModeTip:"Allow Codex to edit project files",swWriteDefaultLabel:"Default",swWriteDefaultTip:"Always enable Write mode for new conversations (from the very first message)",sectionTokens:"Codex Tokens",tabSession:"Chat",tabAll:"All"},vi:{loading:"\u0110ang t\u1EA3i d\u1EEF li\u1EC7u Codex Router...",expandTip:"M\u1EDF r\u1ED9ng chi ti\u1EBFt",compactTip:"Thu g\u1ECDn (xem nhanh)",langSwitchTip:"\u0110\u1ED5i ng\xF4n ng\u1EEF (EN / VI)",refresh:"L\xE0m m\u1EDBi",updatedAtTip:"C\u1EADp nh\u1EADt l\xFAc ",accountLabel:"T\xE0i kho\u1EA3n: ",planLabel:"G\xF3i: ",accountApiKey:"\u0110\u0103ng nh\u1EADp b\u1EB1ng API Key",accountSignedIn:"\u0110\xE3 \u0111\u0103ng nh\u1EADp",accountNotSignedIn:"Ch\u01B0a \u0111\u0103ng nh\u1EADp",accountMissing:"Ch\u01B0a c\xE0i Codex CLI",dayUnit:" ng\xE0y",hourUnit:"g",minUnit:"p",notStarted:"ch\u01B0a b\u1EAFt \u0111\u1EA7u t\xEDnh",alreadyReset:"\u0111\xE3 \u0111\u1EB7t l\u1EA1i",resetsIn:"\u0111\u1EB7t l\u1EA1i sau",win5h:"5 gi\u1EDD",win5hShort:"5h",winWeek:"Tu\u1EA7n",winWeekShort:"Tu\u1EA7n",winHoursSuffix:" gi\u1EDD",winMinsSuffix:" ph\xFAt",group3p:"Model b\xEAn th\u1EE9 3 (3P)",groupOther:"Kh\xE1c",leftPrefix:"c\xF2n ",leftSuffix:"%",badgeMissing:"ch\u01B0a c\xE0i Codex",badgeLogin:"ch\u01B0a \u0111\u0103ng nh\u1EADp",badgeOff:"T\u1EAFt",badgeAuto:"T\u1EF1 t\u1EA1m d\u1EEBng",badgeOn:"B\u1EADt",sectionSession:"H\u1ED9i tho\u1EA1i \u0111ang ch\u1ECDn",sessionAutoHint:"T\u1EF1 \u0111\u1ED9ng ch\u1ECDn cu\u1ED9c tr\xF2 chuy\u1EC7n v\u1EEBa ho\u1EA1t \u0111\u1ED9ng g\u1EA7n nh\u1EA5t.",sessionEmpty:"Ch\u01B0a ghi nh\u1EADn h\u1ED9i tho\u1EA1i n\xE0o. H\xE3y g\u1EEDi 1 tin nh\u1EAFn cho agent \u0111\u1EC3 t\u1EF1 nh\u1EADn di\u1EC7n.",alertMissingHtml:"Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh <code>codex</code> trong PATH. C\xE0i b\u1EB1ng <code>npm i -g @openai/codex</code> r\u1ED3i kh\u1EDFi \u0111\u1ED9ng l\u1EA1i IDE.",alertLoginHtml:"Codex ch\u01B0a \u0111\u0103ng nh\u1EADp. B\u1EA5m n\xFAt <strong>Login</strong> b\xEAn d\u01B0\u1EDBi ho\u1EB7c ch\u1EA1y <code>codex login</code> trong terminal.",alertAutoPrefix:"Codex \u0111ang t\u1EF1 t\u1EA1m d\u1EEBng v\xEC h\u1EA1n m\u1EE9c 5 gi\u1EDD c\xF2n \u2264 ",alertAutoMid:'%. T\u1EAFt c\xF4ng t\u1EAFc "T\u1EF1 t\u1EAFt \u2264 ',alertAutoSuffix:'%" n\u1EBFu b\u1EA1n v\u1EABn mu\u1ED1n d\xF9ng ti\u1EBFp.',alertOff:"\u0110\xE3 t\u1EAFt giao vi\u1EC7c cho Codex \u1EDF m\u1ECDi h\u1ED9i tho\u1EA1i. Antigravity s\u1EBD t\u1EF1 l\xE0m to\xE0n b\u1ED9 c\xF4ng vi\u1EC7c.",alertWriteHtml:"Ch\u1EBF \u0111\u1ED9 S\u1EEDa \u0111ang B\u1EACT cho h\u1ED9i tho\u1EA1i n\xE0y: Codex \u0111\u01B0\u1EE3c ph\xE9p s\u1EEDa file trong th\u01B0 m\u1EE5c d\u1EF1 \xE1n (agent s\u1EBD ki\u1EC3m tra <code>git diff</code> sau khi giao).",codexQuotaLowPrefix:"Quota Codex s\u1EAFp h\u1EBFt (m\u1ED1c th\u1EA5p nh\u1EA5t c\xF2n ",codexQuotaLowSuffix:"%)",codexQuotaTip:"Quota Codex",agyQuotaLowPrefix:"Quota Antigravity s\u1EAFp h\u1EBFt (m\u1ED1c th\u1EA5p nh\u1EA5t c\xF2n ",agyQuotaLowSuffix:"%)",agyQuotaTip:"Quota Antigravity",authSigningIn:"\u0110ang \u0111\u0103ng nh\u1EADp...",authSigningOut:"\u0110ang tho\xE1t...",logoutTip:"\u0110\u0103ng xu\u1EA5t t\xE0i kho\u1EA3n Codex CLI",loginTip:"\u0110\u0103ng nh\u1EADp Codex CLI qua tr\xECnh duy\u1EC7t",resetCountZeroTip:"L\u01B0\u1EE3t reset quota trong kho: 0 (ch\u01B0a c\xF3 l\u01B0\u1EE3t n\xE0o)",resetCountAvailPrefix:"L\u01B0\u1EE3t reset quota trong kho: ",resetCountAvailSuffix:`
+B\u1EA5m \u0111\u1EC3 d\xF9ng 1 l\u01B0\u1EE3t reset l\xE0m m\u1EDBi quota Codex.`,resetConfirmTitle:"Reset quota Codex?",resetConfirmBodyPrefix:"S\u1EED d\u1EE5ng 1 l\u01B0\u1EE3t reset trong kho \u0111\u1EC3 l\xE0m m\u1EDBi quota Codex? (C\xF2n ",resetConfirmBodySuffix:" l\u01B0\u1EE3t)",resetConfirmBtn:"X\xE1c nh\u1EADn reset",resetBusy:"\u0110ang reset...",authWaiting:"\u0110ang ch\u1EDD \u0111\u0103ng nh\u1EADp Codex tr\xEAn tr\xECnh duy\u1EC7t...",copyLink:"Copy link",openBrowser:"M\u1EDF tr\xECnh duy\u1EC7t",fetchingLink:"\u0110ang l\u1EA5y link \u0111\u0103ng nh\u1EADp...",cancel:"Hu\u1EF7",codexNoData:"Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u (ch\u1EA1y Codex m\u1ED9t l\u1EA7n tr\xEAn m\xE1y n\xE0y l\xE0 c\xF3).",agyNoData:"Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity.",runningPrefix:"\u0110ang g\u1ECDi: ",noCallsPrefix:"Ch\u01B0a c\xF3 l\u1EA7n g\u1ECDi Codex n\xE0o",noCallsSession:" trong h\u1ED9i tho\u1EA1i n\xE0y.",noCallsAll:".",colModel:"Model",colFresh:"Token m\u1EDBi",colCache:"Cache",colCalls:"L\u1EA7n",rowTotal:"T\u1ED5ng",freshFormula:"Token m\u1EDBi = max(0, input \u2212 cached) + output.",sectionSwitches:"C\xF4ng t\u1EAFc \u0111i\u1EC1u khi\u1EC3n Codex",swOffName:"B\u1EADt / t\u1EAFt",swOffSub:"\xC1p d\u1EE5ng m\u1ECDi h\u1ED9i tho\u1EA1i",swOffTip:"B\u1EADt/t\u1EAFt giao vi\u1EC7c cho Codex",swPriorityName:"\u01AFu ti\xEAn",swPrioritySub:"Theo h\u1ED9i tho\u1EA1i \xB7 giao c\u1EA3 vi\u1EC7c kh\xF3",swScopeCustom:"Ri\xEAng h\u1ED9i tho\u1EA1i",swScopeDefault:"Theo m\u1EB7c \u0111\u1ECBnh",swPriorityTip:"Ch\xE8n ghi ch\xFA \u01B0u ti\xEAn Codex",swPriorityDefaultLabel:"M\u1EB7c \u0111\u1ECBnh",swPriorityDefaultTip:"Lu\xF4n b\u1EADt \u01AFu ti\xEAn Codex cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",swGuardPrefix:"Gi\u1EEF ",swGuardSub:"M\u1ECDi h\u1ED9i tho\u1EA1i \xB7 gi\u1EEF ph\u1EA7n h\u1EA1n m\u1EE9c 5h",swGuardTip:"T\u1EF1 t\u1EA1m d\u1EEBng khi h\u1EA1n m\u1EE9c 5h th\u1EA5p",swModeWrite:"Cho s\u1EEDa",swModeRead:"Ch\u1EC9 \u0111\u1ECDc",swModeSub:"Theo h\u1ED9i tho\u1EA1i \xB7 m\u1EB7c \u0111\u1ECBnh ch\u1EC9 \u0111\u1ECDc",swModeTip:"Cho ph\xE9p Codex s\u1EEDa file trong d\u1EF1 \xE1n",swWriteDefaultLabel:"M\u1EB7c \u0111\u1ECBnh",swWriteDefaultTip:"Lu\xF4n b\u1EADt Ch\u1EBF \u0111\u1ED9 S\u1EEDa cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",sectionTokens:"Token Codex",tabSession:"H\u1ED9i tho\u1EA1i",tabAll:"T\u1EA5t c\u1EA3"}};var ao=new qd({name:"Codex Router",version:"0.1.10"},{}),rt=null,oo="",Nc=0,Zv=!1,Vd=window.createPanel?window.createPanel(e=>{OC(e)},fz,window.__CODEX_LOGO__||"",window.__AGY_LOGO__||""):()=>{};function hz(e,t){if(t<Nc)return;let n=e;if(n&&n.structuredContent&&typeof n.structuredContent=="object"){let o=n.structuredContent,r=Array.isArray(o.sessions)?o.sessions:[];oo&&!r.some(i=>i?.conversationId===oo)&&(oo=""),rt=o,Vd(rt)}}async function Fv(e,t=!1){if(t&&Zv)return;let n=t?Nc:++Nc;t||(Zv=!0);try{let o={...e};o.sessionId===void 0&&oo&&(o.sessionId=oo),o.action==="refresh"&&rt&&Vd({...rt,refreshing:!0});let r=await ao.callServerTool({name:"codex_router_app_action",arguments:o});hz(r,n)}catch(o){!t&&n>=Nc&&rt&&Vd({...rt,refreshing:!1,notice:o instanceof Error?o.message:String(o)})}finally{t||(Zv=!1)}}async function OC(e){let t=String(e.type||"");if(t==="copyLoginUrl"){let o=typeof rt?.loginUrl=="string"?rt.loginUrl:"";if(o&&navigator.clipboard)try{if(await navigator.clipboard.writeText(o),rt){let r=rt.lang==="vi";Vd({...rt,notice:r?"\u0110\xE3 sao ch\xE9p link \u0111\u0103ng nh\u1EADp Codex v\xE0o clipboard.":"Copied Codex login link to clipboard."})}}catch{}return}if(t==="openLoginUrl"){let o=typeof rt?.loginUrl=="string"?rt.loginUrl:"";if(o)try{await ao.openLink({url:o})}catch{}return}t==="selectSession"&&typeof e.sessionId=="string"&&(oo=e.sessionId);let n={action:t};e.sessionId!==void 0&&(n.sessionId=e.sessionId),e.scope!==void 0&&(n.scope=e.scope),e.lang!==void 0&&(n.lang=e.lang),e.card!==void 0&&(n.card=e.card),e.compact!==void 0&&(n.compact=e.compact),e.accountId!==void 0&&(n.accountId=e.accountId),await Fv(n,!1)}ao.ontoolresult=e=>{hz(e,Nc)};ao.onhostcontextchanged=e=>{e?.theme&&qv(e.theme),e?.styles?.variables&&Vv(e.styles.variables)};(async()=>{await ao.connect();let e=ao.getHostContext();e?.theme&&qv(e.theme),e?.styles?.variables&&Vv(e.styles.variables),rt||await Fv({action:"getState"},!0),setInterval(()=>{Fv({action:"getState"},!0)},4e3)})();})();
 /*! Bundled license information:
 
 @modelcontextprotocol/client/dist/src-CeKsbNLO.mjs:

@@ -444,6 +444,18 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       color: var(--cr-red);
       border-color: var(--cr-red);
     }
+    .mini-btn.mini-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+    .mini-btn.mini-icon svg {
+      width: 12px;
+      height: 12px;
+      display: block;
+    }
     .auth-box {
       margin-bottom: 8px;
       padding: 6px 8px;
@@ -483,22 +495,31 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     }
     .muted { color: var(--cr-muted); font-size: 11px; }
     .mt-4 { margin-top: 4px; }
+    .switch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+      gap: 2px 14px;
+    }
     .switch-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 6px 0;
+      gap: 4px;
+      padding: 4px 0;
       border-bottom: 1px solid rgba(128,128,128,0.12);
+      min-width: 0;
     }
-    .switch-row:last-child { border-bottom: none; padding-bottom: 0; }
     .switch-label {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       min-width: 0;
     }
-    .switch-name { font-weight: 500; font-size: 12px; }
+    .switch-name {
+      font-weight: 500;
+      font-size: 12px;
+      white-space: nowrap;
+    }
     .warn-icon {
       display: inline-flex;
       align-items: center;
@@ -515,38 +536,51 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     .switch-controls {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
+    .info-dot.warn-active {
+      color: var(--cr-yellow);
+      border-color: var(--cr-yellow);
+      background: rgba(210, 153, 34, 0.16);
+      opacity: 1;
+    }
     .default-btn {
-      font-size: 10px;
-      padding: 2px 6px;
-      border-radius: 999px;
-      border: 1px solid var(--cr-border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border: none;
       background: transparent;
       color: var(--cr-muted);
+      opacity: 0.45;
       cursor: pointer;
-      white-space: nowrap;
-      transition: border-color 0.15s, color 0.15s, background 0.15s;
+      flex-shrink: 0;
+      transition: color 0.15s, opacity 0.15s;
+    }
+    .default-btn svg {
+      width: 12px;
+      height: 12px;
+      display: block;
     }
     .default-btn:hover {
       color: var(--cr-fg);
-      border-color: var(--cr-muted);
+      opacity: 0.9;
     }
     .default-btn.on {
       color: var(--cr-green);
-      border-color: rgba(63, 185, 80, 0.6);
-      background: rgba(63, 185, 80, 0.14);
+      opacity: 1;
     }
     .default-btn.warn.on {
       color: var(--cr-yellow);
-      border-color: rgba(210, 153, 34, 0.65);
-      background: rgba(210, 153, 34, 0.14);
+      opacity: 1;
     }
     .toggle {
       position: relative;
-      width: 36px;
-      height: 20px;
+      width: 30px;
+      height: 17px;
       border-radius: 999px;
       border: 1px solid var(--cr-border);
       background: rgba(128,128,128,0.28);
@@ -560,8 +594,8 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       position: absolute;
       top: 2px;
       left: 2px;
-      width: 14px;
-      height: 14px;
+      width: 11px;
+      height: 11px;
       border-radius: 50%;
       background: #fff;
       transition: transform 0.15s ease;
@@ -570,7 +604,7 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       background: var(--cr-green);
       border-color: var(--cr-green);
     }
-    .toggle.on::after { transform: translateX(16px); }
+    .toggle.on::after { transform: translateX(13px); }
     .toggle.warn.on {
       background: var(--cr-yellow);
       border-color: var(--cr-yellow);
@@ -832,6 +866,12 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       opacity: 1;
       visibility: visible;
     }
+    .cr-tip-warn {
+      color: var(--cr-yellow);
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(210, 153, 34, 0.35);
+    }
     html[data-theme="light"] .cr-tip,
     body.vscode-light .cr-tip {
       background: #1f242d;
@@ -848,7 +888,9 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     const PLUS_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>';
     const LOCK_OPEN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5"/><path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 4.7-1.2"/></svg>';
     const LOCK_CLOSED_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5"/><path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3"/></svg>';
-    const WARN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.15 2.6a1 1 0 0 1 1.7 0l5.45 9.4a1 1 0 0 1-.85 1.5H2.55a1 1 0 0 1-.85-1.5z"/><path d="M8 6.2v3.1"/><circle cx="8" cy="11.4" r="0.6" fill="currentColor" stroke="none"/></svg>';
+    const PIN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.8 2.2l4 4-1.3 1.3-1-.2-2.6 2.6.2 1.6-1.2 1.2-2.3-2.3-3.1 3.1-.5-.5 3.1-3.1-2.3-2.3 1.2-1.2 1.6.2 2.6-2.6-.2-1z"/></svg>';
+    const LOGIN_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5h2.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10"/><path d="M6.8 5.2L9.6 8l-2.8 2.8"/><path d="M9.6 8H2.5"/></svg>';
+    const LOGOUT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6"/><path d="M10.5 5.2L13.3 8l-2.8 2.8"/><path d="M13.3 8H6.2"/></svg>';
     const CLOCK_SVG = '<svg class="meta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>';
     let resetConfirmAccountId = '';
     let lastRenderedData = null;
@@ -982,10 +1024,22 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
     }
     function showTip(target) {
       const text = target && target.getAttribute('data-tip');
-      if (!text) { hideTip(); return; }
+      const warnText = target && target.getAttribute('data-tip-warn');
+      if (!text && !warnText) { hideTip(); return; }
       activeTipTarget = target;
       const el = ensureTipEl();
-      el.textContent = text;
+      el.textContent = '';
+      if (text) {
+        const mainDiv = document.createElement('div');
+        mainDiv.textContent = text;
+        el.appendChild(mainDiv);
+      }
+      if (warnText) {
+        const warnDiv = document.createElement('div');
+        warnDiv.className = 'cr-tip-warn';
+        warnDiv.textContent = warnText;
+        el.appendChild(warnDiv);
+      }
       el.classList.add('show');
       const pad = 8;
       const rect = target.getBoundingClientRect();
@@ -1162,10 +1216,10 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
               ? '<button class="mini-btn reset-count-btn" disabled>' + esc(t.resetBusy) + '</button>'
               : '<button class="mini-btn reset-count-btn' + (hasReset ? ' has-credit' : '') + '" data-reset-account="' + esc(slot.id) + '"' + (!hasReset ? ' disabled' : '') + ' title="' + esc(resetTip) + '">' + resetCount + '</button>';
             authBtnHtml =
-              '<button class="mini-btn danger" data-action="codexLogout" data-account-id="' + esc(slot.id) + '" title="' + esc(t.logoutTip) + '">Logout</button>' +
+              '<button class="mini-btn mini-icon danger" data-action="codexLogout" data-account-id="' + esc(slot.id) + '" title="' + esc(t.logoutTip) + '" aria-label="' + esc(t.logoutTip) + '">' + LOGOUT_SVG + '</button>' +
               resetBtnHtml;
           } else {
-            authBtnHtml = '<button class="mini-btn" data-action="codexLogin" data-account-id="' + esc(slot.id) + '" title="' + esc(t.loginTip) + '">Login</button>';
+            authBtnHtml = '<button class="mini-btn mini-icon" data-action="codexLogin" data-account-id="' + esc(slot.id) + '" title="' + esc(t.loginTip) + '" aria-label="' + esc(t.loginTip) + '">' + LOGIN_SVG + '</button>';
           }
           if (!slot.isDefault) {
             const rmTip = isVi ? 'Xoá hồ sơ ' + displayTag : 'Remove ' + displayTag;
@@ -1407,9 +1461,9 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
       const swWriteWarnInfo = isVi
         ? 'Cảnh báo: Chế độ Sửa đang BẬT cho hội thoại này.\\n• Codex được phép trực tiếp tạo và chỉnh sửa file trong thư mục dự án đang mở.\\n• Codex vẫn bị chặn xoá file, cài gói mới hoặc chạy git push/reset.\\n• Sau khi Codex sửa xong, agent chính sẽ rà soát lại git diff và kiểm tra build/test trước khi báo hoàn thành.'
         : 'Warning: Write mode is ON for this conversation.\\n• Codex is allowed to directly create and edit files inside the open project folder.\\n• Codex is still blocked from deleting files, installing packages, or running git push/reset.\\n• After Codex finishes, the main agent reviews git diff and verifies build/test before reporting done.';
-      const writeWarnIconHtml = (!isOff && data.writeOn)
-        ? '<span class="warn-icon" title="' + esc(swWriteWarnInfo) + '" aria-label="' + esc(swWriteWarnInfo) + '">' + WARN_SVG + '</span>'
-        : '';
+      const writeWarnActive = !isOff && data.writeOn;
+      const swModeDotCls = writeWarnActive ? 'info-dot warn-active' : 'info-dot';
+      const swModeWarnAttr = writeWarnActive ? ' data-tip-warn="' + esc(swWriteWarnInfo) + '"' : '';
 
       document.getElementById('root').innerHTML =
         '<div class="header">' +
@@ -1427,26 +1481,28 @@ export function renderPanelHtml(script: string, security?: { nonce: string; csp:
         '</div>' +
         '<div class="section">' +
           '<div class="section-title"><span>' + esc(t.sectionSwitches) + '</span></div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swOffName) + '</span><span class="info-dot" title="' + esc(swOffInfo) + '" aria-label="' + esc(swOffInfo) + '">!</span></div>' +
-            '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="' + esc(t.swOffTip) + '"></button>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="info-dot" title="' + esc(swPriorityInfo) + '" aria-label="' + esc(swPriorityInfo) + '">!</span></div>' +
-            '<div class="switch-controls">' +
-              '<button class="default-btn' + (data.priorityDefault ? ' on' : '') + '" data-action="togglePriorityDefault" title="' + esc(t.swPriorityDefaultTip) + '">' + esc(t.swPriorityDefaultLabel) + '</button>' +
-              '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
+          '<div class="switch-grid">' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(t.swOffName) + '</span><span class="info-dot" title="' + esc(swOffInfo) + '" aria-label="' + esc(swOffInfo) + '">!</span></div>' +
+              '<button class="toggle ' + (!isOff ? 'on' : '') + '" data-action="toggleOff" title="' + esc(t.swOffTip) + '"></button>' +
             '</div>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(t.swGuardPrefix + data.reservePercent + '%') + '</span><span class="info-dot" title="' + esc(swGuardInfo) + '" aria-label="' + esc(swGuardInfo) + '">!</span></div>' +
-            '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="' + esc(t.swGuardTip) + '"></button>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="info-dot" title="' + esc(swModeInfo) + '" aria-label="' + esc(swModeInfo) + '">!</span>' + writeWarnIconHtml + '</div>' +
-            '<div class="switch-controls">' +
-              '<button class="default-btn warn' + (data.writeDefault ? ' on' : '') + '" data-action="toggleWriteDefault" title="' + esc(t.swWriteDefaultTip) + '">' + esc(t.swWriteDefaultLabel) + '</button>' +
-              '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(t.swGuardPrefix + data.reservePercent + '%') + '</span><span class="info-dot" title="' + esc(swGuardInfo) + '" aria-label="' + esc(swGuardInfo) + '">!</span></div>' +
+              '<button class="toggle ' + (data.guardOn ? 'on' : '') + '" data-action="toggleGuard" title="' + esc(t.swGuardTip) + '"></button>' +
+            '</div>' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(t.swPriorityName) + '</span><span class="info-dot" title="' + esc(swPriorityInfo) + '" aria-label="' + esc(swPriorityInfo) + '">!</span></div>' +
+              '<div class="switch-controls">' +
+                '<button class="default-btn' + (data.priorityDefault ? ' on' : '') + '" data-action="togglePriorityDefault" title="' + esc(t.swPriorityDefaultTip) + '" aria-label="' + esc(t.swPriorityDefaultTip) + '">' + PIN_SVG + '</button>' +
+                '<button class="toggle ' + (data.priorityOn ? 'on' : '') + '" data-action="togglePriority"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swPriorityTip) + '"></button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="switch-row">' +
+              '<div class="switch-label"><span class="switch-name">' + esc(data.writeOn ? t.swModeWrite : t.swModeRead) + '</span><span class="' + swModeDotCls + '" title="' + esc(swModeInfo) + '"' + swModeWarnAttr + ' aria-label="' + esc(swModeInfo) + '">!</span></div>' +
+              '<div class="switch-controls">' +
+                '<button class="default-btn warn' + (data.writeDefault ? ' on' : '') + '" data-action="toggleWriteDefault" title="' + esc(t.swWriteDefaultTip) + '" aria-label="' + esc(t.swWriteDefaultTip) + '">' + PIN_SVG + '</button>' +
+                '<button class="toggle warn ' + (data.writeOn ? 'on' : '') + '" data-action="toggleWrite"' + (isOff || !hasSession ? ' disabled' : '') + ' title="' + esc(t.swModeTip) + '"></button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           switchAlerts +
