@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -33,6 +34,7 @@ export interface RecentSession {
 
 export interface RunningTask {
   id: string
+  pid?: number
   session: string
   tier: string
   model: string
@@ -575,4 +577,50 @@ export function readRunningTasks(): RunningTask[] {
   } catch {
     return []
   }
+}
+
+export function cancelRunningTaskById(runId: string): { ok: boolean; killed: boolean } {
+  if (!runId) return { ok: false, killed: false }
+  const list = readRunningTasks()
+  const target = list.find((t) => t.id === runId)
+  if (!target) return { ok: false, killed: false }
+  let killed = false
+  if (typeof target.pid === 'number' && Number.isInteger(target.pid) && target.pid > 0) {
+    try {
+      if (process.platform === 'win32') {
+        execFile('taskkill', ['/PID', String(target.pid), '/T', '/F'], { windowsHide: true }, () => {})
+      } else {
+        process.kill(target.pid, 'SIGTERM')
+      }
+      killed = true
+    } catch {
+      // process may already have exited
+    }
+  }
+  const next = list.filter((t) => t.id !== runId)
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    writeFileSync(RUNNING_PATH, JSON.stringify(next), 'utf8')
+  } catch {
+    // non-fatal
+  }
+  return { ok: true, killed }
+}
+
+export function setReservePercentConfig(pct: number): number {
+  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 20
+  let cur: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cur = parsed
+  } catch {
+    // start fresh
+  }
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    writeFileSync(CONFIG_PATH, JSON.stringify({ ...cur, reserve_percent: clamped }, null, 2) + '\n', 'utf8')
+  } catch {
+    // non-fatal
+  }
+  return clamped
 }

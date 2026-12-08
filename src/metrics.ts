@@ -559,6 +559,7 @@ export function readCodexLedgerByAccount() {
 
   const store = readCodexAccountsStore()
   const labelMap = new Map<string, string>()
+  labelMap.set('bee-api', 'Bee API')
   store.accounts.forEach((a, idx) => {
     const info = readCodexAccount(a.codexHome || undefined)
     const shortEmail = info.email ? info.email.split('@')[0] : ''

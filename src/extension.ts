@@ -2,7 +2,22 @@ import * as vscode from 'vscode'
 import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { HOST_STRINGS, Lang, resolveLang } from './i18n'
+import { HOST_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
+import {
+  BeeAccountInfo,
+  BeeTestResult,
+  addBeeModel,
+  clearBeeApiKey,
+  fetchBeeAccountInfo,
+  fetchBeeCatalogModels,
+  readBeeApiConfig,
+  removeBeeModel,
+  selectBeeModel,
+  setBeeApiMode,
+  testBeeApiConnection,
+  toPublicBeeState,
+  updateBeeApiSettings,
+} from './bee-api'
 import { logActivity, shortId } from './logger'
 import {
   AgyLimits,
@@ -26,6 +41,7 @@ import {
   RunningTask,
   addCodexAccount,
   applyGuardMulti,
+  cancelRunningTaskById,
   leftPct,
   readCodexAccountsStore,
   readGuardOn,
@@ -41,6 +57,7 @@ import {
   removeCodexAccount,
   saveRouterConfig,
   setActiveCodexAccount,
+  setReservePercentConfig,
   toggleCodexAccountLock,
   toggleGuard,
   toggleOff,
@@ -63,6 +80,9 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private watchDebounce?: NodeJS.Timeout
 
   private codexStatus: CodexCliStatus = 'unknown'
+  private beeAccount?: BeeAccountInfo
+  private beeCatalog: string[] = []
+  private beeTestResult?: BeeTestResult
   private codexAccount: CodexAccountInfo = {}
   private codexLimits: CodexLimits = { at: 0, plan: '' }
   private codexAccounts: CodexAccountSlot[] = []
@@ -245,12 +265,15 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
 
   public async refreshSlow(): Promise<void> {
     const lang = this.getLang()
-    const [probed, agy] = await Promise.all([
+    const beeCfg = readBeeApiConfig()
+    const [probed, agy, beeAcct] = await Promise.all([
       probeAllCodexAccounts(this.pluginBinDir, true),
       checkAntigravityLimits(lang),
+      fetchBeeAccountInfo(beeCfg),
     ])
     this.applyAccountsProbe(probed)
     this.agyLimits = agy
+    this.beeAccount = beeAcct
     this.updateStatusBar()
     this.pushState()
   }
@@ -327,6 +350,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       })(),
       activeAccountId: readCodexAccountsStore().activeId,
       agyLimits: this.agyLimits,
+      beeApi: toPublicBeeState(readBeeApiConfig(), this.beeAccount, this.beeCatalog),
+      beeTestResult: this.beeTestResult,
       tokenScope: this.tokenScope,
       running: this.running,
       authBusy: this.authBusy,
@@ -376,12 +401,38 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           void this.refreshFast()
           break
         case 'setLanguage':
-          if (msg.lang === 'en' || msg.lang === 'vi') {
+          if (isSupportedLang(msg.lang)) {
             await vscode.workspace.getConfiguration('codexRouter').update('language', msg.lang, vscode.ConfigurationTarget.Global)
             this.updateStatusBar()
             this.pushState()
           }
           break
+        case 'setReservePercent': {
+          const nextPct = setReservePercentConfig(Number(msg.reservePercent))
+          await vscode.workspace.getConfiguration('codexRouter').update('reservePercent', nextPct, vscode.ConfigurationTarget.Global)
+          this.showNotice(lang === 'vi' ? `Đã đặt ngưỡng giữ lại hạn mức 5h: ${nextPct}%.` : `Updated 5h quota reserve to ${nextPct}%.`)
+          this.updateStatusBar()
+          this.pushState()
+          break
+        }
+        case 'cancelRunningTask': {
+          const runId = typeof msg.runId === 'string' ? msg.runId : ''
+          if (runId) {
+            const res = cancelRunningTaskById(runId)
+            if (res.ok) {
+              this.showNotice(lang === 'vi' ? 'Đã dừng lệnh đang chạy.' : 'Stopped running task.')
+              this.refreshRealtimeLocal()
+            }
+          }
+          break
+        }
+        case 'openExternalUrl': {
+          const url = typeof msg.url === 'string' ? msg.url : ''
+          if (url.startsWith('https://platform.beeknoee.com')) {
+            await vscode.env.openExternal(vscode.Uri.parse(url))
+          }
+          break
+        }
         case 'refresh':
           this.refreshing = true
           this.showNotice(t.noticeRefreshing)
@@ -591,6 +642,111 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.resetAccountId = ''
           this.showNotice(res.message)
           await this.refreshFast()
+          break
+        }
+        case 'testBeeApiSettings': {
+          const { result, catalog } = await testBeeApiConnection({
+            baseUrl: typeof msg.baseUrl === 'string' ? msg.baseUrl : undefined,
+            apiKey: typeof msg.apiKey === 'string' ? msg.apiKey : undefined,
+          })
+          this.beeTestResult = result
+          if (catalog.length > 0) this.beeCatalog = catalog
+          this.pushState()
+          break
+        }
+        case 'saveBeeApiSettings': {
+          const res = updateBeeApiSettings({
+            baseUrl: typeof msg.baseUrl === 'string' ? msg.baseUrl : undefined,
+            apiKey: typeof msg.apiKey === 'string' ? msg.apiKey : undefined,
+            mode: msg.mode === 'off' || msg.mode === 'fallback' || msg.mode === 'primary' ? msg.mode : undefined,
+          })
+          this.beeTestResult = undefined
+          if (!res.ok) {
+            this.showNotice(res.error || (lang === 'vi' ? 'Không lưu được cấu hình Bee Platform.' : 'Failed to save Bee Platform settings.'))
+            this.pushState()
+            break
+          }
+          if (res.config.apiKey) {
+            const [acct, catalog] = await Promise.all([
+              fetchBeeAccountInfo(res.config),
+              fetchBeeCatalogModels(res.config),
+            ])
+            this.beeAccount = acct
+            if (catalog.length > 0) this.beeCatalog = catalog
+            if (acct?.error) {
+              this.showNotice(lang === 'vi' ? `Đã lưu, nhưng kiểm tra key lỗi: ${acct.error}` : `Saved, but key verification failed: ${acct.error}`)
+            } else if (typeof acct?.totalVND === 'number') {
+              this.showNotice(lang === 'vi'
+                ? `Đã kết nối Bee Platform · Số dư: ${Math.round(acct.totalVND).toLocaleString('vi-VN')}₫`
+                : `Connected to Bee Platform · Balance: ${Math.round(acct.totalVND).toLocaleString('vi-VN')}₫`)
+            } else {
+              this.showNotice(lang === 'vi' ? 'Đã lưu cấu hình Bee Platform API.' : 'Saved Bee Platform API settings.')
+            }
+          } else {
+            this.beeAccount = undefined
+            this.showNotice(lang === 'vi' ? 'Đã lưu cấu hình Bee Platform.' : 'Saved Bee Platform settings.')
+          }
+          this.pushState()
+          break
+        }
+        case 'clearBeeApiKey': {
+          clearBeeApiKey()
+          this.beeAccount = undefined
+          this.beeCatalog = []
+          this.beeTestResult = undefined
+          this.showNotice(lang === 'vi' ? 'Đã xoá API Key Bee Platform.' : 'Cleared Bee Platform API key.')
+          this.pushState()
+          break
+        }
+        case 'setBeeApiMode': {
+          if (msg.mode === 'off' || msg.mode === 'fallback' || msg.mode === 'primary') {
+            const mode: 'off' | 'fallback' | 'primary' = msg.mode
+            setBeeApiMode(mode)
+            const labels = lang === 'vi'
+              ? { off: 'Tắt', fallback: 'Dự phòng khi hết Codex', primary: 'Ưu tiên Bee Platform' }
+              : { off: 'Off', fallback: 'Fallback when Codex is low', primary: 'Bee Platform Primary' }
+            this.showNotice(`Bee Platform: ${labels[mode]}.`)
+            this.pushState()
+          }
+          break
+        }
+        case 'addBeeModel': {
+          const modelId = typeof msg.modelId === 'string' ? msg.modelId : ''
+          const res = addBeeModel(modelId)
+          if (!res.ok) {
+            this.showNotice(res.error || (lang === 'vi' ? 'Model ID không hợp lệ.' : 'Invalid Model ID.'))
+          } else {
+            this.showNotice(lang === 'vi' ? `Đã lưu và chọn model ${res.config.activeModel}.` : `Saved and selected model ${res.config.activeModel}.`)
+          }
+          this.pushState()
+          break
+        }
+        case 'removeBeeModel': {
+          const modelId = typeof msg.modelId === 'string' ? msg.modelId : ''
+          if (modelId) {
+            removeBeeModel(modelId)
+            this.showNotice(lang === 'vi' ? `Đã xoá model ${modelId}.` : `Removed model ${modelId}.`)
+            this.pushState()
+          }
+          break
+        }
+        case 'selectBeeModel': {
+          const modelId = typeof msg.modelId === 'string' ? msg.modelId : ''
+          if (modelId) {
+            const next = selectBeeModel(modelId)
+            this.showNotice(lang === 'vi' ? `Đang chọn model Bee API: ${next.activeModel}.` : `Selected Bee API model: ${next.activeModel}.`)
+            this.pushState()
+          }
+          break
+        }
+        case 'fetchBeeCatalog': {
+          const cfg = readBeeApiConfig()
+          const list = await fetchBeeCatalogModels(cfg)
+          this.beeCatalog = list
+          this.showNotice(list.length > 0
+            ? (lang === 'vi' ? `Đã tải ${list.length} model gợi ý từ Bee Platform.` : `Loaded ${list.length} suggested models from Bee Platform.`)
+            : (lang === 'vi' ? 'Không tải được danh sách model gợi ý.' : 'Could not load suggested models.'))
+          this.pushState()
           break
         }
       }

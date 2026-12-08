@@ -150,6 +150,57 @@ function readLocalLimitsFor(here, acc) {
   }
 }
 
+const here = dirname(fileURLToPath(import.meta.url))
+const beeApiPath = join(dirname(ledger), 'bee-api.json')
+
+function readBeeFallbackConfig() {
+  try {
+    const parsed = JSON.parse(readFileSync(beeApiPath, 'utf8'))
+    if (parsed?.mode !== 'fallback') return null
+    const apiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : ''
+    const modelId = (typeof parsed.activeModel === 'string' && parsed.activeModel.trim())
+      ? parsed.activeModel.trim()
+      : (Array.isArray(parsed.models) && typeof parsed.models[0] === 'string' ? parsed.models[0].trim() : '')
+    if (!apiKey || !modelId) return null
+    return { modelId }
+  } catch {
+    return null
+  }
+}
+
+function runBeeFallback(reasonLabel) {
+  const bee = readBeeFallbackConfig()
+  if (!bee) return null
+  const beeScript = join(here, 'bee-delegate.mjs')
+  if (!existsSync(beeScript)) return null
+  return new Promise((resolve) => {
+    const beeArgv = [
+      beeScript,
+      '--tier', tier,
+      '--session', session,
+      '--task', args.task || '',
+      '--cd', cd,
+      '--ledger', ledger,
+      '--model', bee.modelId,
+    ]
+    const child = spawn(process.execPath, beeArgv, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    let out = ''
+    let errText = ''
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdin.on('error', () => {})
+    child.stdout.on('data', (c) => { out += c })
+    child.stderr.on('data', (c) => { errText += c })
+    child.stdin.end(prompt)
+    child.on('error', (e) => resolve({ code: 1, out: '', errText: e.message }))
+    child.on('close', (code) => {
+      if (out) process.stdout.write(`[fallback -> Bee Platform API (${reasonLabel})]\n${out}`)
+      if (errText) process.stderr.write(errText)
+      resolve({ code: code ?? 1 })
+    })
+  })
+}
+
 const accountsStore = readAccountsStore()
 const orderedAccounts = [
   ...accountsStore.accounts.filter((a) => a.id === accountsStore.activeId),
@@ -157,6 +208,8 @@ const orderedAccounts = [
 ]
 const unlockedAccounts = orderedAccounts.filter((a) => !a.locked)
 if (unlockedAccounts.length === 0) {
+  const fb = await runBeeFallback('all Codex accounts locked')
+  if (fb) process.exit(fb.code)
   console.log('[codex is paused: all Codex accounts are currently locked by the user. Nothing was sent to Codex. Unlock an account in Codex Router to resume.]')
   process.exit(0)
 }
@@ -169,7 +222,6 @@ const candidatePool = signedInAccounts.length > 0 ? signedInAccounts : [unlocked
 const reserve = args.reserve !== undefined && args.reserve !== '' && Number.isFinite(Number(args.reserve)) ? Number(args.reserve) : 20
 let guardOff = false
 try { guardOff = readFileSync(join(dirname(ledger), 'codex-guard.txt'), 'utf8').trim() === 'off' } catch {}
-const here = dirname(fileURLToPath(import.meta.url))
 let eligibleAccounts = candidatePool
 if (reserve > 0 && !guardOff) {
   const eligible = []
@@ -189,6 +241,8 @@ if (reserve > 0 && !guardOff) {
     eligible.push(acc)
   }
   if (eligible.length === 0 && earliestReset > 0) {
+    const fb = await runBeeFallback(`Codex 5h quota <= ${reserve}%`)
+    if (fb) process.exit(fb.code)
     const m = Math.max(1, Math.round((earliestReset - Date.now()) / 60000))
     const accMsg = candidatePool.length > 1 ? `all ${candidatePool.length} Codex accounts have` : 'its 5-hour limit has'
     console.log(`[codex is paused: ${accMsg} ${bestLeft}% left, at or below the ${reserve}% the user keeps for themselves. Nothing was sent to Codex. It starts again in about ${Math.floor(m / 60)}h ${m % 60}m. Do this task yourself and do not call codex_delegate again until then.]`)
@@ -276,6 +330,8 @@ for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
   saveActiveAccount(accountsStore, acc.id)
   const res = await runOnceOnAccount(acc)
   if (res.spawnErr) {
+    const fb = await runBeeFallback('Codex CLI unavailable')
+    if (fb) process.exit(fb.code)
     console.error(`codex-delegate: cannot start codex (${res.spawnErr}). Install it and sign in first.`)
     process.exit(127)
   }
@@ -285,6 +341,10 @@ for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
   // Failover automatically to the next eligible account if this account hit a rate/quota limit
   if (idx + 1 < eligibleAccounts.length && RATE_LIMIT_RE.test(combinedErr)) {
     continue
+  }
+  if (RATE_LIMIT_RE.test(combinedErr)) {
+    const fb = await runBeeFallback('Codex rate/quota limit reached')
+    if (fb) process.exit(fb.code)
   }
   break
 }

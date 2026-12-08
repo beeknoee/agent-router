@@ -4,3 +4,4 @@ out/
 *.map
 .agents/
 PROMPT.md
+src/ui/generated-bundle.ts

@@ -1,21 +1,41 @@
-export type Lang = 'en' | 'vi'
+import { EXTRA_HOST_STRINGS, EXTRA_WEBVIEW_STRINGS, UI_NEW_STRINGS, UPGRADE4_STRINGS } from './i18n-locales'
+
+export type Lang = 'en' | 'vi' | 'zh' | 'es' | 'fr'
+
+export const SUPPORTED_LANGS: readonly Lang[] = ['en', 'vi', 'zh', 'es', 'fr'] as const
+
+export const LANG_LABELS: Record<Lang, string> = {
+  en: 'English',
+  vi: 'Tiếng Việt',
+  zh: '中文 (简体)',
+  es: 'Español',
+  fr: 'Français',
+}
+
+export function isSupportedLang(v: unknown): v is Lang {
+  return typeof v === 'string' && (SUPPORTED_LANGS as readonly string[]).includes(v)
+}
 
 export function resolveLang(setting: string | undefined, ideLanguage: string): Lang {
-  if (setting === 'en') return 'en'
-  if (setting === 'vi') return 'vi'
-  return (ideLanguage || '').toLowerCase().startsWith('vi') ? 'vi' : 'en'
+  if (isSupportedLang(setting)) return setting
+  const low = (ideLanguage || '').toLowerCase()
+  if (low.startsWith('vi')) return 'vi'
+  if (low.startsWith('zh')) return 'zh'
+  if (low.startsWith('es')) return 'es'
+  if (low.startsWith('fr')) return 'fr'
+  return 'en'
 }
 
 export const HOST_STRINGS = {
   en: {
-    statusTooltipInit: 'Open Codex Router control panel',
+    statusTooltipInit: 'Open Agent Router control panel',
     statusRunning: (n: number) => `$(sync~spin) Codex running (${n})`,
     statusDisabled: 'Codex: Off',
     statusPausedPct: (pct: number) => `Codex: Paused (${pct}%)`,
     statusPaused: 'Codex: Paused',
     statusMissing: ' (Codex not installed)',
     statusLogin: ' (not signed in)',
-    tooltipTitle: 'Codex Router — Click to open control panel',
+    tooltipTitle: 'Agent Router — Click to open control panel',
     tooltipStateOff: 'Status: Off (all conversations)',
     tooltipStateAuto: (reserve: number) => `Status: Auto-paused (5h quota ≤ ${reserve}%)`,
     tooltipStateOn: 'Status: Active',
@@ -76,14 +96,14 @@ export const HOST_STRINGS = {
       detail ? `Could not read Antigravity quota (${detail})` : 'Could not read Antigravity quota.',
   },
   vi: {
-    statusTooltipInit: 'Mở bảng điều khiển Codex Router',
+    statusTooltipInit: 'Mở bảng điều khiển Agent Router',
     statusRunning: (n: number) => `$(sync~spin) Codex đang chạy (${n})`,
     statusDisabled: 'Codex: Đã tắt',
     statusPausedPct: (pct: number) => `Codex: Tạm dừng (${pct}%)`,
     statusPaused: 'Codex: Tạm dừng',
     statusMissing: ' (chưa cài Codex)',
     statusLogin: ' (chưa đăng nhập)',
-    tooltipTitle: 'Codex Router — Bấm để mở bảng điều khiển',
+    tooltipTitle: 'Agent Router — Bấm để mở bảng điều khiển',
     tooltipStateOff: 'Trạng thái: Đang tắt (mọi hội thoại)',
     tooltipStateAuto: (reserve: number) => `Trạng thái: Tự tạm dừng (hạn mức 5h ≤ ${reserve}%)`,
     tooltipStateOn: 'Trạng thái: Đang bật',
@@ -143,11 +163,12 @@ export const HOST_STRINGS = {
     agyReadErr: (detail: string) =>
       detail ? `Không đọc được hạn mức Antigravity (${detail})` : 'Không đọc được hạn mức Antigravity.',
   },
+  ...EXTRA_HOST_STRINGS,
 } as const
 
 export const WEBVIEW_STRINGS = {
   en: {
-    loading: 'Loading Codex Router...',
+    loading: 'Loading Agent Router...',
     expandTip: 'Expand details',
     compactTip: 'Compact view (quick look)',
     langSwitchTip: 'Switch language (EN / VI)',
@@ -257,9 +278,11 @@ export const WEBVIEW_STRINGS = {
     sectionTokens: 'Codex Tokens',
     tabSession: 'Chat',
     tabAll: 'All',
+    ...UI_NEW_STRINGS.en,
+    ...UPGRADE4_STRINGS.en,
   },
   vi: {
-    loading: 'Đang tải dữ liệu Codex Router...',
+    loading: 'Đang tải dữ liệu Agent Router...',
     expandTip: 'Mở rộng chi tiết',
     compactTip: 'Thu gọn (xem nhanh)',
     langSwitchTip: 'Đổi ngôn ngữ (EN / VI)',
@@ -369,5 +392,22 @@ export const WEBVIEW_STRINGS = {
     sectionTokens: 'Token Codex',
     tabSession: 'Hội thoại',
     tabAll: 'Tất cả',
+    ...UI_NEW_STRINGS.vi,
+    ...UPGRADE4_STRINGS.vi,
+  },
+  zh: {
+    ...EXTRA_WEBVIEW_STRINGS.zh,
+    ...UI_NEW_STRINGS.zh,
+    ...UPGRADE4_STRINGS.zh,
+  },
+  es: {
+    ...EXTRA_WEBVIEW_STRINGS.es,
+    ...UI_NEW_STRINGS.es,
+    ...UPGRADE4_STRINGS.es,
+  },
+  fr: {
+    ...EXTRA_WEBVIEW_STRINGS.fr,
+    ...UI_NEW_STRINGS.fr,
+    ...UPGRADE4_STRINGS.fr,
   },
 } as const

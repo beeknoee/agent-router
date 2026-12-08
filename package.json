@@ -1,19 +1,19 @@
 {
   "name": "codex-router",
-  "displayName": "Codex Router",
+  "displayName": "Agent Router",
   "description": "%ext.description%",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "publisher": "beeknoee",
   "author": "beeknoee",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/beeknoee/codex-router-ide-extension"
+    "url": "https://github.com/beeknoee/agent-router"
   },
   "bugs": {
-    "url": "https://github.com/beeknoee/codex-router-ide-extension/issues"
+    "url": "https://github.com/beeknoee/agent-router/issues"
   },
-  "homepage": "https://github.com/beeknoee/codex-router-ide-extension#readme",
+  "homepage": "https://github.com/beeknoee/agent-router#readme",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -25,10 +25,11 @@
   ],
   "main": "./out/extension.js",
   "scripts": {
+    "build:ui": "node scripts/build-ui.mjs",
     "typecheck": "tsc --noEmit",
     "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/extension.js --sourcemap",
     "build:mcp-app": "node scripts/build-mcp-app.mjs",
-    "build": "npm run typecheck && npm run build:mcp-app && npm run bundle",
+    "build": "npm run build:ui && npm run typecheck && npm run build:mcp-app && npm run bundle",
     "vscode:prepublish": "npm run build",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies"
   },
@@ -37,6 +38,7 @@
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.25.0",
+    "preact": "^11.3.0",
     "typescript": "^5.8.0"
   },
   "contributes": {
@@ -51,7 +53,7 @@
       "activitybar": [
         {
           "id": "codex-router-sidebar",
-          "title": "Codex Router",
+          "title": "Agent Router",
           "icon": "media/icon.svg"
         }
       ]
@@ -76,14 +78,17 @@
       }
     ],
     "configuration": {
-      "title": "Codex Router",
+      "title": "Agent Router",
       "properties": {
         "codexRouter.language": {
           "type": "string",
           "enum": [
             "auto",
             "en",
-            "vi"
+            "vi",
+            "zh",
+            "es",
+            "fr"
           ],
           "default": "auto",
           "description": "%cfg.language%"

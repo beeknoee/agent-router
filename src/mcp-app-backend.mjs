@@ -3,17 +3,22 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { HOST_STRINGS } from './i18n.ts'
+import { HOST_STRINGS, isSupportedLang } from './i18n.ts'
+import {
+  addBeeModel, clearBeeApiKey, fetchBeeAccountInfo, fetchBeeCatalogModels,
+  readBeeApiConfig, removeBeeModel, selectBeeModel, setBeeApiMode,
+  testBeeApiConnection, toPublicBeeState, updateBeeApiSettings,
+} from './bee-api.ts'
 import { logActivity, shortId } from './logger.ts'
 import {
   checkAntigravityLimits, probeAllCodexAccounts,
   readCodexLedger, readCodexLedgerByAccount, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
-  CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, readCodexAccountsStore,
+  CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, cancelRunningTaskById, readCodexAccountsStore,
   readGuardOn, readPriorityDefault, readPriorityMode, readPriorityOverride,
   readRecentSessions, readRunningTasks, readWriteDefault, readWriteMode,
-  readWriteOverride, removeCodexAccount, setActiveCodexAccount, toggleCodexAccountLock, toggleGuard,
+  readWriteOverride, removeCodexAccount, setActiveCodexAccount, setReservePercentConfig, toggleCodexAccountLock, toggleGuard,
   toggleOff, togglePriority, togglePriorityDefault, toggleWrite, toggleWriteDefault,
 } from './state.ts'
 
@@ -45,7 +50,7 @@ function preferences() {
     ? prefs.codexCompactMap
     : {}
   return {
-    lang: prefs.lang === 'vi' ? 'vi' : 'en',
+    lang: isSupportedLang(prefs.lang) ? prefs.lang : 'en',
     codexCompact: prefs.codexCompact === true,
     codexCompactMap,
     agyCompact: prefs.agyCompact === true,
@@ -89,13 +94,19 @@ let probe
 let probeLang
 let expiresAt = 0
 let probing = false
+let cachedBeeCatalog = []
+let lastBeeTestResult = undefined
 function metrics(lang, refresh) {
   if (!probe || (!probing && (refresh || Date.now() >= expiresAt || probeLang !== lang))) {
     probing = true
     probeLang = lang
     expiresAt = Date.now() + 15000
-    probe = Promise.all([probeAllCodexAccounts(bin, true), checkAntigravityLimits(lang)])
-      .finally(() => { probing = false })
+    const beeCfg = readBeeApiConfig()
+    probe = Promise.all([
+      probeAllCodexAccounts(bin, true),
+      checkAntigravityLimits(lang),
+      fetchBeeAccountInfo(beeCfg),
+    ]).finally(() => { probing = false })
   }
   return probe
 }
@@ -107,10 +118,11 @@ function findAccountHome(accountId) {
 }
 
 export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {}) {
-  const [accountsProbe, agyLimits] = await metrics(preferences().lang, refresh)
+  const [accountsProbe, agyLimits, beeAccount] = await metrics(preferences().lang, refresh)
   const prefs = preferences()
   const { sessions, activeId } = sessionsAndSelection(sessionId)
   const reserve = reservePercent()
+  const beeCfg = readBeeApiConfig()
   const liveStore = readCodexAccountsStore()
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]))
   const codexAccounts = (accountsProbe?.slots || []).map((s) => {
@@ -128,6 +140,8 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
     ...prefs, sessions, selectedSessionId: activeId, tokenScope,
     codexStatus, codexLimits, agyLimits, codexAccount,
     codexAccounts, activeAccountId: liveStore.activeId,
+    beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
+    beeTestResult: lastBeeTestResult,
     reservePercent: reserve,
     offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
     guardOn: readGuardOn(),
@@ -206,10 +220,25 @@ export async function handleAppAction(args) {
       tokenScope = args.scope
       break
     case 'setLanguage':
-      if (!['en', 'vi'].includes(args.lang)) throw new Error('Invalid language')
+      if (!isSupportedLang(args.lang)) throw new Error('Invalid language')
       savePreference('lang', args.lang)
       notice = ''
       break
+    case 'setReservePercent': {
+      const nextPct = setReservePercentConfig(Number(args.reservePercent))
+      showNotice(lang === 'vi' ? `Đã đặt ngưỡng giữ lại hạn mức 5h: ${nextPct}%.` : `Updated 5h quota reserve to ${nextPct}%.`)
+      break
+    }
+    case 'cancelRunningTask': {
+      const runId = typeof args.runId === 'string' ? args.runId : ''
+      if (runId) {
+        const res = cancelRunningTaskById(runId)
+        if (res.ok) {
+          showNotice(lang === 'vi' ? 'Đã dừng lệnh đang chạy.' : 'Stopped running task.')
+        }
+      }
+      break
+    }
     case 'setCompact':
       if (!['codex', 'agy'].includes(args.card) || typeof args.compact !== 'boolean') throw new Error('Invalid card preference')
       if (args.card === 'codex' && typeof args.accountId === 'string' && args.accountId) {
@@ -311,6 +340,100 @@ export async function handleAppAction(args) {
         }
       }
       break
+    case 'testBeeApiSettings': {
+      const { result, catalog } = await testBeeApiConnection({
+        baseUrl: typeof args.baseUrl === 'string' ? args.baseUrl : undefined,
+        apiKey: typeof args.apiKey === 'string' ? args.apiKey : undefined,
+      })
+      lastBeeTestResult = result
+      if (catalog.length > 0) cachedBeeCatalog = catalog
+      break
+    }
+    case 'saveBeeApiSettings': {
+      const res = updateBeeApiSettings({
+        baseUrl: typeof args.baseUrl === 'string' ? args.baseUrl : undefined,
+        apiKey: typeof args.apiKey === 'string' ? args.apiKey : undefined,
+        mode: typeof args.mode === 'string' ? args.mode : undefined,
+      })
+      lastBeeTestResult = undefined
+      expiresAt = 0
+      if (!res.ok) {
+        showNotice(res.error || (lang === 'vi' ? 'Không lưu được cấu hình Bee Platform.' : 'Failed to save Bee Platform settings.'))
+        break
+      }
+      if (res.config.apiKey) {
+        const [acct, catalog] = await Promise.all([
+          fetchBeeAccountInfo(res.config),
+          fetchBeeCatalogModels(res.config),
+        ])
+        if (catalog.length > 0) cachedBeeCatalog = catalog
+        if (acct?.error) {
+          showNotice(lang === 'vi' ? `Đã lưu, nhưng kiểm tra key lỗi: ${acct.error}` : `Saved, but key verification failed: ${acct.error}`)
+        } else if (typeof acct?.totalVND === 'number') {
+          showNotice(lang === 'vi'
+            ? `Đã kết nối Bee Platform · Số dư: ${Math.round(acct.totalVND).toLocaleString('vi-VN')}₫`
+            : `Connected to Bee Platform · Balance: ${Math.round(acct.totalVND).toLocaleString('vi-VN')}₫`)
+        } else {
+          showNotice(lang === 'vi' ? 'Đã lưu cấu hình Bee Platform API.' : 'Saved Bee Platform API settings.')
+        }
+      } else {
+        showNotice(lang === 'vi' ? 'Đã lưu cấu hình Bee Platform.' : 'Saved Bee Platform settings.')
+      }
+      return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
+    }
+    case 'clearBeeApiKey':
+      clearBeeApiKey()
+      cachedBeeCatalog = []
+      lastBeeTestResult = undefined
+      expiresAt = 0
+      showNotice(lang === 'vi' ? 'Đã xoá API Key Bee Platform.' : 'Cleared Bee Platform API key.')
+      return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
+    case 'setBeeApiMode': {
+      const m = args.mode
+      if (m === 'off' || m === 'fallback' || m === 'primary') {
+        setBeeApiMode(m)
+        const labels = lang === 'vi'
+          ? { off: 'Tắt', fallback: 'Dự phòng khi hết Codex', primary: 'Ưu tiên Bee Platform' }
+          : { off: 'Off', fallback: 'Fallback when Codex is low', primary: 'Bee Platform Primary' }
+        showNotice(lang === 'vi' ? `Bee Platform: ${labels[m]}.` : `Bee Platform: ${labels[m]}.`)
+      }
+      break
+    }
+    case 'addBeeModel': {
+      const modelId = typeof args.modelId === 'string' ? args.modelId : ''
+      const res = addBeeModel(modelId)
+      if (!res.ok) {
+        showNotice(res.error || (lang === 'vi' ? 'Model ID không hợp lệ.' : 'Invalid Model ID.'))
+      } else {
+        showNotice(lang === 'vi' ? `Đã lưu và chọn model ${res.config.activeModel}.` : `Saved and selected model ${res.config.activeModel}.`)
+      }
+      break
+    }
+    case 'removeBeeModel': {
+      const modelId = typeof args.modelId === 'string' ? args.modelId : ''
+      if (modelId) {
+        removeBeeModel(modelId)
+        showNotice(lang === 'vi' ? `Đã xoá model ${modelId}.` : `Removed model ${modelId}.`)
+      }
+      break
+    }
+    case 'selectBeeModel': {
+      const modelId = typeof args.modelId === 'string' ? args.modelId : ''
+      if (modelId) {
+        const next = selectBeeModel(modelId)
+        showNotice(lang === 'vi' ? `Đang chọn model Bee API: ${next.activeModel}.` : `Selected Bee API model: ${next.activeModel}.`)
+      }
+      break
+    }
+    case 'fetchBeeCatalog': {
+      const cfg = readBeeApiConfig()
+      const list = await fetchBeeCatalogModels(cfg)
+      cachedBeeCatalog = list
+      showNotice(list.length > 0
+        ? (lang === 'vi' ? `Đã tải ${list.length} model gợi ý từ Bee Platform.` : `Loaded ${list.length} suggested models from Bee Platform.`)
+        : (lang === 'vi' ? 'Không tải được danh sách model gợi ý.' : 'Could not load suggested models.'))
+      break
+    }
     default:
       throw new Error('Unknown Codex Router app action')
   }

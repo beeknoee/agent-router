@@ -1,20 +1,736 @@
 // src/mcp-app-backend.mjs
-import { randomUUID } from "node:crypto";
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join4 } from "node:path";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname2, join as join5 } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// src/i18n-locales.ts
+var EXTRA_HOST_STRINGS = {
+  zh: {
+    statusTooltipInit: "\u6253\u5F00 Agent Router \u63A7\u5236\u9762\u677F",
+    statusRunning: (n) => `$(sync~spin) Codex \u8FD0\u884C\u4E2D (${n})`,
+    statusDisabled: "Codex\uFF1A\u5DF2\u5173\u95ED",
+    statusPausedPct: (pct) => `Codex\uFF1A\u5DF2\u6682\u505C (${pct}%)`,
+    statusPaused: "Codex\uFF1A\u5DF2\u6682\u505C",
+    statusMissing: "\uFF08\u672A\u5B89\u88C5 Codex\uFF09",
+    statusLogin: "\uFF08\u672A\u767B\u5F55\uFF09",
+    tooltipTitle: "Agent Router \u2014 \u70B9\u51FB\u6253\u5F00\u63A7\u5236\u9762\u677F",
+    tooltipStateOff: "\u72B6\u6001\uFF1A\u5DF2\u5173\u95ED\uFF08\u6240\u6709\u5BF9\u8BDD\uFF09",
+    tooltipStateAuto: (reserve) => `\u72B6\u6001\uFF1A\u5DF2\u81EA\u52A8\u6682\u505C\uFF085 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6 \u2264 ${reserve}%\uFF09`,
+    tooltipStateOn: "\u72B6\u6001\uFF1A\u5DF2\u542F\u7528",
+    tooltipCodex5h: (pct) => `Codex 5 \u5C0F\u65F6\u989D\u5EA6\uFF1A\u5269\u4F59 ${pct}%`,
+    tooltipCodexWeek: (pct) => `Codex \u6BCF\u5468\u989D\u5EA6\uFF1A\u5269\u4F59 ${pct}%`,
+    tooltipMode: (write) => `\u5F53\u524D\u5BF9\u8BDD\u6A21\u5F0F\uFF1A${write ? "\u53EF\u5199" : "\u53EA\u8BFB"}`,
+    tooltipPriorityOn: "Codex \u4F18\u5148\u6A21\u5F0F\uFF1A\u5DF2\u5F00\u542F",
+    noticeRefreshing: "\u6B63\u5728\u5237\u65B0\u989D\u5EA6\u548C\u7EDF\u8BA1\u6570\u636E\u2026",
+    noticeRefreshed: "\u5DF2\u66F4\u65B0\u81F3\u6700\u65B0\u6570\u636E\u3002",
+    noticeInvalidSession: "\u5C1A\u672A\u68C0\u6D4B\u5230\u6709\u6548\u7684\u5BF9\u8BDD ID\u3002",
+    noticeOpeningLogin: "\u6B63\u5728\u6253\u5F00\u6D4F\u89C8\u5668\u4EE5\u767B\u5F55 Codex\u2026",
+    confirmLogoutTitle: "\u786E\u5B9A\u9000\u51FA\u5F53\u524D Codex CLI \u8D26\u53F7\u5417\uFF1F",
+    confirmLogoutBtn: "\u9000\u51FA\u767B\u5F55",
+    noticeLoggingOut: "\u6B63\u5728\u9000\u51FA Codex CLI\u2026",
+    noticeCopiedLoginUrl: "\u5DF2\u5C06 Codex \u767B\u5F55\u94FE\u63A5\u590D\u5236\u5230\u526A\u8D34\u677F\u3002",
+    stateOffDone: "\u5DF2\u5728\u6240\u6709\u5BF9\u8BDD\u4E2D\u505C\u7528\u5411 Codex \u59D4\u6D3E\u4EFB\u52A1\u7684\u529F\u80FD\u3002",
+    stateOffFail: "\u65E0\u6CD5\u4FDD\u5B58\u505C\u7528 Codex \u7684\u8BBE\u7F6E\u3002",
+    stateOffBlocked: (reserve) => `5 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6 \u2264 ${reserve}%\u3002\u5982\u9700\u7EE7\u7EED\u4F7F\u7528 Codex\uFF0C\u8BF7\u5173\u95ED\u201C\u81EA\u52A8\u6682\u505C \u2264 ${reserve}%\u201D\u3002`,
+    stateOnDone: "\u5DF2\u91CD\u65B0\u542F\u7528\u5411 Codex \u59D4\u6D3E\u4EFB\u52A1\u7684\u529F\u80FD\u3002",
+    stateOnFail: "\u65E0\u6CD5\u4FDD\u5B58\u542F\u7528 Codex \u7684\u8BBE\u7F6E\u3002",
+    guardFail: "\u65E0\u6CD5\u4FDD\u5B58 Codex \u81EA\u52A8\u6682\u505C\u8BBE\u7F6E\u3002",
+    guardOn: (reserve) => `\u5DF2\u542F\u7528\u81EA\u52A8\u6682\u505C\uFF1A5 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6 \u2264 ${reserve}% \u65F6\u6682\u505C\u3002`,
+    guardOff: "\u5DF2\u5173\u95ED\u81EA\u52A8\u6682\u505C\u3002\u989D\u5EA6\u4E0D\u8DB3\u65F6 Codex \u4ECD\u4F1A\u7EE7\u7EED\u8FD0\u884C\u3002",
+    writeFail: "\u65E0\u6CD5\u4FDD\u5B58 Codex \u8BFB\u5199\u6A21\u5F0F\u8BBE\u7F6E\u3002",
+    writeOn: "\u5DF2\u542F\u7528\u53EF\u5199\u6A21\u5F0F\uFF1ACodex \u53EF\u5728\u5F53\u524D\u5BF9\u8BDD\u4E2D\u7F16\u8F91\u9879\u76EE\u6587\u4EF6\u3002",
+    writeOff: "Codex \u5DF2\u5207\u56DE\u53EA\u8BFB\u6A21\u5F0F\u3002",
+    priorityFail: "\u65E0\u6CD5\u4FDD\u5B58 Codex \u4F18\u5148\u6A21\u5F0F\u8BBE\u7F6E\u3002",
+    priorityOn: "\u5DF2\u5F00\u542F Codex \u4F18\u5148\u6A21\u5F0F\uFF1A\u667A\u80FD\u4F53\u4F1A\u5C06\u66F4\u591A\u4EFB\u52A1\u59D4\u6D3E\u7ED9 Codex\uFF0C\u5305\u62EC\u9AD8\u96BE\u5EA6\u4EFB\u52A1\u3002",
+    priorityOff: "\u5DF2\u5173\u95ED Codex \u4F18\u5148\u6A21\u5F0F\u3002",
+    priorityDefaultFail: "\u65E0\u6CD5\u4FDD\u5B58 Codex \u4F18\u5148\u6A21\u5F0F\u7684\u9ED8\u8BA4\u8BBE\u7F6E\u3002",
+    priorityDefaultOn: "\u6240\u6709\u65B0\u5BF9\u8BDD\u90FD\u5C06\u9ED8\u8BA4\u5F00\u542F Codex \u4F18\u5148\u6A21\u5F0F\u3002",
+    priorityDefaultOff: "\u65B0\u5BF9\u8BDD\u5C06\u9ED8\u8BA4\u5173\u95ED Codex \u4F18\u5148\u6A21\u5F0F\u3002",
+    writeDefaultFail: "\u65E0\u6CD5\u4FDD\u5B58\u53EF\u5199\u6A21\u5F0F\u7684\u9ED8\u8BA4\u8BBE\u7F6E\u3002",
+    writeDefaultOn: "\u6240\u6709\u65B0\u5BF9\u8BDD\u90FD\u5C06\u9ED8\u8BA4\u4F7F\u7528\u53EF\u5199\u6A21\u5F0F\u3002",
+    writeDefaultOff: "\u65B0\u5BF9\u8BDD\u5C06\u9ED8\u8BA4\u4F7F\u7528\u53EA\u8BFB\u6A21\u5F0F\u3002",
+    loginSpawnErr: (err) => `\u65E0\u6CD5\u542F\u52A8 codex login\uFF08${err}\uFF09\u3002`,
+    loginRunErr: (err) => `\u65E0\u6CD5\u8FD0\u884C codex login\uFF1A${err}`,
+    loginCancelled: "\u5DF2\u53D6\u6D88\u767B\u5F55 Codex\u3002",
+    loginSuccess: "\u5DF2\u6210\u529F\u767B\u5F55 Codex\u3002",
+    loginFailMsg: (tail) => `Codex \u767B\u5F55\u5931\u8D25\uFF1A${tail}`,
+    loginFailCode: (code) => `Codex \u767B\u5F55\u5931\u8D25\uFF08\u9000\u51FA\u7801 ${code}\uFF09\u3002`,
+    logoutRunErr: (err) => `\u65E0\u6CD5\u8FD0\u884C codex logout\uFF1A${err}`,
+    logoutSuccess: "\u5DF2\u9000\u51FA Codex CLI\u3002",
+    logoutFailCode: (code) => `\u9000\u51FA\u767B\u5F55\u5931\u8D25\uFF08\u9000\u51FA\u7801 ${code}\uFF09\u3002`,
+    resetRunning: "\u6B63\u5728\u91CD\u7F6E Codex \u989D\u5EA6\u2026",
+    resetSuccess: "Codex \u989D\u5EA6\u5DF2\u91CD\u7F6E\uFF01",
+    resetNothing: "\u5F53\u524D\u6CA1\u6709\u53EF\u91CD\u7F6E\u7684\u989D\u5EA6\u5468\u671F\u3002",
+    resetNoCredit: "\u6CA1\u6709\u53EF\u7528\u7684\u989D\u5EA6\u91CD\u7F6E\u6B21\u6570\u3002",
+    resetAlready: "\u8FD9\u6B21\u91CD\u7F6E\u673A\u4F1A\u5DF2\u4F7F\u7528\u3002",
+    resetFail: (err) => err ? `\u65E0\u6CD5\u91CD\u7F6E Codex \u989D\u5EA6\uFF08${err}\uFF09\u3002` : "\u65E0\u6CD5\u91CD\u7F6E Codex \u989D\u5EA6\u3002",
+    agyReadErr: (detail) => detail ? `\u65E0\u6CD5\u8BFB\u53D6 Antigravity \u989D\u5EA6\uFF08${detail}\uFF09` : "\u65E0\u6CD5\u8BFB\u53D6 Antigravity \u989D\u5EA6\u3002"
+  },
+  es: {
+    statusTooltipInit: "Abrir el panel de control de Agent Router",
+    statusRunning: (n) => `$(sync~spin) Codex en ejecuci\xF3n (${n})`,
+    statusDisabled: "Codex: desactivado",
+    statusPausedPct: (pct) => `Codex: en pausa (${pct}%)`,
+    statusPaused: "Codex: en pausa",
+    statusMissing: " (Codex no est\xE1 instalado)",
+    statusLogin: " (sin sesi\xF3n iniciada)",
+    tooltipTitle: "Agent Router \u2014 Haz clic para abrir el panel de control",
+    tooltipStateOff: "Estado: desactivado (todas las conversaciones)",
+    tooltipStateAuto: (reserve) => `Estado: pausa autom\xE1tica (cuota restante de 5 h \u2264 ${reserve}%)`,
+    tooltipStateOn: "Estado: activo",
+    tooltipCodex5h: (pct) => `Cuota de Codex de 5 h: queda el ${pct}%`,
+    tooltipCodexWeek: (pct) => `Cuota semanal de Codex: queda el ${pct}%`,
+    tooltipMode: (write) => `Modo del chat actual: ${write ? "Escritura" : "Solo lectura"}`,
+    tooltipPriorityOn: "Prioridad de Codex: activada",
+    noticeRefreshing: "Actualizando las cuotas y las estad\xEDsticas\u2026",
+    noticeRefreshed: "Datos actualizados.",
+    noticeInvalidSession: "A\xFAn no se ha detectado un ID de conversaci\xF3n v\xE1lido.",
+    noticeOpeningLogin: "Abriendo el navegador para iniciar sesi\xF3n en Codex\u2026",
+    confirmLogoutTitle: "\xBFCerrar la sesi\xF3n de la cuenta actual de Codex CLI?",
+    confirmLogoutBtn: "Cerrar sesi\xF3n",
+    noticeLoggingOut: "Cerrando la sesi\xF3n de Codex CLI\u2026",
+    noticeCopiedLoginUrl: "Se ha copiado el enlace de acceso a Codex al portapapeles.",
+    stateOffDone: "Se ha desactivado la delegaci\xF3n de tareas a Codex en todas las conversaciones.",
+    stateOffFail: "No se ha podido guardar el ajuste para desactivar Codex.",
+    stateOffBlocked: (reserve) => `La cuota restante de 5 h es \u2264 ${reserve}%. Desactiva \xABPausa autom\xE1tica \u2264 ${reserve}%\xBB para seguir usando Codex.`,
+    stateOnDone: "Se ha reactivado la delegaci\xF3n de tareas a Codex.",
+    stateOnFail: "No se ha podido guardar el ajuste para activar Codex.",
+    guardFail: "No se ha podido guardar el ajuste de pausa autom\xE1tica de Codex.",
+    guardOn: (reserve) => `Se ha activado la pausa autom\xE1tica cuando la cuota restante de 5 h sea \u2264 ${reserve}%.`,
+    guardOff: "Pausa autom\xE1tica desactivada. Codex seguir\xE1 activo aunque quede poca cuota.",
+    writeFail: "No se ha podido guardar el modo de lectura o escritura de Codex.",
+    writeOn: "Modo de escritura activado. Codex puede editar archivos del proyecto en esta conversaci\xF3n.",
+    writeOff: "Codex ha vuelto al modo de solo lectura.",
+    priorityFail: "No se ha podido guardar el ajuste de prioridad de Codex.",
+    priorityOn: "Prioridad de Codex activada. El agente delegar\xE1 m\xE1s tareas a Codex, incluidas las dif\xEDciles.",
+    priorityOff: "Prioridad de Codex desactivada.",
+    priorityDefaultFail: "No se ha podido guardar la prioridad predeterminada de Codex.",
+    priorityDefaultOn: "Todos los chats nuevos comenzar\xE1n con la prioridad de Codex activada.",
+    priorityDefaultOff: "Los chats nuevos comenzar\xE1n con la prioridad de Codex desactivada.",
+    writeDefaultFail: "No se ha podido guardar el ajuste predeterminado del modo de escritura.",
+    writeDefaultOn: "Todos los chats nuevos comenzar\xE1n en modo de escritura.",
+    writeDefaultOff: "Los chats nuevos comenzar\xE1n en modo de solo lectura.",
+    loginSpawnErr: (err) => `No se ha podido iniciar codex login (${err}).`,
+    loginRunErr: (err) => `No se ha podido ejecutar codex login: ${err}`,
+    loginCancelled: "Se ha cancelado el inicio de sesi\xF3n en Codex.",
+    loginSuccess: "Se ha iniciado sesi\xF3n en Codex.",
+    loginFailMsg: (tail) => `No se ha podido iniciar sesi\xF3n en Codex: ${tail}`,
+    loginFailCode: (code) => `No se ha podido iniciar sesi\xF3n en Codex (c\xF3digo de salida ${code}).`,
+    logoutRunErr: (err) => `No se ha podido ejecutar codex logout: ${err}`,
+    logoutSuccess: "Se ha cerrado la sesi\xF3n de Codex CLI.",
+    logoutFailCode: (code) => `No se ha podido cerrar la sesi\xF3n (c\xF3digo de salida ${code}).`,
+    resetRunning: "Restableciendo la cuota de Codex\u2026",
+    resetSuccess: "\xA1Se ha restablecido la cuota de Codex!",
+    resetNothing: "En este momento no se puede restablecer la cuota de ning\xFAn periodo.",
+    resetNoCredit: "No quedan cr\xE9ditos para restablecer la cuota.",
+    resetAlready: "Este cr\xE9dito de restablecimiento ya se ha canjeado.",
+    resetFail: (err) => err ? `No se ha podido restablecer la cuota de Codex (${err}).` : "No se ha podido restablecer la cuota de Codex.",
+    agyReadErr: (detail) => detail ? `No se ha podido leer la cuota de Antigravity (${detail})` : "No se ha podido leer la cuota de Antigravity."
+  },
+  fr: {
+    statusTooltipInit: "Ouvrir le panneau de contr\xF4le de Agent Router",
+    statusRunning: (n) => `$(sync~spin) Codex en cours (${n})`,
+    statusDisabled: "Codex : d\xE9sactiv\xE9",
+    statusPausedPct: (pct) => `Codex : en pause (${pct} %)`,
+    statusPaused: "Codex : en pause",
+    statusMissing: " (Codex non install\xE9)",
+    statusLogin: " (session non ouverte)",
+    tooltipTitle: "Agent Router \u2014 Cliquez pour ouvrir le panneau de contr\xF4le",
+    tooltipStateOff: "\xC9tat : d\xE9sactiv\xE9 (toutes les conversations)",
+    tooltipStateAuto: (reserve) => `\xC9tat : pause automatique (quota restant sur 5 h \u2264 ${reserve} %)`,
+    tooltipStateOn: "\xC9tat : actif",
+    tooltipCodex5h: (pct) => `Quota Codex sur 5 h : il reste ${pct} %`,
+    tooltipCodexWeek: (pct) => `Quota hebdomadaire de Codex : il reste ${pct} %`,
+    tooltipMode: (write) => `Mode de la conversation en cours : ${write ? "\xC9criture" : "Lecture seule"}`,
+    tooltipPriorityOn: "Priorit\xE9 Codex : activ\xE9e",
+    noticeRefreshing: "Actualisation des quotas et des statistiques\u2026",
+    noticeRefreshed: "Les donn\xE9es sont \xE0 jour.",
+    noticeInvalidSession: "Aucun identifiant de conversation valide d\xE9tect\xE9 pour le moment.",
+    noticeOpeningLogin: "Ouverture du navigateur pour vous connecter \xE0 Codex\u2026",
+    confirmLogoutTitle: "Se d\xE9connecter du compte Codex CLI actuel ?",
+    confirmLogoutBtn: "Se d\xE9connecter",
+    noticeLoggingOut: "D\xE9connexion de Codex CLI en cours\u2026",
+    noticeCopiedLoginUrl: "Lien de connexion \xE0 Codex copi\xE9 dans le presse-papiers.",
+    stateOffDone: "La d\xE9l\xE9gation de t\xE2ches \xE0 Codex est d\xE9sactiv\xE9e dans toutes les conversations.",
+    stateOffFail: "Impossible d\u2019enregistrer la d\xE9sactivation de Codex.",
+    stateOffBlocked: (reserve) => `Le quota restant sur 5 h est \u2264 ${reserve} %. D\xE9sactivez \xAB Pause automatique \u2264 ${reserve} % \xBB pour continuer \xE0 utiliser Codex.`,
+    stateOnDone: "La d\xE9l\xE9gation de t\xE2ches \xE0 Codex est r\xE9activ\xE9e.",
+    stateOnFail: "Impossible d\u2019enregistrer l\u2019activation de Codex.",
+    guardFail: "Impossible d\u2019enregistrer le r\xE9glage de pause automatique de Codex.",
+    guardOn: (reserve) => `La pause automatique est activ\xE9e d\xE8s que le quota restant sur 5 h est \u2264 ${reserve} %.`,
+    guardOff: "Pause automatique d\xE9sactiv\xE9e. Codex restera actif m\xEAme si le quota est faible.",
+    writeFail: "Impossible d\u2019enregistrer le mode de lecture ou d\u2019\xE9criture de Codex.",
+    writeOn: "Mode \xE9criture activ\xE9. Codex peut modifier les fichiers du projet dans cette conversation.",
+    writeOff: "Codex est repass\xE9 en lecture seule.",
+    priorityFail: "Impossible d\u2019enregistrer le r\xE9glage de priorit\xE9 de Codex.",
+    priorityOn: "Priorit\xE9 Codex activ\xE9e. L\u2019agent d\xE9l\xE9guera davantage de t\xE2ches \xE0 Codex, y compris des t\xE2ches difficiles.",
+    priorityOff: "Priorit\xE9 Codex d\xE9sactiv\xE9e.",
+    priorityDefaultFail: "Impossible d\u2019enregistrer la priorit\xE9 par d\xE9faut de Codex.",
+    priorityDefaultOn: "La priorit\xE9 Codex sera activ\xE9e par d\xE9faut dans toutes les nouvelles conversations.",
+    priorityDefaultOff: "La priorit\xE9 Codex sera d\xE9sactiv\xE9e par d\xE9faut dans les nouvelles conversations.",
+    writeDefaultFail: "Impossible d\u2019enregistrer le r\xE9glage par d\xE9faut du mode \xE9criture.",
+    writeDefaultOn: "Toutes les nouvelles conversations commenceront en mode \xE9criture.",
+    writeDefaultOff: "Les nouvelles conversations commenceront en lecture seule.",
+    loginSpawnErr: (err) => `Impossible de lancer codex login (${err}).`,
+    loginRunErr: (err) => `Impossible d\u2019ex\xE9cuter codex login : ${err}`,
+    loginCancelled: "Connexion \xE0 Codex annul\xE9e.",
+    loginSuccess: "Connexion \xE0 Codex r\xE9ussie.",
+    loginFailMsg: (tail) => `\xC9chec de la connexion \xE0 Codex : ${tail}`,
+    loginFailCode: (code) => `\xC9chec de la connexion \xE0 Codex (code de sortie ${code}).`,
+    logoutRunErr: (err) => `Impossible d\u2019ex\xE9cuter codex logout : ${err}`,
+    logoutSuccess: "D\xE9connexion de Codex CLI r\xE9ussie.",
+    logoutFailCode: (code) => `\xC9chec de la d\xE9connexion (code de sortie ${code}).`,
+    resetRunning: "R\xE9initialisation du quota de Codex\u2026",
+    resetSuccess: "Le quota de Codex a \xE9t\xE9 r\xE9initialis\xE9 !",
+    resetNothing: "Aucune p\xE9riode de quota ne peut \xEAtre r\xE9initialis\xE9e pour le moment.",
+    resetNoCredit: "Aucun cr\xE9dit de r\xE9initialisation de quota disponible.",
+    resetAlready: "Ce cr\xE9dit de r\xE9initialisation a d\xE9j\xE0 \xE9t\xE9 utilis\xE9.",
+    resetFail: (err) => err ? `Impossible de r\xE9initialiser le quota de Codex (${err}).` : "Impossible de r\xE9initialiser le quota de Codex.",
+    agyReadErr: (detail) => detail ? `Impossible de lire le quota d\u2019Antigravity (${detail})` : "Impossible de lire le quota d\u2019Antigravity."
+  }
+};
+var EXTRA_WEBVIEW_STRINGS = {
+  zh: {
+    loading: "\u6B63\u5728\u52A0\u8F7D Agent Router\u2026",
+    expandTip: "\u5C55\u5F00\u8BE6\u60C5",
+    compactTip: "\u7D27\u51D1\u89C6\u56FE\uFF08\u901F\u89C8\uFF09",
+    langSwitchTip: "\u5207\u6362\u8BED\u8A00",
+    refresh: "\u5237\u65B0",
+    updatedAtTip: "\u66F4\u65B0\u65F6\u95F4\uFF1A",
+    accountLabel: "\u8D26\u53F7\uFF1A",
+    planLabel: "\u5957\u9910\uFF1A",
+    accountApiKey: "\u5DF2\u4F7F\u7528 API \u5BC6\u94A5\u767B\u5F55",
+    accountSignedIn: "\u5DF2\u767B\u5F55",
+    accountNotSignedIn: "\u672A\u767B\u5F55",
+    accountMissing: "\u672A\u5B89\u88C5 Codex CLI",
+    dayUnit: "\u5929",
+    hourUnit: "\u5C0F\u65F6",
+    minUnit: "\u5206",
+    notStarted: "\u5C1A\u672A\u5F00\u59CB",
+    alreadyReset: "\u5DF2\u91CD\u7F6E",
+    resetsIn: "\u8DDD\u91CD\u7F6E\u8FD8\u6709",
+    win5h: "5 \u5C0F\u65F6",
+    win5hShort: "5\u5C0F\u65F6",
+    winWeek: "\u4E00\u5468",
+    winWeekShort: "\u5468",
+    winHoursSuffix: "\u5C0F\u65F6",
+    winMinsSuffix: "\u5206",
+    group3p: "\u7B2C\u4E09\u65B9\uFF083P\uFF09",
+    groupOther: "\u5176\u4ED6",
+    leftPrefix: "\u5269\u4F59 ",
+    leftSuffix: "%",
+    badgeMissing: "\u672A\u5B89\u88C5 Codex",
+    badgeLogin: "\u672A\u767B\u5F55",
+    badgeOff: "\u5DF2\u5173\u95ED",
+    badgeAuto: "\u5DF2\u81EA\u52A8\u6682\u505C",
+    badgeOn: "\u5DF2\u5F00\u542F",
+    sectionSession: "\u6D3B\u8DC3\u5BF9\u8BDD",
+    sessionAutoHint: "\u81EA\u52A8\u8DDF\u8E2A\u6700\u8FD1\u6D3B\u8DC3\u7684\u5BF9\u8BDD\u3002",
+    sessionEmpty: "\u6682\u65E0\u5BF9\u8BDD\u8BB0\u5F55\u3002\u7ED9\u667A\u80FD\u4F53\u53D1\u4E00\u6761\u6D88\u606F\u5373\u53EF\u8BC6\u522B\u5F53\u524D\u5BF9\u8BDD\u3002",
+    alertMissingHtml: "\u5728 PATH \u4E2D\u627E\u4E0D\u5230 <code>codex</code> \u547D\u4EE4\u3002\u8BF7\u8FD0\u884C <code>npm i -g @openai/codex</code> \u5B89\u88C5\uFF0C\u7136\u540E\u91CD\u542F IDE\u3002",
+    alertLoginHtml: "\u5C1A\u672A\u767B\u5F55 Codex\u3002\u8BF7\u70B9\u51FB\u4E0B\u65B9\u7684<strong>\u767B\u5F55</strong>\uFF0C\u6216\u5728\u7EC8\u7AEF\u8FD0\u884C <code>codex login</code>\u3002",
+    alertAutoPrefix: "Codex \u5DF2\u81EA\u52A8\u6682\u505C\uFF0C\u56E0\u4E3A 5 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6 \u2264 ",
+    alertAutoMid: "%\u3002\u5173\u95ED\u201C\u4FDD\u7559 ",
+    alertAutoSuffix: "%\u201D\u5373\u53EF\u7EE7\u7EED\u4F7F\u7528\u3002",
+    alertOff: "\u6240\u6709\u5BF9\u8BDD\u5747\u5DF2\u505C\u7528 Codex \u59D4\u6D3E\u3002Antigravity \u5C06\u5904\u7406\u6240\u6709\u4EFB\u52A1\u3002",
+    alertWriteHtml: "\u6B64\u5BF9\u8BDD\u5DF2\u542F\u7528\u5199\u5165\u6A21\u5F0F\u3002Codex \u53EF\u4EE5\u7F16\u8F91\u9879\u76EE\u6587\u4EF6\uFF0C\u667A\u80FD\u4F53\u968F\u540E\u4F1A\u68C0\u67E5 <code>git diff</code>\u3002",
+    codexQuotaLowPrefix: "Codex \u989D\u5EA6\u4E0D\u8DB3\uFF08\u5269\u4F59\u989D\u5EA6\u6700\u4F4E\u7684\u65F6\u6BB5\u4EC5\u4F59 ",
+    codexQuotaLowSuffix: "%\uFF09",
+    codexQuotaTip: "Codex \u989D\u5EA6",
+    agyQuotaLowPrefix: "Antigravity \u989D\u5EA6\u4E0D\u8DB3\uFF08\u5269\u4F59\u989D\u5EA6\u6700\u4F4E\u7684\u65F6\u6BB5\u4EC5\u4F59 ",
+    agyQuotaLowSuffix: "%\uFF09",
+    agyQuotaTip: "Antigravity \u989D\u5EA6",
+    authSigningIn: "\u6B63\u5728\u767B\u5F55\u2026",
+    authSigningOut: "\u6B63\u5728\u9000\u51FA\u2026",
+    logoutTip: "\u9000\u51FA Codex CLI \u8D26\u53F7",
+    loginTip: "\u901A\u8FC7\u6D4F\u89C8\u5668\u767B\u5F55 Codex CLI",
+    resetCountZeroTip: "\u53EF\u7528\u989D\u5EA6\u91CD\u7F6E\u6B21\u6570\uFF1A0\uFF08\u6682\u65E0\u53EF\u7528\u6B21\u6570\uFF09",
+    resetCountAvailPrefix: "\u53EF\u7528\u989D\u5EA6\u91CD\u7F6E\u6B21\u6570\uFF1A",
+    resetCountAvailSuffix: "\n\u70B9\u51FB\u4F7F\u7528 1 \u6B21\u91CD\u7F6E\u673A\u4F1A\uFF0C\u91CD\u7F6E Codex \u989D\u5EA6\u3002",
+    resetConfirmTitle: "\u91CD\u7F6E Codex \u989D\u5EA6\uFF1F",
+    resetConfirmBodyPrefix: "\u4F7F\u7528 1 \u6B21\u91CD\u7F6E\u673A\u4F1A\u6765\u91CD\u7F6E Codex \u989D\u5EA6\uFF1F\uFF08\u5F53\u524D\u5269\u4F59 ",
+    resetConfirmBodySuffix: " \u6B21\uFF09",
+    resetConfirmBtn: "\u786E\u8BA4\u91CD\u7F6E",
+    resetBusy: "\u6B63\u5728\u91CD\u7F6E\u2026",
+    authWaiting: "\u7B49\u5F85\u5728\u6D4F\u89C8\u5668\u4E2D\u5B8C\u6210 Codex \u767B\u5F55\u2026",
+    copyLink: "\u590D\u5236\u94FE\u63A5",
+    openBrowser: "\u6253\u5F00\u6D4F\u89C8\u5668",
+    fetchingLink: "\u6B63\u5728\u83B7\u53D6\u767B\u5F55\u94FE\u63A5\u2026",
+    cancel: "\u53D6\u6D88",
+    codexNoData: "\u6682\u65E0\u989D\u5EA6\u6570\u636E\u3002\u5728\u6B64\u8BBE\u5907\u4E0A\u8FD0\u884C\u4E00\u6B21 Codex \u5373\u53EF\u83B7\u53D6\u3002",
+    agyNoData: "\u65E0\u6CD5\u8BFB\u53D6 Antigravity \u989D\u5EA6\u3002",
+    runningPrefix: "\u6B63\u5728\u8FD0\u884C\uFF1A",
+    noCallsPrefix: "\u6682\u65E0 Codex \u8C03\u7528\u8BB0\u5F55",
+    noCallsSession: "\uFF08\u5F53\u524D\u5BF9\u8BDD\uFF09\u3002",
+    noCallsAll: "\u3002",
+    colModel: "\u6A21\u578B",
+    colFresh: "\u672A\u7F13\u5B58",
+    colCache: "\u7F13\u5B58",
+    colCalls: "\u8C03\u7528\u6B21\u6570",
+    rowTotal: "\u5408\u8BA1",
+    freshFormula: "\u672A\u7F13\u5B58 = max(0, \u8F93\u5165 \u2212 \u5DF2\u7F13\u5B58\u8F93\u5165) + \u8F93\u51FA\u3002",
+    sectionSwitches: "Codex \u63A7\u5236\u5F00\u5173",
+    swOffName: "\u5F00\u542F / \u5173\u95ED",
+    swOffSub: "\u9002\u7528\u4E8E\u6240\u6709\u5BF9\u8BDD",
+    swOffTip: "\u4E3A\u6240\u6709\u5BF9\u8BDD\u542F\u7528\u6216\u505C\u7528 Codex \u59D4\u6D3E",
+    swPriorityName: "\u4F18\u5148\u4F7F\u7528 Codex",
+    swPrioritySub: "\u6309\u5BF9\u8BDD\u8BBE\u7F6E \xB7 \u5305\u62EC\u9AD8\u96BE\u5EA6\u4EFB\u52A1",
+    swScopeCustom: "\u81EA\u5B9A\u4E49",
+    swScopeDefault: "\u9ED8\u8BA4",
+    swPriorityTip: "\u6DFB\u52A0\u4F18\u5148\u4F7F\u7528 Codex \u7684\u63D0\u9192",
+    swPriorityDefaultLabel: "\u9ED8\u8BA4",
+    swPriorityDefaultTip: "\u65B0\u5BF9\u8BDD\u4ECE\u7B2C\u4E00\u6761\u6D88\u606F\u8D77\u5C31\u4F18\u5148\u4F7F\u7528 Codex",
+    swGuardPrefix: "\u4FDD\u7559 ",
+    swGuardSub: "\u5168\u5C40 \xB7 \u9884\u7559 5 \u5C0F\u65F6\u989D\u5EA6",
+    swGuardTip: "5 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6\u4E0D\u8DB3\u65F6\u81EA\u52A8\u6682\u505C",
+    swModeWrite: "\u5199\u5165",
+    swModeRead: "\u53EA\u8BFB",
+    swModeSub: "\u6309\u5BF9\u8BDD\u8BBE\u7F6E \xB7 \u9ED8\u8BA4\u53EA\u8BFB",
+    swModeTip: "\u5141\u8BB8 Codex \u7F16\u8F91\u9879\u76EE\u6587\u4EF6",
+    swWriteDefaultLabel: "\u9ED8\u8BA4",
+    swWriteDefaultTip: "\u65B0\u5BF9\u8BDD\u4ECE\u7B2C\u4E00\u6761\u6D88\u606F\u8D77\u5C31\u542F\u7528\u5199\u5165\u6A21\u5F0F",
+    sectionTokens: "Codex \u8BCD\u5143\u7528\u91CF",
+    tabSession: "\u5BF9\u8BDD",
+    tabAll: "\u5168\u90E8"
+  },
+  es: {
+    loading: "Cargando Agent Router\u2026",
+    expandTip: "Mostrar detalles",
+    compactTip: "Vista compacta (resumen)",
+    langSwitchTip: "Cambiar idioma",
+    refresh: "Actualizar",
+    updatedAtTip: "\xDAltima actualizaci\xF3n: ",
+    accountLabel: "Cuenta: ",
+    planLabel: "Plan: ",
+    accountApiKey: "Sesi\xF3n iniciada con clave de API",
+    accountSignedIn: "Sesi\xF3n iniciada",
+    accountNotSignedIn: "Sin sesi\xF3n",
+    accountMissing: "Codex CLI sin instalar",
+    dayUnit: "d",
+    hourUnit: "h",
+    minUnit: "min",
+    notStarted: "a\xFAn no ha empezado",
+    alreadyReset: "restablecida",
+    resetsIn: "se restablece en",
+    win5h: "5 horas",
+    win5hShort: "5 h",
+    winWeek: "Semana",
+    winWeekShort: "Sem.",
+    winHoursSuffix: " h",
+    winMinsSuffix: " min",
+    group3p: "De terceros (3P)",
+    groupOther: "Otros",
+    leftPrefix: "Queda un ",
+    leftSuffix: " %",
+    badgeMissing: "Falta Codex",
+    badgeLogin: "Sin sesi\xF3n",
+    badgeOff: "Desactivado",
+    badgeAuto: "Pausa autom\xE1tica",
+    badgeOn: "Activado",
+    sectionSession: "Conversaci\xF3n activa",
+    sessionAutoHint: "Sigue autom\xE1ticamente la conversaci\xF3n con actividad m\xE1s reciente.",
+    sessionEmpty: "A\xFAn no hay conversaciones registradas. Env\xEDa un mensaje al agente para que detecte esta conversaci\xF3n.",
+    alertMissingHtml: "No se encontr\xF3 el comando <code>codex</code> en PATH. Ejecuta <code>npm i -g @openai/codex</code> para instalarlo y reinicia el IDE.",
+    alertLoginHtml: "No has iniciado sesi\xF3n en Codex. Haz clic en <strong>Iniciar sesi\xF3n</strong> m\xE1s abajo o ejecuta <code>codex login</code> en la terminal.",
+    alertAutoPrefix: "Codex se ha pausado porque la cuota restante de 5 h es \u2264 ",
+    alertAutoMid: " %. Desactiva \xABReservar ",
+    alertAutoSuffix: " %\xBB para seguir us\xE1ndolo.",
+    alertOff: "La delegaci\xF3n a Codex est\xE1 desactivada en todas las conversaciones. Antigravity se encargar\xE1 de todas las tareas.",
+    alertWriteHtml: "El modo de escritura est\xE1 activo en esta conversaci\xF3n. Codex puede editar archivos del proyecto y el agente revisar\xE1 despu\xE9s los cambios con <code>git diff</code>.",
+    codexQuotaLowPrefix: "Queda poca cuota de Codex (m\xEDnimo entre periodos: ",
+    codexQuotaLowSuffix: " %)",
+    codexQuotaTip: "Cuota de Codex",
+    agyQuotaLowPrefix: "Queda poca cuota de Antigravity (m\xEDnimo entre periodos: ",
+    agyQuotaLowSuffix: " %)",
+    agyQuotaTip: "Cuota de Antigravity",
+    authSigningIn: "Iniciando sesi\xF3n\u2026",
+    authSigningOut: "Cerrando sesi\xF3n\u2026",
+    logoutTip: "Cerrar sesi\xF3n en Codex CLI",
+    loginTip: "Iniciar sesi\xF3n en Codex CLI desde el navegador",
+    resetCountZeroTip: "Cr\xE9ditos para restablecer la cuota: 0 (ninguno disponible)",
+    resetCountAvailPrefix: "Cr\xE9ditos para restablecer la cuota: ",
+    resetCountAvailSuffix: "\nHaz clic para usar 1 cr\xE9dito y restablecer la cuota de Codex.",
+    resetConfirmTitle: "\xBFRestablecer la cuota de Codex?",
+    resetConfirmBodyPrefix: "\xBFUsar 1 cr\xE9dito para restablecer la cuota de Codex? (Cr\xE9ditos disponibles: ",
+    resetConfirmBodySuffix: ")",
+    resetConfirmBtn: "Confirmar restablecimiento",
+    resetBusy: "Restableciendo\u2026",
+    authWaiting: "Esperando a que inicies sesi\xF3n en Codex desde el navegador\u2026",
+    copyLink: "Copiar enlace",
+    openBrowser: "Abrir navegador",
+    fetchingLink: "Obteniendo enlace de acceso\u2026",
+    cancel: "Cancelar",
+    codexNoData: "A\xFAn no hay datos de cuota. Ejecuta Codex una vez en este equipo para obtenerlos.",
+    agyNoData: "No se pudo leer la cuota de Antigravity.",
+    runningPrefix: "En ejecuci\xF3n: ",
+    noCallsPrefix: "A\xFAn no hay llamadas a Codex",
+    noCallsSession: " en esta conversaci\xF3n.",
+    noCallsAll: ".",
+    colModel: "Modelo",
+    colFresh: "Sin cach\xE9",
+    colCache: "Cach\xE9",
+    colCalls: "Llamadas",
+    rowTotal: "Total",
+    freshFormula: "Sin cach\xE9 = max(0, entrada \u2212 entrada en cach\xE9) + salida.",
+    sectionSwitches: "Controles de Codex",
+    swOffName: "Activar / desactivar",
+    swOffSub: "Se aplica a todas las conversaciones",
+    swOffTip: "Activar o desactivar la delegaci\xF3n a Codex en todas las conversaciones",
+    swPriorityName: "Prioridad",
+    swPrioritySub: "Por chat \xB7 incluye tareas dif\xEDciles",
+    swScopeCustom: "Personalizado",
+    swScopeDefault: "Predeterminado",
+    swPriorityTip: "A\xF1adir un recordatorio para dar prioridad a Codex",
+    swPriorityDefaultLabel: "Por defecto",
+    swPriorityDefaultTip: "Dar siempre prioridad a Codex en las conversaciones nuevas desde el primer mensaje",
+    swGuardPrefix: "Reservar ",
+    swGuardSub: "Global \xB7 reserva cuota de 5 h",
+    swGuardTip: "Pausar autom\xE1ticamente cuando quede poca cuota de 5 h",
+    swModeWrite: "Escritura",
+    swModeRead: "Solo lectura",
+    swModeSub: "Por conversaci\xF3n \xB7 solo lectura por defecto",
+    swModeTip: "Permitir que Codex edite archivos del proyecto",
+    swWriteDefaultLabel: "Por defecto",
+    swWriteDefaultTip: "Activar siempre el modo de escritura en las conversaciones nuevas desde el primer mensaje",
+    sectionTokens: "Tokens de Codex",
+    tabSession: "Chat",
+    tabAll: "Todo"
+  },
+  fr: {
+    loading: "Chargement de Agent Router\u2026",
+    expandTip: "Afficher les d\xE9tails",
+    compactTip: "Vue compacte (aper\xE7u)",
+    langSwitchTip: "Changer de langue",
+    refresh: "Actualiser",
+    updatedAtTip: "Derni\xE8re mise \xE0 jour\xA0: ",
+    accountLabel: "Compte\xA0: ",
+    planLabel: "Forfait\xA0: ",
+    accountApiKey: "Connexion par cl\xE9 API",
+    accountSignedIn: "Connect\xE9",
+    accountNotSignedIn: "Non connect\xE9",
+    accountMissing: "Codex CLI non install\xE9",
+    dayUnit: "j",
+    hourUnit: "h",
+    minUnit: "min",
+    notStarted: "pas encore commenc\xE9",
+    alreadyReset: "r\xE9initialis\xE9",
+    resetsIn: "r\xE9initialisation dans",
+    win5h: "5 heures",
+    win5hShort: "5 h",
+    winWeek: "Semaine",
+    winWeekShort: "Sem.",
+    winHoursSuffix: " h",
+    winMinsSuffix: " min",
+    group3p: "Tiers (3P)",
+    groupOther: "Autres",
+    leftPrefix: "Il reste ",
+    leftSuffix: "\xA0%",
+    badgeMissing: "Codex absent",
+    badgeLogin: "Non connect\xE9",
+    badgeOff: "D\xE9sactiv\xE9",
+    badgeAuto: "Pause auto",
+    badgeOn: "Activ\xE9",
+    sectionSession: "Conversation active",
+    sessionAutoHint: "Suit automatiquement la conversation dont l\u2019activit\xE9 est la plus r\xE9cente.",
+    sessionEmpty: "Aucune conversation enregistr\xE9e. Envoyez un message \xE0 l\u2019agent pour qu\u2019il d\xE9tecte cette conversation.",
+    alertMissingHtml: "Commande <code>codex</code> introuvable dans le PATH. Installez-la avec <code>npm i -g @openai/codex</code>, puis red\xE9marrez l\u2019IDE.",
+    alertLoginHtml: "Vous n\u2019\xEAtes pas connect\xE9 \xE0 Codex. Cliquez sur <strong>Connexion</strong> ci-dessous ou lancez <code>codex login</code> dans un terminal.",
+    alertAutoPrefix: "Codex s\u2019est mis en pause car le quota restant sur 5 h est \u2264 ",
+    alertAutoMid: "\xA0%. D\xE9sactivez \xAB\xA0R\xE9server ",
+    alertAutoSuffix: "\xA0%\xA0\xBB pour continuer \xE0 l\u2019utiliser.",
+    alertOff: "La d\xE9l\xE9gation \xE0 Codex est d\xE9sactiv\xE9e pour toutes les conversations. Antigravity traitera toutes les t\xE2ches.",
+    alertWriteHtml: "Le mode \xE9criture est actif pour cette conversation. Codex peut modifier les fichiers du projet. L\u2019agent v\xE9rifiera ensuite les modifications avec <code>git diff</code>.",
+    codexQuotaLowPrefix: "Quota Codex faible (minimum sur les p\xE9riodes\xA0: ",
+    codexQuotaLowSuffix: "\xA0%)",
+    codexQuotaTip: "Quota Codex",
+    agyQuotaLowPrefix: "Quota Antigravity faible (minimum sur les p\xE9riodes\xA0: ",
+    agyQuotaLowSuffix: "\xA0%)",
+    agyQuotaTip: "Quota Antigravity",
+    authSigningIn: "Connexion\u2026",
+    authSigningOut: "D\xE9connexion\u2026",
+    logoutTip: "Se d\xE9connecter du compte Codex CLI",
+    loginTip: "Se connecter \xE0 Codex CLI depuis le navigateur",
+    resetCountZeroTip: "Cr\xE9dits de r\xE9initialisation du quota\xA0: 0 (aucun disponible)",
+    resetCountAvailPrefix: "Cr\xE9dits de r\xE9initialisation du quota\xA0: ",
+    resetCountAvailSuffix: "\nCliquez pour utiliser 1 cr\xE9dit et r\xE9initialiser le quota Codex.",
+    resetConfirmTitle: "R\xE9initialiser le quota Codex\xA0?",
+    resetConfirmBodyPrefix: "Utiliser 1 cr\xE9dit pour r\xE9initialiser votre quota Codex\xA0? (Cr\xE9dits disponibles\xA0: ",
+    resetConfirmBodySuffix: ")",
+    resetConfirmBtn: "Confirmer la r\xE9initialisation",
+    resetBusy: "R\xE9initialisation\u2026",
+    authWaiting: "En attente de connexion \xE0 Codex dans le navigateur\u2026",
+    copyLink: "Copier le lien",
+    openBrowser: "Ouvrir le navigateur",
+    fetchingLink: "R\xE9cup\xE9ration du lien de connexion\u2026",
+    cancel: "Annuler",
+    codexNoData: "Aucune donn\xE9e de quota pour le moment. Lancez Codex une fois sur cette machine pour en obtenir.",
+    agyNoData: "Impossible de lire le quota Antigravity.",
+    runningPrefix: "En cours\xA0: ",
+    noCallsPrefix: "Aucun appel \xE0 Codex pour le moment",
+    noCallsSession: " dans cette conversation.",
+    noCallsAll: ".",
+    colModel: "Mod\xE8le",
+    colFresh: "Hors cache",
+    colCache: "Cache",
+    colCalls: "Appels",
+    rowTotal: "Total",
+    freshFormula: "Hors cache = max(0, entr\xE9e \u2212 entr\xE9e en cache) + sortie.",
+    sectionSwitches: "Commandes de Codex",
+    swOffName: "Activer / d\xE9sactiver",
+    swOffSub: "Pour toutes les conversations",
+    swOffTip: "Activer ou d\xE9sactiver la d\xE9l\xE9gation \xE0 Codex pour toutes les conversations",
+    swPriorityName: "Priorit\xE9",
+    swPrioritySub: "Par conversation \xB7 t\xE2ches difficiles incluses",
+    swScopeCustom: "Personnalis\xE9",
+    swScopeDefault: "Par d\xE9faut",
+    swPriorityTip: "Ajouter un rappel pour donner la priorit\xE9 \xE0 Codex",
+    swPriorityDefaultLabel: "Par d\xE9faut",
+    swPriorityDefaultTip: "Toujours donner la priorit\xE9 \xE0 Codex d\xE8s le premier message d\u2019une nouvelle conversation",
+    swGuardPrefix: "R\xE9server ",
+    swGuardSub: "Global \xB7 r\xE9serve du quota sur 5 h",
+    swGuardTip: "Mettre en pause automatiquement quand le quota restant sur 5 h est faible",
+    swModeWrite: "\xC9criture",
+    swModeRead: "Lecture seule",
+    swModeSub: "Par conversation \xB7 lecture seule par d\xE9faut",
+    swModeTip: "Autoriser Codex \xE0 modifier les fichiers du projet",
+    swWriteDefaultLabel: "Par d\xE9faut",
+    swWriteDefaultTip: "Toujours activer le mode \xE9criture d\xE8s le premier message d\u2019une nouvelle conversation",
+    sectionTokens: "Tokens de Codex",
+    tabSession: "Discussion",
+    tabAll: "Tout"
+  }
+};
+var UI_NEW_STRINGS = {
+  en: {
+    tabAccount: "Account",
+    colAcct: "Acct",
+    colIn: "In",
+    colOut: "Out",
+    colReas: "Reas.",
+    runningTitle: "Running",
+    runningTaskLabel: "Task: ",
+    runningSessionLabel: "Session: ",
+    settingsTitle: "Settings",
+    settingsTip: "Settings & Beeknoee API",
+    languageLabel: "Language",
+    beeSectionHint: "Beeknoee endpoint is pre-configured \u2014 paste your API Key to use as fallback or route other models.",
+    beeModeLabel: "Routing Mode",
+    beeModeOff: "Off",
+    beeModeFallback: "Fallback",
+    beeModePrimary: "Bee First",
+    beeTest: "Test",
+    beeRetest: "Re-test",
+    beeSave: "Save",
+    beeClose: "Close",
+    beeNoKey: "API key not configured",
+    beeAddKey: "Add API Key",
+    beeAddModelTitle: "Add Beeknoee API Model",
+    beeAddModelBtn: "Add",
+    beeAddModelPlaceholder: "Search or enter Model ID...",
+    beeKeyErr: "Key err",
+    beeBalTotal: "Total balance",
+    beeBalMain: "Main wallet",
+    beeBalBonus: "Bonus balance"
+  },
+  vi: {
+    tabAccount: "T\xE0i kho\u1EA3n",
+    colAcct: "TK",
+    colIn: "V\xE0o",
+    colOut: "Ra",
+    colReas: "Suy",
+    runningTitle: "\u0110ang ch\u1EA1y",
+    runningTaskLabel: "L\u1EC7nh: ",
+    runningSessionLabel: "Phi\xEAn: ",
+    settingsTitle: "C\xE0i \u0111\u1EB7t",
+    settingsTip: "C\xE0i \u0111\u1EB7t & Beeknoee API",
+    languageLabel: "Ng\xF4n ng\u1EEF",
+    beeSectionHint: "Endpoint Beeknoee \u0111\xE3 \u0111\u01B0\u1EE3c c\xE0i s\u1EB5n \u2014 d\xE1n API Key \u0111\u1EC3 d\xF9ng khi h\u1EBFt quota Codex ho\u1EB7c \u0111i\u1EC1u ph\u1ED1i model kh\xE1c.",
+    beeModeLabel: "Ch\u1EBF \u0111\u1ED9 \u0111i\u1EC1u ph\u1ED1i",
+    beeModeOff: "T\u1EAFt",
+    beeModeFallback: "D\u1EF1 ph\xF2ng",
+    beeModePrimary: "\u01AFu ti\xEAn",
+    beeTest: "Ki\u1EC3m tra",
+    beeRetest: "Ki\u1EC3m tra l\u1EA1i",
+    beeSave: "L\u01B0u",
+    beeClose: "\u0110\xF3ng",
+    beeNoKey: "Ch\u01B0a c\u1EA5u h\xECnh API Key",
+    beeAddKey: "Th\xEAm API Key",
+    beeAddModelTitle: "Th\xEAm Model Beeknoee API",
+    beeAddModelBtn: "Th\xEAm",
+    beeAddModelPlaceholder: "T\xECm ho\u1EB7c nh\u1EADp Model ID...",
+    beeKeyErr: "L\u1ED7i key",
+    beeBalTotal: "T\u1ED5ng s\u1ED1 d\u01B0",
+    beeBalMain: "V\xED ch\xEDnh",
+    beeBalBonus: "Khuy\u1EBFn m\xE3i"
+  },
+  zh: {
+    tabAccount: "\u8D26\u53F7",
+    colAcct: "\u8D26\u53F7",
+    colIn: "\u8F93\u5165",
+    colOut: "\u8F93\u51FA",
+    colReas: "\u63A8\u7406",
+    runningTitle: "\u6B63\u5728\u8FD0\u884C",
+    runningTaskLabel: "\u4EFB\u52A1\uFF1A",
+    runningSessionLabel: "\u4F1A\u8BDD\uFF1A",
+    settingsTitle: "\u8BBE\u7F6E",
+    settingsTip: "\u8BBE\u7F6E\u4E0E Beeknoee API",
+    languageLabel: "\u8BED\u8A00",
+    beeSectionHint: "\u5DF2\u9884\u8BBE Beeknoee \u63A5\u53E3\u5730\u5740\u3002\u7C98\u8D34 API \u5BC6\u94A5\uFF0C\u5373\u53EF\u5728 Codex \u989D\u5EA6\u7528\u5C3D\u65F6\u5207\u6362\u5230 Beeknoee\uFF0C\u6216\u901A\u8FC7\u5B83\u8C03\u7528\u5176\u4ED6\u6A21\u578B\u3002",
+    beeModeLabel: "\u8DEF\u7531\u6A21\u5F0F",
+    beeModeOff: "\u5173\u95ED",
+    beeModeFallback: "\u5907\u7528",
+    beeModePrimary: "\u4F18\u5148\u4F7F\u7528 Bee",
+    beeTest: "\u6D4B\u8BD5",
+    beeRetest: "\u91CD\u65B0\u6D4B\u8BD5",
+    beeSave: "\u4FDD\u5B58",
+    beeClose: "\u5173\u95ED",
+    beeNoKey: "\u672A\u914D\u7F6E API \u5BC6\u94A5",
+    beeAddKey: "\u6DFB\u52A0 API \u5BC6\u94A5",
+    beeAddModelTitle: "\u6DFB\u52A0 Beeknoee API \u6A21\u578B",
+    beeAddModelBtn: "\u6DFB\u52A0",
+    beeAddModelPlaceholder: "\u641C\u7D22\u6216\u8F93\u5165\u6A21\u578B ID\u2026",
+    beeKeyErr: "\u5BC6\u94A5\u9519\u8BEF",
+    beeBalTotal: "\u603B\u4F59\u989D",
+    beeBalMain: "\u4E3B\u94B1\u5305",
+    beeBalBonus: "\u8D60\u9001\u4F59\u989D"
+  },
+  es: {
+    tabAccount: "Cuenta",
+    colAcct: "Cta.",
+    colIn: "Ent.",
+    colOut: "Sal.",
+    colReas: "Razon.",
+    runningTitle: "En ejecuci\xF3n",
+    runningTaskLabel: "Tarea: ",
+    runningSessionLabel: "Sesi\xF3n: ",
+    settingsTitle: "Ajustes",
+    settingsTip: "Ajustes y API de Beeknoee",
+    languageLabel: "Idioma",
+    beeSectionHint: "La URL de la API de Beeknoee ya est\xE1 configurada. Pega tu clave de API para usar Beeknoee como respaldo o enviar solicitudes a otros modelos.",
+    beeModeLabel: "Modo de enrutamiento",
+    beeModeOff: "Desactivado",
+    beeModeFallback: "De respaldo",
+    beeModePrimary: "Bee primero",
+    beeTest: "Probar",
+    beeRetest: "Volver a probar",
+    beeSave: "Guardar",
+    beeClose: "Cerrar",
+    beeNoKey: "Clave de API sin configurar",
+    beeAddKey: "A\xF1adir clave de API",
+    beeAddModelTitle: "A\xF1adir modelo de la API de Beeknoee",
+    beeAddModelBtn: "A\xF1adir",
+    beeAddModelPlaceholder: "Busca o introduce el ID del modelo\u2026",
+    beeKeyErr: "Error de clave",
+    beeBalTotal: "Saldo total",
+    beeBalMain: "Monedero principal",
+    beeBalBonus: "Saldo promocional"
+  },
+  fr: {
+    tabAccount: "Compte",
+    colAcct: "Cpte",
+    colIn: "Entr\xE9e",
+    colOut: "Sortie",
+    colReas: "Rais.",
+    runningTitle: "En cours",
+    runningTaskLabel: "T\xE2che\xA0: ",
+    runningSessionLabel: "Session\xA0: ",
+    settingsTitle: "Param\xE8tres",
+    settingsTip: "Param\xE8tres et API Beeknoee",
+    languageLabel: "Langue",
+    beeSectionHint: "L\u2019adresse de l\u2019API Beeknoee est pr\xE9configur\xE9e. Collez votre cl\xE9 API pour utiliser Beeknoee en secours ou acheminer des requ\xEAtes vers d\u2019autres mod\xE8les.",
+    beeModeLabel: "Mode de routage",
+    beeModeOff: "D\xE9sactiv\xE9",
+    beeModeFallback: "En secours",
+    beeModePrimary: "Priorit\xE9 \xE0 Bee",
+    beeTest: "Tester",
+    beeRetest: "Tester \xE0 nouveau",
+    beeSave: "Enregistrer",
+    beeClose: "Fermer",
+    beeNoKey: "Cl\xE9 API non configur\xE9e",
+    beeAddKey: "Ajouter une cl\xE9 API",
+    beeAddModelTitle: "Ajouter un mod\xE8le de l\u2019API Beeknoee",
+    beeAddModelBtn: "Ajouter",
+    beeAddModelPlaceholder: "Rechercher ou saisir l\u2019ID du mod\xE8le\u2026",
+    beeKeyErr: "Erreur de cl\xE9",
+    beeBalTotal: "Solde total",
+    beeBalMain: "Portefeuille principal",
+    beeBalBonus: "Solde bonus"
+  }
+};
+var UPGRADE4_STRINGS = {
+  en: {
+    reserveLabel: "Keep 5h quota reserve",
+    reserveTip: "Auto-pause Codex (or fallback to Beeknoee API) when 5h quota drops to or below this %.",
+    beeSpent7d: "Last 7 days",
+    beeSpentTotal: "Total spent",
+    beeCallsUnit: "calls",
+    beeTopUp: "Top up",
+    beeOpenDashTip: "Click to open Beeknoee Dashboard",
+    beeLowBalTip: "Balance is low \u2014 click to top up on Beeknoee",
+    stopTaskTip: "Stop this running task"
+  },
+  vi: {
+    reserveLabel: "Gi\u1EEF l\u1EA1i h\u1EA1n m\u1EE9c 5h",
+    reserveTip: "T\u1EF1 t\u1EA1m d\u1EEBng Codex (ho\u1EB7c chuy\u1EC3n sang Beeknoee API) khi h\u1EA1n m\u1EE9c 5h t\u1EE5t xu\u1ED1ng \u2264 m\u1EE9c % n\xE0y.",
+    beeSpent7d: "7 ng\xE0y g\u1EA7n \u0111\xE2y",
+    beeSpentTotal: "T\u1ED5ng \u0111\xE3 d\xF9ng",
+    beeCallsUnit: "l\u01B0\u1EE3t",
+    beeTopUp: "N\u1EA1p th\xEAm",
+    beeOpenDashTip: "B\u1EA5m \u0111\u1EC3 m\u1EDF Beeknoee Dashboard",
+    beeLowBalTip: "S\u1ED1 d\u01B0 th\u1EA5p \u2014 b\u1EA5m \u0111\u1EC3 n\u1EA1p th\xEAm tr\xEAn Beeknoee",
+    stopTaskTip: "D\u1EEBng l\u1EC7nh \u0111ang ch\u1EA1y n\xE0y"
+  },
+  zh: {
+    reserveLabel: "\u9884\u7559 5 \u5C0F\u65F6\u989D\u5EA6",
+    reserveTip: "\u5F53 5 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6\u964D\u81F3\u8BE5\u767E\u5206\u6BD4\u6216\u66F4\u4F4E\u65F6\uFF0C\u81EA\u52A8\u6682\u505C Codex\uFF08\u6216\u5207\u6362\u5230 Beeknoee API\uFF09\u3002",
+    beeSpent7d: "\u8FD1 7 \u5929\u6D88\u8D39",
+    beeSpentTotal: "\u7D2F\u8BA1\u6D88\u8D39",
+    beeCallsUnit: "\u6B21",
+    beeTopUp: "\u5145\u503C",
+    beeOpenDashTip: "\u70B9\u51FB\u6253\u5F00 Beeknoee \u63A7\u5236\u53F0",
+    beeLowBalTip: "\u4F59\u989D\u504F\u4F4E\uFF0C\u70B9\u51FB\u524D\u5F80 Beeknoee \u5145\u503C",
+    stopTaskTip: "\u505C\u6B62\u6B64\u8FD0\u884C\u4E2D\u7684\u4EFB\u52A1"
+  },
+  es: {
+    reserveLabel: "Reservar parte de la cuota de 5 h",
+    reserveTip: "Codex se pausa autom\xE1ticamente (o se cambia a la API de Beeknoee) cuando la cuota restante de 5 h baja a este porcentaje o menos.",
+    beeSpent7d: "\xDAltimos 7 d\xEDas",
+    beeSpentTotal: "Gasto total",
+    beeCallsUnit: "llamadas",
+    beeTopUp: "Recargar",
+    beeOpenDashTip: "Haz clic para abrir el panel de Beeknoee",
+    beeLowBalTip: "Saldo bajo. Haz clic para recargar en Beeknoee",
+    stopTaskTip: "Detener esta tarea en curso"
+  },
+  fr: {
+    reserveLabel: "R\xE9server une partie du quota de 5 h",
+    reserveTip: "Si le quota restant sur 5 h tombe \xE0 ce pourcentage ou en dessous, Codex se met automatiquement en pause (ou le relais passe \xE0 l\u2019API Beeknoee).",
+    beeSpent7d: "7 derniers jours",
+    beeSpentTotal: "D\xE9penses totales",
+    beeCallsUnit: "appels",
+    beeTopUp: "Recharger",
+    beeOpenDashTip: "Cliquez pour ouvrir le tableau de bord Beeknoee",
+    beeLowBalTip: "Solde faible. Cliquez pour recharger sur Beeknoee",
+    stopTaskTip: "Arr\xEAter cette t\xE2che en cours"
+  }
+};
+
 // src/i18n.ts
+var SUPPORTED_LANGS = ["en", "vi", "zh", "es", "fr"];
+function isSupportedLang(v) {
+  return typeof v === "string" && SUPPORTED_LANGS.includes(v);
+}
 var HOST_STRINGS = {
   en: {
-    statusTooltipInit: "Open Codex Router control panel",
+    statusTooltipInit: "Open Agent Router control panel",
     statusRunning: (n) => `$(sync~spin) Codex running (${n})`,
     statusDisabled: "Codex: Off",
     statusPausedPct: (pct) => `Codex: Paused (${pct}%)`,
     statusPaused: "Codex: Paused",
     statusMissing: " (Codex not installed)",
     statusLogin: " (not signed in)",
-    tooltipTitle: "Codex Router \u2014 Click to open control panel",
+    tooltipTitle: "Agent Router \u2014 Click to open control panel",
     tooltipStateOff: "Status: Off (all conversations)",
     tooltipStateAuto: (reserve) => `Status: Auto-paused (5h quota \u2264 ${reserve}%)`,
     tooltipStateOn: "Status: Active",
@@ -68,14 +784,14 @@ var HOST_STRINGS = {
     agyReadErr: (detail) => detail ? `Could not read Antigravity quota (${detail})` : "Could not read Antigravity quota."
   },
   vi: {
-    statusTooltipInit: "M\u1EDF b\u1EA3ng \u0111i\u1EC1u khi\u1EC3n Codex Router",
+    statusTooltipInit: "M\u1EDF b\u1EA3ng \u0111i\u1EC1u khi\u1EC3n Agent Router",
     statusRunning: (n) => `$(sync~spin) Codex \u0111ang ch\u1EA1y (${n})`,
     statusDisabled: "Codex: \u0110\xE3 t\u1EAFt",
     statusPausedPct: (pct) => `Codex: T\u1EA1m d\u1EEBng (${pct}%)`,
     statusPaused: "Codex: T\u1EA1m d\u1EEBng",
     statusMissing: " (ch\u01B0a c\xE0i Codex)",
     statusLogin: " (ch\u01B0a \u0111\u0103ng nh\u1EADp)",
-    tooltipTitle: "Codex Router \u2014 B\u1EA5m \u0111\u1EC3 m\u1EDF b\u1EA3ng \u0111i\u1EC1u khi\u1EC3n",
+    tooltipTitle: "Agent Router \u2014 B\u1EA5m \u0111\u1EC3 m\u1EDF b\u1EA3ng \u0111i\u1EC1u khi\u1EC3n",
     tooltipStateOff: "Tr\u1EA1ng th\xE1i: \u0110ang t\u1EAFt (m\u1ECDi h\u1ED9i tho\u1EA1i)",
     tooltipStateAuto: (reserve) => `Tr\u1EA1ng th\xE1i: T\u1EF1 t\u1EA1m d\u1EEBng (h\u1EA1n m\u1EE9c 5h \u2264 ${reserve}%)`,
     tooltipStateOn: "Tr\u1EA1ng th\xE1i: \u0110ang b\u1EADt",
@@ -127,78 +843,273 @@ var HOST_STRINGS = {
     resetAlready: "L\u01B0\u1EE3t reset n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c s\u1EED d\u1EE5ng tr\u01B0\u1EDBc \u0111\xF3.",
     resetFail: (err) => err ? `Kh\xF4ng reset \u0111\u01B0\u1EE3c quota Codex (${err}).` : "Kh\xF4ng reset \u0111\u01B0\u1EE3c quota Codex.",
     agyReadErr: (detail) => detail ? `Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity (${detail})` : "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity."
+  },
+  ...EXTRA_HOST_STRINGS
+};
+var WEBVIEW_STRINGS = {
+  en: {
+    loading: "Loading Agent Router...",
+    expandTip: "Expand details",
+    compactTip: "Compact view (quick look)",
+    langSwitchTip: "Switch language (EN / VI)",
+    refresh: "Refresh",
+    updatedAtTip: "Updated at ",
+    accountLabel: "Account: ",
+    planLabel: "Plan: ",
+    accountApiKey: "Signed in via API Key",
+    accountSignedIn: "Signed in",
+    accountNotSignedIn: "Not signed in",
+    accountMissing: "Codex CLI not installed",
+    dayUnit: "d",
+    hourUnit: "h",
+    minUnit: "m",
+    notStarted: "not started yet",
+    alreadyReset: "reset",
+    resetsIn: "resets in",
+    win5h: "5 hours",
+    win5hShort: "5h",
+    winWeek: "Week",
+    winWeekShort: "Week",
+    winHoursSuffix: "h",
+    winMinsSuffix: "m",
+    group3p: "3rd-party (3P)",
+    groupOther: "Other",
+    leftPrefix: "",
+    leftSuffix: "% left",
+    badgeMissing: "Codex missing",
+    badgeLogin: "Not signed in",
+    badgeOff: "Off",
+    badgeAuto: "Auto-paused",
+    badgeOn: "On",
+    sectionSession: "Active Conversation",
+    sessionAutoHint: "Automatically follows the most recently active chat.",
+    sessionEmpty: "No conversations recorded yet. Send a message to the agent to detect it.",
+    alertMissingHtml: "Command <code>codex</code> not found in PATH. Install via <code>npm i -g @openai/codex</code> and restart the IDE.",
+    alertLoginHtml: "Codex is not signed in. Click <strong>Login</strong> below or run <code>codex login</code> in terminal.",
+    alertAutoPrefix: "Codex is auto-paused because 5h quota is \u2264 ",
+    alertAutoMid: '%. Turn off "Auto-pause \u2264 ',
+    alertAutoSuffix: '%" to keep using it.',
+    alertOff: "Codex delegation is disabled for all conversations. Antigravity will handle all tasks.",
+    alertWriteHtml: "Write mode is ON for this conversation: Codex may edit project files (the agent will review <code>git diff</code> afterwards).",
+    codexQuotaLowPrefix: "Codex quota running low (lowest window at ",
+    codexQuotaLowSuffix: "%)",
+    codexQuotaTip: "Codex Quota",
+    agyQuotaLowPrefix: "Antigravity quota running low (lowest window at ",
+    agyQuotaLowSuffix: "%)",
+    agyQuotaTip: "Antigravity Quota",
+    authSigningIn: "Signing in...",
+    authSigningOut: "Signing out...",
+    logoutTip: "Sign out of Codex CLI account",
+    loginTip: "Sign in to Codex CLI via browser",
+    resetCountZeroTip: "Banked quota resets: 0 (no resets available)",
+    resetCountAvailPrefix: "Banked quota resets: ",
+    resetCountAvailSuffix: "\nClick to use 1 reset credit to clear Codex quota.",
+    resetConfirmTitle: "Reset Codex Quota?",
+    resetConfirmBodyPrefix: "Use 1 banked reset credit to reset your Codex quota? (",
+    resetConfirmBodySuffix: " remaining in bank)",
+    resetConfirmBtn: "Confirm Reset",
+    resetBusy: "Resetting...",
+    authWaiting: "Waiting for Codex sign-in in browser...",
+    copyLink: "Copy link",
+    openBrowser: "Open browser",
+    fetchingLink: "Fetching login link...",
+    cancel: "Cancel",
+    codexNoData: "No quota data yet (run Codex once on this machine to populate).",
+    agyNoData: "Could not read Antigravity quota.",
+    runningPrefix: "Running: ",
+    noCallsPrefix: "No Codex calls yet",
+    noCallsSession: " in this conversation.",
+    noCallsAll: ".",
+    colModel: "Model",
+    colFresh: "Fresh",
+    colCache: "Cache",
+    colCalls: "Calls",
+    rowTotal: "Total",
+    freshFormula: "Fresh = max(0, input \u2212 cached) + output.",
+    sectionSwitches: "Codex Control Switches",
+    swOffName: "On / Off",
+    swOffSub: "Applies to all conversations",
+    swOffTip: "Toggle Codex delegation globally",
+    swPriorityName: "Priority",
+    swPrioritySub: "Per chat \xB7 includes hard tasks",
+    swScopeCustom: "Custom",
+    swScopeDefault: "Default",
+    swPriorityTip: "Inject Codex priority reminder",
+    swPriorityDefaultLabel: "Default",
+    swPriorityDefaultTip: "Always enable Codex Priority for new conversations (from the very first message)",
+    swGuardPrefix: "Keep ",
+    swGuardSub: "Global \xB7 reserve 5h quota",
+    swGuardTip: "Auto-pause when 5h quota is low",
+    swModeWrite: "Write",
+    swModeRead: "Read-only",
+    swModeSub: "Per conversation \xB7 read-only by default",
+    swModeTip: "Allow Codex to edit project files",
+    swWriteDefaultLabel: "Default",
+    swWriteDefaultTip: "Always enable Write mode for new conversations (from the very first message)",
+    sectionTokens: "Codex Tokens",
+    tabSession: "Chat",
+    tabAll: "All",
+    ...UI_NEW_STRINGS.en,
+    ...UPGRADE4_STRINGS.en
+  },
+  vi: {
+    loading: "\u0110ang t\u1EA3i d\u1EEF li\u1EC7u Agent Router...",
+    expandTip: "M\u1EDF r\u1ED9ng chi ti\u1EBFt",
+    compactTip: "Thu g\u1ECDn (xem nhanh)",
+    langSwitchTip: "\u0110\u1ED5i ng\xF4n ng\u1EEF (EN / VI)",
+    refresh: "L\xE0m m\u1EDBi",
+    updatedAtTip: "C\u1EADp nh\u1EADt l\xFAc ",
+    accountLabel: "T\xE0i kho\u1EA3n: ",
+    planLabel: "G\xF3i: ",
+    accountApiKey: "\u0110\u0103ng nh\u1EADp b\u1EB1ng API Key",
+    accountSignedIn: "\u0110\xE3 \u0111\u0103ng nh\u1EADp",
+    accountNotSignedIn: "Ch\u01B0a \u0111\u0103ng nh\u1EADp",
+    accountMissing: "Ch\u01B0a c\xE0i Codex CLI",
+    dayUnit: " ng\xE0y",
+    hourUnit: "g",
+    minUnit: "p",
+    notStarted: "ch\u01B0a b\u1EAFt \u0111\u1EA7u t\xEDnh",
+    alreadyReset: "\u0111\xE3 \u0111\u1EB7t l\u1EA1i",
+    resetsIn: "\u0111\u1EB7t l\u1EA1i sau",
+    win5h: "5 gi\u1EDD",
+    win5hShort: "5h",
+    winWeek: "Tu\u1EA7n",
+    winWeekShort: "Tu\u1EA7n",
+    winHoursSuffix: " gi\u1EDD",
+    winMinsSuffix: " ph\xFAt",
+    group3p: "Model b\xEAn th\u1EE9 3 (3P)",
+    groupOther: "Kh\xE1c",
+    leftPrefix: "c\xF2n ",
+    leftSuffix: "%",
+    badgeMissing: "ch\u01B0a c\xE0i Codex",
+    badgeLogin: "ch\u01B0a \u0111\u0103ng nh\u1EADp",
+    badgeOff: "T\u1EAFt",
+    badgeAuto: "T\u1EF1 t\u1EA1m d\u1EEBng",
+    badgeOn: "B\u1EADt",
+    sectionSession: "H\u1ED9i tho\u1EA1i \u0111ang ch\u1ECDn",
+    sessionAutoHint: "T\u1EF1 \u0111\u1ED9ng ch\u1ECDn cu\u1ED9c tr\xF2 chuy\u1EC7n v\u1EEBa ho\u1EA1t \u0111\u1ED9ng g\u1EA7n nh\u1EA5t.",
+    sessionEmpty: "Ch\u01B0a ghi nh\u1EADn h\u1ED9i tho\u1EA1i n\xE0o. H\xE3y g\u1EEDi 1 tin nh\u1EAFn cho agent \u0111\u1EC3 t\u1EF1 nh\u1EADn di\u1EC7n.",
+    alertMissingHtml: "Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh <code>codex</code> trong PATH. C\xE0i b\u1EB1ng <code>npm i -g @openai/codex</code> r\u1ED3i kh\u1EDFi \u0111\u1ED9ng l\u1EA1i IDE.",
+    alertLoginHtml: "Codex ch\u01B0a \u0111\u0103ng nh\u1EADp. B\u1EA5m n\xFAt <strong>Login</strong> b\xEAn d\u01B0\u1EDBi ho\u1EB7c ch\u1EA1y <code>codex login</code> trong terminal.",
+    alertAutoPrefix: "Codex \u0111ang t\u1EF1 t\u1EA1m d\u1EEBng v\xEC h\u1EA1n m\u1EE9c 5 gi\u1EDD c\xF2n \u2264 ",
+    alertAutoMid: '%. T\u1EAFt c\xF4ng t\u1EAFc "T\u1EF1 t\u1EAFt \u2264 ',
+    alertAutoSuffix: '%" n\u1EBFu b\u1EA1n v\u1EABn mu\u1ED1n d\xF9ng ti\u1EBFp.',
+    alertOff: "\u0110\xE3 t\u1EAFt giao vi\u1EC7c cho Codex \u1EDF m\u1ECDi h\u1ED9i tho\u1EA1i. Antigravity s\u1EBD t\u1EF1 l\xE0m to\xE0n b\u1ED9 c\xF4ng vi\u1EC7c.",
+    alertWriteHtml: "Ch\u1EBF \u0111\u1ED9 S\u1EEDa \u0111ang B\u1EACT cho h\u1ED9i tho\u1EA1i n\xE0y: Codex \u0111\u01B0\u1EE3c ph\xE9p s\u1EEDa file trong th\u01B0 m\u1EE5c d\u1EF1 \xE1n (agent s\u1EBD ki\u1EC3m tra <code>git diff</code> sau khi giao).",
+    codexQuotaLowPrefix: "Quota Codex s\u1EAFp h\u1EBFt (m\u1ED1c th\u1EA5p nh\u1EA5t c\xF2n ",
+    codexQuotaLowSuffix: "%)",
+    codexQuotaTip: "Quota Codex",
+    agyQuotaLowPrefix: "Quota Antigravity s\u1EAFp h\u1EBFt (m\u1ED1c th\u1EA5p nh\u1EA5t c\xF2n ",
+    agyQuotaLowSuffix: "%)",
+    agyQuotaTip: "Quota Antigravity",
+    authSigningIn: "\u0110ang \u0111\u0103ng nh\u1EADp...",
+    authSigningOut: "\u0110ang tho\xE1t...",
+    logoutTip: "\u0110\u0103ng xu\u1EA5t t\xE0i kho\u1EA3n Codex CLI",
+    loginTip: "\u0110\u0103ng nh\u1EADp Codex CLI qua tr\xECnh duy\u1EC7t",
+    resetCountZeroTip: "L\u01B0\u1EE3t reset quota trong kho: 0 (ch\u01B0a c\xF3 l\u01B0\u1EE3t n\xE0o)",
+    resetCountAvailPrefix: "L\u01B0\u1EE3t reset quota trong kho: ",
+    resetCountAvailSuffix: "\nB\u1EA5m \u0111\u1EC3 d\xF9ng 1 l\u01B0\u1EE3t reset l\xE0m m\u1EDBi quota Codex.",
+    resetConfirmTitle: "Reset quota Codex?",
+    resetConfirmBodyPrefix: "S\u1EED d\u1EE5ng 1 l\u01B0\u1EE3t reset trong kho \u0111\u1EC3 l\xE0m m\u1EDBi quota Codex? (C\xF2n ",
+    resetConfirmBodySuffix: " l\u01B0\u1EE3t)",
+    resetConfirmBtn: "X\xE1c nh\u1EADn reset",
+    resetBusy: "\u0110ang reset...",
+    authWaiting: "\u0110ang ch\u1EDD \u0111\u0103ng nh\u1EADp Codex tr\xEAn tr\xECnh duy\u1EC7t...",
+    copyLink: "Copy link",
+    openBrowser: "M\u1EDF tr\xECnh duy\u1EC7t",
+    fetchingLink: "\u0110ang l\u1EA5y link \u0111\u0103ng nh\u1EADp...",
+    cancel: "Hu\u1EF7",
+    codexNoData: "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u (ch\u1EA1y Codex m\u1ED9t l\u1EA7n tr\xEAn m\xE1y n\xE0y l\xE0 c\xF3).",
+    agyNoData: "Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c h\u1EA1n m\u1EE9c Antigravity.",
+    runningPrefix: "\u0110ang g\u1ECDi: ",
+    noCallsPrefix: "Ch\u01B0a c\xF3 l\u1EA7n g\u1ECDi Codex n\xE0o",
+    noCallsSession: " trong h\u1ED9i tho\u1EA1i n\xE0y.",
+    noCallsAll: ".",
+    colModel: "Model",
+    colFresh: "Token m\u1EDBi",
+    colCache: "Cache",
+    colCalls: "L\u1EA7n",
+    rowTotal: "T\u1ED5ng",
+    freshFormula: "Token m\u1EDBi = max(0, input \u2212 cached) + output.",
+    sectionSwitches: "C\xF4ng t\u1EAFc \u0111i\u1EC1u khi\u1EC3n Codex",
+    swOffName: "B\u1EADt / t\u1EAFt",
+    swOffSub: "\xC1p d\u1EE5ng m\u1ECDi h\u1ED9i tho\u1EA1i",
+    swOffTip: "B\u1EADt/t\u1EAFt giao vi\u1EC7c cho Codex",
+    swPriorityName: "\u01AFu ti\xEAn",
+    swPrioritySub: "Theo h\u1ED9i tho\u1EA1i \xB7 giao c\u1EA3 vi\u1EC7c kh\xF3",
+    swScopeCustom: "Ri\xEAng h\u1ED9i tho\u1EA1i",
+    swScopeDefault: "Theo m\u1EB7c \u0111\u1ECBnh",
+    swPriorityTip: "Ch\xE8n ghi ch\xFA \u01B0u ti\xEAn Codex",
+    swPriorityDefaultLabel: "M\u1EB7c \u0111\u1ECBnh",
+    swPriorityDefaultTip: "Lu\xF4n b\u1EADt \u01AFu ti\xEAn Codex cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",
+    swGuardPrefix: "Gi\u1EEF ",
+    swGuardSub: "M\u1ECDi h\u1ED9i tho\u1EA1i \xB7 gi\u1EEF ph\u1EA7n h\u1EA1n m\u1EE9c 5h",
+    swGuardTip: "T\u1EF1 t\u1EA1m d\u1EEBng khi h\u1EA1n m\u1EE9c 5h th\u1EA5p",
+    swModeWrite: "Cho s\u1EEDa",
+    swModeRead: "Ch\u1EC9 \u0111\u1ECDc",
+    swModeSub: "Theo h\u1ED9i tho\u1EA1i \xB7 m\u1EB7c \u0111\u1ECBnh ch\u1EC9 \u0111\u1ECDc",
+    swModeTip: "Cho ph\xE9p Codex s\u1EEDa file trong d\u1EF1 \xE1n",
+    swWriteDefaultLabel: "M\u1EB7c \u0111\u1ECBnh",
+    swWriteDefaultTip: "Lu\xF4n b\u1EADt Ch\u1EBF \u0111\u1ED9 S\u1EEDa cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",
+    sectionTokens: "Token Codex",
+    tabSession: "H\u1ED9i tho\u1EA1i",
+    tabAll: "T\u1EA5t c\u1EA3",
+    ...UI_NEW_STRINGS.vi,
+    ...UPGRADE4_STRINGS.vi
+  },
+  zh: {
+    ...EXTRA_WEBVIEW_STRINGS.zh,
+    ...UI_NEW_STRINGS.zh,
+    ...UPGRADE4_STRINGS.zh
+  },
+  es: {
+    ...EXTRA_WEBVIEW_STRINGS.es,
+    ...UI_NEW_STRINGS.es,
+    ...UPGRADE4_STRINGS.es
+  },
+  fr: {
+    ...EXTRA_WEBVIEW_STRINGS.fr,
+    ...UI_NEW_STRINGS.fr,
+    ...UPGRADE4_STRINGS.fr
   }
 };
 
-// src/logger.ts
-import { appendFileSync, mkdirSync, renameSync, statSync, unlinkSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-var LOG_DIR = join(homedir(), ".gemini", "codex-router", "logs");
-var ACTIVITY_LOG_PATH = join(LOG_DIR, "activity.jsonl");
-var BACKUP_LOG_PATH = join(LOG_DIR, "activity.1.jsonl");
-var MAX_BYTES = 512 * 1024;
-function shortId(id) {
-  if (!id) return "";
-  return id.slice(0, 8);
-}
-function logActivity(src, event, fields = {}) {
-  try {
-    mkdirSync(LOG_DIR, { recursive: true });
-    try {
-      const st = statSync(ACTIVITY_LOG_PATH);
-      if (st.size >= MAX_BYTES) {
-        try {
-          unlinkSync(BACKUP_LOG_PATH);
-        } catch {
-        }
-        try {
-          renameSync(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
-        } catch {
-        }
-      }
-    } catch {
-    }
-    const entry = {
-      ts: (/* @__PURE__ */ new Date()).toISOString(),
-      src,
-      event,
-      ...fields
-    };
-    appendFileSync(ACTIVITY_LOG_PATH, JSON.stringify(entry) + "\n", "utf8");
-  } catch {
-  }
-}
-
-// src/metrics.ts
-import { execFile, spawn } from "node:child_process";
-import { closeSync as closeSync2, fstatSync, openSync as openSync2, readFileSync as readFileSync2, readSync as readSync2 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join3 } from "node:path";
-import { StringDecoder } from "node:string_decoder";
+// src/bee-api.ts
+import { randomUUID } from "node:crypto";
+import {
+  closeSync as closeSync2,
+  mkdirSync as mkdirSync2,
+  openSync as openSync2,
+  readFileSync as readFileSync2,
+  renameSync,
+  unlinkSync,
+  writeFileSync as writeFileSync2
+} from "node:fs";
+import { join as join2 } from "node:path";
 
 // src/state.ts
-import { closeSync, mkdirSync as mkdirSync2, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname, join as join2 } from "node:path";
-var DATA_DIR = join2(homedir2(), ".gemini", "codex-router");
-var LEDGER_PATH = join2(DATA_DIR, "ledger.jsonl");
-var OFF_PATH = join2(DATA_DIR, "codex-off.txt");
-var GUARD_PATH = join2(DATA_DIR, "codex-guard.txt");
-var PRIORITY_DEFAULT_PATH = join2(DATA_DIR, "codex-priority-default.txt");
-var WRITE_DEFAULT_PATH = join2(DATA_DIR, "write-mode-default.txt");
-var CONFIG_PATH = join2(DATA_DIR, "config.json");
-var ACCOUNTS_PATH = join2(DATA_DIR, "accounts.json");
-var PROFILES_DIR = join2(DATA_DIR, "profiles");
-var ACTIVE_SESSION_PATH = join2(DATA_DIR, "active-session.json");
-var RECENT_SESSIONS_PATH = join2(DATA_DIR, "recent-sessions.json");
-var RUNNING_PATH = join2(DATA_DIR, "running.json");
+import { execFile } from "node:child_process";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+var DATA_DIR = join(homedir(), ".gemini", "codex-router");
+var LEDGER_PATH = join(DATA_DIR, "ledger.jsonl");
+var OFF_PATH = join(DATA_DIR, "codex-off.txt");
+var GUARD_PATH = join(DATA_DIR, "codex-guard.txt");
+var PRIORITY_DEFAULT_PATH = join(DATA_DIR, "codex-priority-default.txt");
+var WRITE_DEFAULT_PATH = join(DATA_DIR, "write-mode-default.txt");
+var CONFIG_PATH = join(DATA_DIR, "config.json");
+var ACCOUNTS_PATH = join(DATA_DIR, "accounts.json");
+var PROFILES_DIR = join(DATA_DIR, "profiles");
+var ACTIVE_SESSION_PATH = join(DATA_DIR, "active-session.json");
+var RECENT_SESSIONS_PATH = join(DATA_DIR, "recent-sessions.json");
+var RUNNING_PATH = join(DATA_DIR, "running.json");
 var DEFAULT_ACCOUNT = { id: "default", label: "TK 1", codexHome: "" };
 var MAX_ACCOUNTS = 10;
 var SAFE_ID = /^[\w-]+$/;
 function ensureWrite(filePath, content) {
   try {
-    mkdirSync2(dirname(filePath), { recursive: true });
+    mkdirSync(dirname(filePath), { recursive: true });
     writeFileSync(filePath, content, "utf8");
     return true;
   } catch {
@@ -252,7 +1163,7 @@ function writePriorityDefault(on) {
 }
 function readWriteOverride(sessionId) {
   if (!isValidSessionId(sessionId)) return null;
-  const v = readTrimmed(join2(DATA_DIR, "write-mode", `${sessionId}.txt`));
+  const v = readTrimmed(join(DATA_DIR, "write-mode", `${sessionId}.txt`));
   return v === null ? null : v === "on";
 }
 function readWriteMode(sessionId) {
@@ -261,11 +1172,11 @@ function readWriteMode(sessionId) {
 }
 function writeWriteMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
-  return ensureWrite(join2(DATA_DIR, "write-mode", `${sessionId}.txt`), on ? "on" : "off");
+  return ensureWrite(join(DATA_DIR, "write-mode", `${sessionId}.txt`), on ? "on" : "off");
 }
 function readPriorityOverride(sessionId) {
   if (!isValidSessionId(sessionId)) return null;
-  const v = readTrimmed(join2(DATA_DIR, "codex-priority", `${sessionId}.txt`));
+  const v = readTrimmed(join(DATA_DIR, "codex-priority", `${sessionId}.txt`));
   return v === null ? null : v === "on";
 }
 function readPriorityMode(sessionId) {
@@ -274,7 +1185,7 @@ function readPriorityMode(sessionId) {
 }
 function writePriorityMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
-  return ensureWrite(join2(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
+  return ensureWrite(join(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
 }
 function readCodexAccountsStore() {
   const accounts = [{ ...DEFAULT_ACCOUNT }];
@@ -298,7 +1209,7 @@ function readCodexAccountsStore() {
         }
         if (seen.has(id)) continue;
         seen.add(id);
-        const codexHome = typeof item.codexHome === "string" && item.codexHome.trim() ? item.codexHome.trim() : join2(PROFILES_DIR, id);
+        const codexHome = typeof item.codexHome === "string" && item.codexHome.trim() ? item.codexHome.trim() : join(PROFILES_DIR, id);
         const label = typeof item.label === "string" && item.label.trim() ? item.label.trim() : id;
         accounts.push({ id, label, codexHome, ...item.locked === true ? { locked: true } : {} });
       }
@@ -324,9 +1235,9 @@ function addCodexAccount() {
   let n = 2;
   while (used.has(`acc-${n}`)) n += 1;
   const id = `acc-${n}`;
-  const codexHome = join2(PROFILES_DIR, id);
+  const codexHome = join(PROFILES_DIR, id);
   try {
-    mkdirSync2(codexHome, { recursive: true });
+    mkdirSync(codexHome, { recursive: true });
   } catch {
     return { ok: false, store };
   }
@@ -509,11 +1420,11 @@ function toggleWriteDefault(lang = "en") {
 var INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i;
 function inspectConversation(id) {
   if (!isValidSessionId(id)) return { title: "", isInternal: false };
-  const geminiRoot = join2(homedir2(), ".gemini");
-  const roots = [join2(geminiRoot, "antigravity-ide"), join2(geminiRoot, "antigravity")];
+  const geminiRoot = join(homedir(), ".gemini");
+  const roots = [join(geminiRoot, "antigravity-ide"), join(geminiRoot, "antigravity")];
   for (const r of roots) {
     try {
-      const pbtxt = readFileSync(join2(r, "annotations", `${id}.pbtxt`), "utf8");
+      const pbtxt = readFileSync(join(r, "annotations", `${id}.pbtxt`), "utf8");
       const m = pbtxt.match(/title:\s*"((?:\\.|[^"\\])*)"/);
       if (m && m[1]) {
         const unescaped = m[1].replace(/\\(["\\])/g, "$1").trim();
@@ -528,7 +1439,7 @@ function inspectConversation(id) {
   for (const r of roots) {
     let fd;
     try {
-      const p = join2(r, "brain", id, ".system_generated", "logs", "transcript.jsonl");
+      const p = join(r, "brain", id, ".system_generated", "logs", "transcript.jsonl");
       fd = openSync(p, "r");
       const buf = Buffer.alloc(4096);
       const bytes = readSync(fd, buf, 0, buf.length, 0);
@@ -622,8 +1533,375 @@ function readRunningTasks() {
     return [];
   }
 }
+function cancelRunningTaskById(runId) {
+  if (!runId) return { ok: false, killed: false };
+  const list = readRunningTasks();
+  const target = list.find((t) => t.id === runId);
+  if (!target) return { ok: false, killed: false };
+  let killed = false;
+  if (typeof target.pid === "number" && Number.isInteger(target.pid) && target.pid > 0) {
+    try {
+      if (process.platform === "win32") {
+        execFile("taskkill", ["/PID", String(target.pid), "/T", "/F"], { windowsHide: true }, () => {
+        });
+      } else {
+        process.kill(target.pid, "SIGTERM");
+      }
+      killed = true;
+    } catch {
+    }
+  }
+  const next = list.filter((t) => t.id !== runId);
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(RUNNING_PATH, JSON.stringify(next), "utf8");
+  } catch {
+  }
+  return { ok: true, killed };
+}
+function setReservePercentConfig(pct) {
+  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 20;
+  let cur = {};
+  try {
+    const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) cur = parsed;
+  } catch {
+  }
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(CONFIG_PATH, JSON.stringify({ ...cur, reserve_percent: clamped }, null, 2) + "\n", "utf8");
+  } catch {
+  }
+  return clamped;
+}
+
+// src/bee-api.ts
+var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
+var BEE_API_PATH = join2(DATA_DIR, "bee-api.json");
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isMode(value) {
+  return value === "off" || value === "fallback" || value === "primary";
+}
+function normalizeBaseUrl(url) {
+  const value = url?.trim().replace(/\/+$/, "") ?? "";
+  if (!/^https?:\/\//i.test(value)) return DEFAULT_BEE_BASE_URL;
+  try {
+    new URL(value);
+    return value;
+  } catch {
+    return DEFAULT_BEE_BASE_URL;
+  }
+}
+function maskApiKey(key) {
+  if (!key) return "";
+  if (key.length <= 6) return "****************";
+  return `${key.slice(0, 6)}********************`;
+}
+function normalizeConfig(value) {
+  const raw = isRecord(value) ? value : {};
+  const ids = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.models)) {
+    for (const item of raw.models) {
+      if (typeof item === "string" && item.trim()) ids.add(item.trim());
+    }
+  }
+  const models = [...ids];
+  const active = typeof raw.activeModel === "string" ? raw.activeModel.trim() : "";
+  return {
+    mode: isMode(raw.mode) ? raw.mode : "off",
+    baseUrl: normalizeBaseUrl(typeof raw.baseUrl === "string" ? raw.baseUrl : void 0),
+    apiKey: typeof raw.apiKey === "string" ? raw.apiKey.trim() : "",
+    models,
+    activeModel: ids.has(active) ? active : models[0] ?? ""
+  };
+}
+function readBeeApiConfig() {
+  try {
+    return normalizeConfig(JSON.parse(readFileSync2(BEE_API_PATH, "utf8")));
+  } catch {
+    return normalizeConfig(void 0);
+  }
+}
+function writeBeeApiConfig(cfg) {
+  const contents = `${JSON.stringify(normalizeConfig(cfg), null, 2)}
+`;
+  mkdirSync2(DATA_DIR, { recursive: true });
+  const tempPath = `${BEE_API_PATH}.${randomUUID()}.tmp`;
+  const fd = openSync2(tempPath, "wx", process.platform === "win32" ? void 0 : 384);
+  try {
+    try {
+      writeFileSync2(fd, contents, "utf8");
+    } finally {
+      closeSync2(fd);
+    }
+    renameSync(tempPath, BEE_API_PATH);
+  } catch (error) {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+    }
+    throw error;
+  }
+}
+function toPublicBeeState(cfg, account, catalogModels) {
+  return {
+    mode: cfg.mode,
+    baseUrl: cfg.baseUrl,
+    hasApiKey: Boolean(cfg.apiKey),
+    maskedKey: maskApiKey(cfg.apiKey),
+    models: [...cfg.models],
+    activeModel: cfg.activeModel,
+    ...account && { account },
+    ...catalogModels && { catalogModels: [...catalogModels] }
+  };
+}
+function saveUpdate(previous, config) {
+  try {
+    writeBeeApiConfig(config);
+    return { ok: true, config };
+  } catch {
+    return { ok: false, config: previous, error: "Could not save Bee API settings" };
+  }
+}
+function updateBeeApiSettings(patch) {
+  const previous = readBeeApiConfig();
+  const config = { ...previous };
+  if (patch.baseUrl !== void 0) config.baseUrl = normalizeBaseUrl(patch.baseUrl);
+  if (isMode(patch.mode)) config.mode = patch.mode;
+  const key = patch.apiKey?.trim();
+  if (key && key !== previous.apiKey) {
+    config.apiKey = key;
+    if (config.mode === "off" && patch.mode !== "off") config.mode = "fallback";
+  }
+  return saveUpdate(previous, config);
+}
+function clearBeeApiKey() {
+  const config = readBeeApiConfig();
+  config.apiKey = "";
+  config.mode = "off";
+  writeBeeApiConfig(config);
+  return config;
+}
+function setBeeApiMode(mode) {
+  const config = readBeeApiConfig();
+  if (isMode(mode) && mode !== config.mode) {
+    config.mode = mode;
+    writeBeeApiConfig(config);
+  }
+  return config;
+}
+function addBeeModel(modelId) {
+  const config = readBeeApiConfig();
+  const id = modelId.trim();
+  if (!id || id.length > 120) {
+    return { ok: false, config, error: "Model ID must be 1 to 120 characters" };
+  }
+  const exists = config.models.includes(id);
+  if (!exists && config.models.length >= 20) {
+    return { ok: false, config, error: "You can save up to 20 models" };
+  }
+  const wasEmpty = config.models.length === 0;
+  return saveUpdate(config, {
+    ...config,
+    models: exists ? config.models : [...config.models, id],
+    activeModel: id,
+    mode: wasEmpty && config.apiKey && config.mode === "off" ? "fallback" : config.mode
+  });
+}
+function removeBeeModel(modelId) {
+  const config = readBeeApiConfig();
+  const id = modelId.trim();
+  if (config.models.includes(id)) {
+    config.models = config.models.filter((model) => model !== id);
+    if (config.activeModel === id) config.activeModel = config.models[0] ?? "";
+    writeBeeApiConfig(config);
+  }
+  return config;
+}
+function selectBeeModel(modelId) {
+  const config = readBeeApiConfig();
+  const id = modelId.trim();
+  if (config.models.includes(id) && config.activeModel !== id) {
+    config.activeModel = id;
+    writeBeeApiConfig(config);
+  }
+  return config;
+}
+async function beeGet(cfg, path, readJson) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8e3);
+  try {
+    const response = await fetch(`${normalizeBaseUrl(cfg.baseUrl)}${path}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${cfg.apiKey}`, Accept: "application/json" },
+      redirect: "manual",
+      signal: controller.signal
+    });
+    if (readJson && response.status === 200) {
+      const body = await response.json();
+      return { status: response.status, body };
+    }
+    return { status: response.status };
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+function finiteAmount(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : void 0;
+  if (typeof value !== "string" || !value.trim()) return void 0;
+  const amount = Number(value.trim());
+  return Number.isFinite(amount) ? amount : void 0;
+}
+async function fetchBeeAccountInfo(cfg) {
+  if (!cfg.apiKey) return void 0;
+  try {
+    const [response, statsRes] = await Promise.all([
+      beeGet(cfg, "/management/me", true),
+      beeGet(cfg, "/management/usage/stats", true).catch(() => ({ status: 0, body: void 0 }))
+    ]);
+    if (response.status === 200) {
+      const body = response.body;
+      if (!isRecord(body)) {
+        return { at: Date.now(), error: "Invalid account response" };
+      }
+      const account = { at: Date.now() };
+      for (const field of ["email", "name", "plan", "planExpiresAt"]) {
+        const value = body[field];
+        if (typeof value === "string") account[field] = value;
+      }
+      if (body.planExpiresAt === null) account.planExpiresAt = null;
+      if (isRecord(body.balance)) {
+        for (const field of ["totalVND", "realVND", "bonusVND"]) {
+          const amount = finiteAmount(body.balance[field]);
+          if (amount !== void 0) account[field] = amount;
+        }
+      }
+      if (statsRes.status === 200 && isRecord(statsRes.body)) {
+        const s7 = finiteAmount(statsRes.body.last7DaysCostVND);
+        const sTot = finiteAmount(statsRes.body.totalCostVND);
+        const sReq = finiteAmount(statsRes.body.totalRequests);
+        if (s7 !== void 0) account.last7DaysCostVND = s7;
+        if (sTot !== void 0) account.totalCostVND = sTot;
+        if (sReq !== void 0) account.totalRequests = sReq;
+      }
+      return account;
+    }
+    let status = response.status;
+    if (status === 404) {
+      status = (await beeGet(cfg, "/models", false)).status;
+      if (status === 200) return { at: Date.now() };
+    }
+    const error = status === 401 || status === 403 ? "Invalid API key (401/403)" : `Bee API request failed (HTTP ${status})`;
+    return { at: Date.now(), error };
+  } catch {
+    return { at: Date.now(), error: "Could not retrieve Bee account information" };
+  }
+}
+async function fetchBeeCatalogModels(cfg) {
+  if (!cfg.apiKey) return [];
+  try {
+    const { body } = await beeGet(cfg, "/models", true);
+    if (!isRecord(body) || !Array.isArray(body.data)) return [];
+    const ids = /* @__PURE__ */ new Set();
+    for (const model of body.data) {
+      if (isRecord(model) && typeof model.id === "string") {
+        const id = model.id.trim();
+        if (id) ids.add(id);
+      }
+    }
+    return [...ids].sort().slice(0, 200);
+  } catch {
+    return [];
+  }
+}
+async function testBeeApiConnection(input) {
+  const existing = readBeeApiConfig();
+  const baseUrl = normalizeBaseUrl(input.baseUrl ?? existing.baseUrl);
+  const apiKey = (input.apiKey?.trim() || existing.apiKey).trim();
+  if (!apiKey) {
+    return {
+      result: { at: Date.now(), ok: false, baseUrl, error: "Missing API key" },
+      catalog: []
+    };
+  }
+  const probeCfg = { ...existing, baseUrl, apiKey };
+  const [account, catalog] = await Promise.all([
+    fetchBeeAccountInfo(probeCfg),
+    fetchBeeCatalogModels(probeCfg)
+  ]);
+  if (!account || account.error) {
+    return {
+      result: {
+        at: Date.now(),
+        ok: false,
+        baseUrl,
+        account,
+        error: account?.error || "Could not verify API key"
+      },
+      catalog: []
+    };
+  }
+  return {
+    result: {
+      at: Date.now(),
+      ok: true,
+      baseUrl,
+      account,
+      catalogCount: catalog.length
+    },
+    catalog
+  };
+}
+
+// src/logger.ts
+import { appendFileSync, mkdirSync as mkdirSync3, renameSync as renameSync2, statSync, unlinkSync as unlinkSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join3 } from "node:path";
+var LOG_DIR = join3(homedir2(), ".gemini", "codex-router", "logs");
+var ACTIVITY_LOG_PATH = join3(LOG_DIR, "activity.jsonl");
+var BACKUP_LOG_PATH = join3(LOG_DIR, "activity.1.jsonl");
+var MAX_BYTES = 512 * 1024;
+function shortId(id) {
+  if (!id) return "";
+  return id.slice(0, 8);
+}
+function logActivity(src, event, fields = {}) {
+  try {
+    mkdirSync3(LOG_DIR, { recursive: true });
+    try {
+      const st = statSync(ACTIVITY_LOG_PATH);
+      if (st.size >= MAX_BYTES) {
+        try {
+          unlinkSync2(BACKUP_LOG_PATH);
+        } catch {
+        }
+        try {
+          renameSync2(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+        } catch {
+        }
+      }
+    } catch {
+    }
+    const entry = {
+      ts: (/* @__PURE__ */ new Date()).toISOString(),
+      src,
+      event,
+      ...fields
+    };
+    appendFileSync(ACTIVITY_LOG_PATH, JSON.stringify(entry) + "\n", "utf8");
+  } catch {
+  }
+}
 
 // src/metrics.ts
+import { execFile as execFile2, spawn } from "node:child_process";
+import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync3, readSync as readSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join4 } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
 function envWithCodexHome(codexHome) {
@@ -632,7 +1910,7 @@ function envWithCodexHome(codexHome) {
 }
 function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
+    execFile2(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -643,7 +1921,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   });
 }
 async function checkCodexStatus(pluginBinDir, codexHome) {
-  const script = join3(pluginBinDir, "codex-status.mjs");
+  const script = join4(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -651,8 +1929,8 @@ async function checkCodexStatus(pluginBinDir, codexHome) {
 }
 function readCodexAccount(codexHome) {
   try {
-    const authPath = join3(codexHome || join3(homedir3(), ".codex"), "auth.json");
-    const raw = readFileSync2(authPath, "utf8");
+    const authPath = join4(codexHome || join4(homedir3(), ".codex"), "auth.json");
+    const raw = readFileSync3(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
@@ -752,7 +2030,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       if (child && !child.killed) {
         try {
           if (isWin && child.pid) {
-            execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+            execFile2("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
             });
           } else {
             child.kill();
@@ -793,7 +2071,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   });
 }
 async function checkCodexLimits(pluginBinDir, codexHome) {
-  const script = join3(pluginBinDir, "codex-limits.mjs");
+  const script = join4(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -816,7 +2094,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
-  const script = join3(pluginBinDir, "codex-reset.mjs");
+  const script = join4(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -903,7 +2181,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join3(homedir3(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join4(homedir3(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -979,7 +2257,7 @@ function addTokenRow(byModel, entry) {
 function updateLedgerCache() {
   let fd;
   try {
-    fd = openSync2(LEDGER_PATH, "r");
+    fd = openSync3(LEDGER_PATH, "r");
     const stat = fstatSync(fd);
     const previous = ledgerCache.stat;
     if (previous && (stat.size < previous.size || stat.dev !== previous.dev || stat.ino !== previous.ino || stat.size === previous.size && stat.mtimeMs !== previous.mtimeMs)) {
@@ -1014,7 +2292,7 @@ function updateLedgerCache() {
   } finally {
     if (fd !== void 0) {
       try {
-        closeSync2(fd);
+        closeSync3(fd);
       } catch {
       }
     }
@@ -1053,6 +2331,7 @@ function readCodexLedgerByAccount() {
   if (!updateLedgerCache()) return summarizeRows([]);
   const store = readCodexAccountsStore();
   const labelMap = /* @__PURE__ */ new Map();
+  labelMap.set("bee-api", "Bee API");
   store.accounts.forEach((a, idx) => {
     const info = readCodexAccount(a.codexHome || void 0);
     const shortEmail = info.email ? info.email.split("@")[0] : "";
@@ -1072,7 +2351,7 @@ function readCodexLedgerByAccount() {
 
 // src/mcp-app-backend.mjs
 var bin = dirname2(fileURLToPath(import.meta.url));
-var prefsPath = join4(DATA_DIR, "ui-prefs.json");
+var prefsPath = join5(DATA_DIR, "ui-prefs.json");
 var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
@@ -1086,7 +2365,7 @@ var notice = "";
 var noticeUntil = 0;
 function readObject(path) {
   try {
-    return JSON.parse(readFileSync3(path, "utf8")) || {};
+    return JSON.parse(readFileSync4(path, "utf8")) || {};
   } catch {
     return {};
   }
@@ -1095,17 +2374,17 @@ function preferences() {
   const prefs = readObject(prefsPath);
   const codexCompactMap = prefs.codexCompactMap && typeof prefs.codexCompactMap === "object" && !Array.isArray(prefs.codexCompactMap) ? prefs.codexCompactMap : {};
   return {
-    lang: prefs.lang === "vi" ? "vi" : "en",
+    lang: isSupportedLang(prefs.lang) ? prefs.lang : "en",
     codexCompact: prefs.codexCompact === true,
     codexCompactMap,
     agyCompact: prefs.agyCompact === true
   };
 }
 function savePreference(key, value) {
-  mkdirSync3(DATA_DIR, { recursive: true });
-  const temp = prefsPath + "." + randomUUID();
-  writeFileSync2(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
-  renameSync2(temp, prefsPath);
+  mkdirSync4(DATA_DIR, { recursive: true });
+  const temp = prefsPath + "." + randomUUID2();
+  writeFileSync3(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
+  renameSync3(temp, prefsPath);
 }
 function reservePercent() {
   const value = readObject(CONFIG_PATH).reserve_percent;
@@ -1132,12 +2411,19 @@ var probe;
 var probeLang;
 var expiresAt = 0;
 var probing = false;
+var cachedBeeCatalog = [];
+var lastBeeTestResult = void 0;
 function metrics(lang, refresh) {
   if (!probe || !probing && (refresh || Date.now() >= expiresAt || probeLang !== lang)) {
     probing = true;
     probeLang = lang;
     expiresAt = Date.now() + 15e3;
-    probe = Promise.all([probeAllCodexAccounts(bin, true), checkAntigravityLimits(lang)]).finally(() => {
+    const beeCfg = readBeeApiConfig();
+    probe = Promise.all([
+      probeAllCodexAccounts(bin, true),
+      checkAntigravityLimits(lang),
+      fetchBeeAccountInfo(beeCfg)
+    ]).finally(() => {
       probing = false;
     });
   }
@@ -1149,10 +2435,11 @@ function findAccountHome(accountId) {
   return { id: found?.id || "default", label: found?.label || "TK 1", codexHome: found?.codexHome || void 0 };
 }
 async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
-  const [accountsProbe, agyLimits] = await metrics(preferences().lang, refresh);
+  const [accountsProbe, agyLimits, beeAccount] = await metrics(preferences().lang, refresh);
   const prefs = preferences();
   const { sessions, activeId } = sessionsAndSelection(sessionId);
   const reserve = reservePercent();
+  const beeCfg = readBeeApiConfig();
   const liveStore = readCodexAccountsStore();
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]));
   const codexAccounts = (accountsProbe?.slots || []).map((s) => {
@@ -1175,6 +2462,8 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     codexAccount,
     codexAccounts,
     activeAccountId: liveStore.activeId,
+    beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
+    beeTestResult: lastBeeTestResult,
     reservePercent: reserve,
     offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
     guardOn: readGuardOn(),
@@ -1255,10 +2544,25 @@ async function handleAppAction(args) {
       tokenScope = args.scope;
       break;
     case "setLanguage":
-      if (!["en", "vi"].includes(args.lang)) throw new Error("Invalid language");
+      if (!isSupportedLang(args.lang)) throw new Error("Invalid language");
       savePreference("lang", args.lang);
       notice = "";
       break;
+    case "setReservePercent": {
+      const nextPct = setReservePercentConfig(Number(args.reservePercent));
+      showNotice(lang === "vi" ? `\u0110\xE3 \u0111\u1EB7t ng\u01B0\u1EE1ng gi\u1EEF l\u1EA1i h\u1EA1n m\u1EE9c 5h: ${nextPct}%.` : `Updated 5h quota reserve to ${nextPct}%.`);
+      break;
+    }
+    case "cancelRunningTask": {
+      const runId = typeof args.runId === "string" ? args.runId : "";
+      if (runId) {
+        const res = cancelRunningTaskById(runId);
+        if (res.ok) {
+          showNotice(lang === "vi" ? "\u0110\xE3 d\u1EEBng l\u1EC7nh \u0111ang ch\u1EA1y." : "Stopped running task.");
+        }
+      }
+      break;
+    }
     case "setCompact":
       if (!["codex", "agy"].includes(args.card) || typeof args.compact !== "boolean") throw new Error("Invalid card preference");
       if (args.card === "codex" && typeof args.accountId === "string" && args.accountId) {
@@ -1362,6 +2666,94 @@ async function handleAppAction(args) {
         }
       }
       break;
+    case "testBeeApiSettings": {
+      const { result, catalog } = await testBeeApiConnection({
+        baseUrl: typeof args.baseUrl === "string" ? args.baseUrl : void 0,
+        apiKey: typeof args.apiKey === "string" ? args.apiKey : void 0
+      });
+      lastBeeTestResult = result;
+      if (catalog.length > 0) cachedBeeCatalog = catalog;
+      break;
+    }
+    case "saveBeeApiSettings": {
+      const res = updateBeeApiSettings({
+        baseUrl: typeof args.baseUrl === "string" ? args.baseUrl : void 0,
+        apiKey: typeof args.apiKey === "string" ? args.apiKey : void 0,
+        mode: typeof args.mode === "string" ? args.mode : void 0
+      });
+      lastBeeTestResult = void 0;
+      expiresAt = 0;
+      if (!res.ok) {
+        showNotice(res.error || (lang === "vi" ? "Kh\xF4ng l\u01B0u \u0111\u01B0\u1EE3c c\u1EA5u h\xECnh Bee Platform." : "Failed to save Bee Platform settings."));
+        break;
+      }
+      if (res.config.apiKey) {
+        const [acct, catalog] = await Promise.all([
+          fetchBeeAccountInfo(res.config),
+          fetchBeeCatalogModels(res.config)
+        ]);
+        if (catalog.length > 0) cachedBeeCatalog = catalog;
+        if (acct?.error) {
+          showNotice(lang === "vi" ? `\u0110\xE3 l\u01B0u, nh\u01B0ng ki\u1EC3m tra key l\u1ED7i: ${acct.error}` : `Saved, but key verification failed: ${acct.error}`);
+        } else if (typeof acct?.totalVND === "number") {
+          showNotice(lang === "vi" ? `\u0110\xE3 k\u1EBFt n\u1ED1i Bee Platform \xB7 S\u1ED1 d\u01B0: ${Math.round(acct.totalVND).toLocaleString("vi-VN")}\u20AB` : `Connected to Bee Platform \xB7 Balance: ${Math.round(acct.totalVND).toLocaleString("vi-VN")}\u20AB`);
+        } else {
+          showNotice(lang === "vi" ? "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh Bee Platform API." : "Saved Bee Platform API settings.");
+        }
+      } else {
+        showNotice(lang === "vi" ? "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh Bee Platform." : "Saved Bee Platform settings.");
+      }
+      return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+    }
+    case "clearBeeApiKey":
+      clearBeeApiKey();
+      cachedBeeCatalog = [];
+      lastBeeTestResult = void 0;
+      expiresAt = 0;
+      showNotice(lang === "vi" ? "\u0110\xE3 xo\xE1 API Key Bee Platform." : "Cleared Bee Platform API key.");
+      return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+    case "setBeeApiMode": {
+      const m = args.mode;
+      if (m === "off" || m === "fallback" || m === "primary") {
+        setBeeApiMode(m);
+        const labels = lang === "vi" ? { off: "T\u1EAFt", fallback: "D\u1EF1 ph\xF2ng khi h\u1EBFt Codex", primary: "\u01AFu ti\xEAn Bee Platform" } : { off: "Off", fallback: "Fallback when Codex is low", primary: "Bee Platform Primary" };
+        showNotice(lang === "vi" ? `Bee Platform: ${labels[m]}.` : `Bee Platform: ${labels[m]}.`);
+      }
+      break;
+    }
+    case "addBeeModel": {
+      const modelId = typeof args.modelId === "string" ? args.modelId : "";
+      const res = addBeeModel(modelId);
+      if (!res.ok) {
+        showNotice(res.error || (lang === "vi" ? "Model ID kh\xF4ng h\u1EE3p l\u1EC7." : "Invalid Model ID."));
+      } else {
+        showNotice(lang === "vi" ? `\u0110\xE3 l\u01B0u v\xE0 ch\u1ECDn model ${res.config.activeModel}.` : `Saved and selected model ${res.config.activeModel}.`);
+      }
+      break;
+    }
+    case "removeBeeModel": {
+      const modelId = typeof args.modelId === "string" ? args.modelId : "";
+      if (modelId) {
+        removeBeeModel(modelId);
+        showNotice(lang === "vi" ? `\u0110\xE3 xo\xE1 model ${modelId}.` : `Removed model ${modelId}.`);
+      }
+      break;
+    }
+    case "selectBeeModel": {
+      const modelId = typeof args.modelId === "string" ? args.modelId : "";
+      if (modelId) {
+        const next = selectBeeModel(modelId);
+        showNotice(lang === "vi" ? `\u0110ang ch\u1ECDn model Bee API: ${next.activeModel}.` : `Selected Bee API model: ${next.activeModel}.`);
+      }
+      break;
+    }
+    case "fetchBeeCatalog": {
+      const cfg = readBeeApiConfig();
+      const list = await fetchBeeCatalogModels(cfg);
+      cachedBeeCatalog = list;
+      showNotice(list.length > 0 ? lang === "vi" ? `\u0110\xE3 t\u1EA3i ${list.length} model g\u1EE3i \xFD t\u1EEB Bee Platform.` : `Loaded ${list.length} suggested models from Bee Platform.` : lang === "vi" ? "Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c danh s\xE1ch model g\u1EE3i \xFD." : "Could not load suggested models.");
+      break;
+    }
     default:
       throw new Error("Unknown Codex Router app action");
   }

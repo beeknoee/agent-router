@@ -17,6 +17,7 @@ const APP_HTML_PATH = join(HERE, '..', 'app', 'panel.html')
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
 const CONFIG_PATH = join(DATA_DIR, 'config.json')
+const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
 const RUNNING_PATH = join(DATA_DIR, 'running.json')
 const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
@@ -119,12 +120,15 @@ function resolveSessionId(args) {
   return { id: 'unknown', source: 'none' }
 }
 
-function runDelegate(argv, prompt) {
+function runDelegate(argv, prompt, onSpawn) {
   return new Promise((resolvePromise) => {
     const child = spawn(process.execPath, argv, {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     })
+    if (typeof onSpawn === 'function' && child.pid) {
+      try { onSpawn(child.pid) } catch {}
+    }
     let stdout = ''
     let stderr = ''
     let settled = false
@@ -277,23 +281,44 @@ async function handleCodexDelegate(args) {
   }
 
   const cfg = readJsonSafe(CONFIG_PATH) || {}
-  const argv = [
-    join(HERE, 'codex-delegate.mjs'),
-    '--tier', tier,
-    '--session', sessionInfo.id,
-    '--task', task,
-    '--cd', targetCwd,
-    '--ledger', LEDGER_PATH,
-  ]
+  const beeCfg = readJsonSafe(BEE_API_PATH) || {}
+  const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
+  const beeModel = typeof beeCfg.activeModel === 'string' && beeCfg.activeModel.trim()
+    ? beeCfg.activeModel.trim()
+    : (Array.isArray(beeCfg.models) && typeof beeCfg.models[0] === 'string' ? beeCfg.models[0].trim() : '')
+  const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
 
-  const model = (typeof cfg[`${tier}_model`] === 'string' && cfg[`${tier}_model`].trim())
-    ? cfg[`${tier}_model`].trim()
-    : ''
-  const effort = cfg[`${tier}_effort`]
-  if (model) argv.push('--model', model)
-  if (typeof effort === 'string' && effort.trim()) argv.push('--effort', effort.trim())
-  if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
-    argv.push('--reserve', String(cfg.reserve_percent))
+  const argv = useBeePrimary
+    ? [
+        join(HERE, 'bee-delegate.mjs'),
+        '--tier', tier,
+        '--session', sessionInfo.id,
+        '--task', task,
+        '--cd', targetCwd,
+        '--ledger', LEDGER_PATH,
+        '--model', beeModel,
+      ]
+    : [
+        join(HERE, 'codex-delegate.mjs'),
+        '--tier', tier,
+        '--session', sessionInfo.id,
+        '--task', task,
+        '--cd', targetCwd,
+        '--ledger', LEDGER_PATH,
+      ]
+
+  const model = useBeePrimary
+    ? beeModel
+    : ((typeof cfg[`${tier}_model`] === 'string' && cfg[`${tier}_model`].trim())
+        ? cfg[`${tier}_model`].trim()
+        : '')
+  if (!useBeePrimary) {
+    const effort = cfg[`${tier}_effort`]
+    if (model) argv.push('--model', model)
+    if (typeof effort === 'string' && effort.trim()) argv.push('--effort', effort.trim())
+    if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
+      argv.push('--reserve', String(cfg.reserve_percent))
+    }
   }
 
   const runId = randomUUID()
@@ -328,7 +353,11 @@ async function handleCodexDelegate(args) {
   logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model: displayModel, writeOn })
   let res
   try {
-    res = await runDelegate(argv, prompt)
+    res = await runDelegate(argv, prompt, (pid) => {
+      updateRunningTasks((list) =>
+        list.map((item) => (item.id === runId ? { ...item, pid } : item)),
+      )
+    })
   } finally {
     updateRunningTasks((list) => list.filter((item) => item.id !== runId))
   }
@@ -381,8 +410,8 @@ const TOOL_DEF = {
 
 const OPEN_PANEL_TOOL_DEF = {
   name: 'open_codex_router',
-  title: 'Codex Router',
-  description: 'Open the Codex Router control panel (switches, Codex & Antigravity quotas, real-time token ledger).',
+  title: 'Agent Router',
+  description: 'Open the Agent Router control panel (switches, Codex & Antigravity quotas, real-time token ledger).',
   inputSchema: {
     type: 'object',
     properties: {},
@@ -391,8 +420,8 @@ const OPEN_PANEL_TOOL_DEF = {
     ui: { resourceUri: APP_URI },
     'com.google.antigravity/ui': {
       entrypoints: [
-        { type: 'aux_pane', title: 'Codex Router' },
-        { type: 'global', title: 'Codex Router' },
+        { type: 'aux_pane', title: 'Agent Router' },
+        { type: 'global', title: 'Agent Router' },
       ],
     },
   },
@@ -400,8 +429,8 @@ const OPEN_PANEL_TOOL_DEF = {
 
 const APP_ACTION_TOOL_DEF = {
   name: 'codex_router_app_action',
-  title: 'Codex Router UI Action',
-  description: 'Internal app-only tool for the Codex Router control panel.',
+  title: 'Agent Router UI Action',
+  description: 'Internal app-only tool for the Agent Router control panel.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -412,6 +441,12 @@ const APP_ACTION_TOOL_DEF = {
       card: { type: 'string' },
       compact: { type: 'boolean' },
       accountId: { type: 'string' },
+      baseUrl: { type: 'string' },
+      apiKey: { type: 'string' },
+      mode: { type: 'string' },
+      modelId: { type: 'string' },
+      reservePercent: { type: 'number' },
+      runId: { type: 'string' },
     },
     required: ['action'],
   },
@@ -422,8 +457,8 @@ const APP_ACTION_TOOL_DEF = {
 
 const APP_RESOURCE_DEF = {
   uri: APP_URI,
-  name: 'Codex Router Control Panel',
-  description: 'Interactive bilingual control panel for Codex Router.',
+  name: 'Agent Router Control Panel',
+  description: 'Interactive bilingual control panel for Agent Router.',
   mimeType: 'text/html;profile=mcp-app',
   _meta: {
     ui: { prefersBorder: false },
@@ -518,7 +553,7 @@ async function handleRequest(req) {
           jsonrpc: '2.0',
           id,
           result: {
-            content: [{ type: 'text', text: 'Opened Codex Router control panel.' }],
+            content: [{ type: 'text', text: 'Opened Agent Router control panel.' }],
             structuredContent: snapshot,
           },
         })

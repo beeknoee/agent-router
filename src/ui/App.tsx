@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { AgyQuotaCard } from './components/AgyQuotaCard'
+import { BeePlatformCard } from './components/BeePlatformCard'
+import { CodexQuotaCard } from './components/CodexQuotaCard'
+import { Header } from './components/Header'
+import { ResetModal } from './components/ResetModal'
+import { RunningCard } from './components/RunningCard'
+import { SessionCard } from './components/SessionCard'
+import { SettingsModal } from './components/SettingsModal'
+import { SwitchGrid } from './components/SwitchGrid'
+import { TokenTable } from './components/TokenTable'
+import { TooltipLayer } from './components/TooltipLayer'
+import type { BeeApiPublicState, CodexAccountSlot, I18nBundle, Lang, PanelData, PostMessageFn } from './types'
+
+interface AppProps {
+  data: PanelData | null
+  i18n: I18nBundle
+  codexLogo: string
+  agyLogo: string
+  onPost: PostMessageFn
+}
+
+const INSTANT_ACTIONS = new Set(['copyLoginUrl', 'openLoginUrl', 'openExternalUrl', 'refresh'])
+
+function actionKeyFor(msg: Record<string, unknown>): string {
+  const type = String(msg.type || '')
+  if (type === 'setCompact') {
+    const card = String(msg.card || '')
+    const aid = typeof msg.accountId === 'string' && msg.accountId ? `:${msg.accountId}` : ''
+    return `setCompact:${card}${aid}`
+  }
+  if (type === 'setScope') {
+    return `setScope:${String(msg.scope || '')}`
+  }
+  if (typeof msg.runId === 'string' && msg.runId) {
+    return `${type}:${msg.runId}`
+  }
+  if (typeof msg.modelId === 'string' && msg.modelId) {
+    return `${type}:${msg.modelId}`
+  }
+  if (typeof msg.accountId === 'string' && msg.accountId) {
+    return `${type}:${msg.accountId}`
+  }
+  return type
+}
+
+export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
+  const [resetConfirmAccountId, setResetConfirmAccountId] = useState('')
+  const [optimisticResetAccountId, setOptimisticResetAccountId] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [pendingKey, setPendingKey] = useState('')
+  const pendingTimerRef = useRef<number | null>(null)
+
+  const rawLang = data?.lang
+  const lang: Lang = rawLang === 'vi' || rawLang === 'zh' || rawLang === 'es' || rawLang === 'fr' ? rawLang : 'en'
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+
+  useEffect(() => {
+    setOptimisticResetAccountId('')
+    setPendingKey('')
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current)
+      pendingTimerRef.current = null
+    }
+  }, [data])
+
+  useEffect(() => {
+    return () => {
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handlePost = useCallback<PostMessageFn>(
+    (msg) => {
+      const type = String(msg.type || '')
+      if (!INSTANT_ACTIONS.has(type)) {
+        const key = actionKeyFor(msg)
+        setPendingKey(key)
+        if (pendingTimerRef.current !== null) {
+          window.clearTimeout(pendingTimerRef.current)
+        }
+        pendingTimerRef.current = window.setTimeout(() => {
+          setPendingKey('')
+          pendingTimerRef.current = null
+        }, 12000)
+      }
+      onPost(msg)
+    },
+    [onPost],
+  )
+
+  const isPending = useCallback((key: string) => pendingKey === key, [pendingKey])
+
+  if (!data) {
+    return <div class="muted">Loading Agent Router...</div>
+  }
+
+  const effectiveData: PanelData = optimisticResetAccountId
+    ? { ...data, resetBusy: true, resetAccountId: optimisticResetAccountId }
+    : data
+
+  const t = i18n[lang]
+  const isVi = lang === 'vi'
+  const now = Date.now()
+
+  const rawAccounts: CodexAccountSlot[] =
+    Array.isArray(effectiveData.codexAccounts) && effectiveData.codexAccounts.length > 0
+      ? effectiveData.codexAccounts
+      : [
+          {
+            id: 'default',
+            label: '#1',
+            codexHome: '',
+            isDefault: true,
+            isActive: true,
+            locked: false,
+            status: effectiveData.codexStatus,
+            account: effectiveData.codexAccount || {},
+            limits: effectiveData.codexLimits || { at: 0, plan: '' },
+          },
+        ]
+
+  const hasMulti = rawAccounts.length > 1
+  const codexCompactMap =
+    effectiveData.codexCompactMap && typeof effectiveData.codexCompactMap === 'object'
+      ? effectiveData.codexCompactMap
+      : {}
+  const codexWarnThreshold = Math.max(20, Number(effectiveData.reservePercent) || 20)
+
+  const resetTargetSlot = resetConfirmAccountId
+    ? rawAccounts.find((s) => s.id === resetConfirmAccountId) ?? null
+    : null
+  const resetAvailCount =
+    resetTargetSlot &&
+    resetTargetSlot.limits?.resetCredits &&
+    typeof resetTargetSlot.limits.resetCredits.availableCount === 'number'
+      ? resetTargetSlot.limits.resetCredits.availableCount
+      : 0
+
+  const beeState: BeeApiPublicState = effectiveData.beeApi ?? {
+    mode: 'off',
+    baseUrl: 'https://platform.beeknoee.com/api/v1',
+    hasApiKey: false,
+    maskedKey: '',
+    models: [],
+    activeModel: '',
+  }
+
+  return (
+    <>
+      <TooltipLayer />
+      <Header
+        data={effectiveData}
+        lang={lang}
+        t={t}
+        isVi={isVi}
+        accountCount={rawAccounts.length}
+        isPending={isPending}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onPost={handlePost}
+      />
+      {effectiveData.notice && <div class="notice">{effectiveData.notice}</div>}
+      <SessionCard data={effectiveData} t={t} isPending={isPending} onPost={handlePost} />
+      <SwitchGrid data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost} />
+
+      {rawAccounts.map((slot, slotIdx) => {
+        const slotCompact = Object.prototype.hasOwnProperty.call(codexCompactMap, slot.id)
+          ? Boolean(codexCompactMap[slot.id])
+          : Boolean(effectiveData.codexCompact)
+        return (
+          <CodexQuotaCard
+            key={slot.id}
+            slot={slot}
+            slotIdx={slotIdx}
+            hasMulti={hasMulti}
+            data={effectiveData}
+            t={t}
+            isVi={isVi}
+            codexLogo={codexLogo}
+            now={now}
+            isCompact={slotCompact}
+            warnThreshold={codexWarnThreshold}
+            isPending={isPending}
+            onPost={handlePost}
+            onRequestReset={(accountId) => setResetConfirmAccountId(accountId)}
+          />
+        )
+      })}
+
+      <AgyQuotaCard
+        data={effectiveData}
+        t={t}
+        agyLogo={agyLogo}
+        now={now}
+        isCompact={Boolean(effectiveData.agyCompact)}
+        isPending={isPending}
+        onPost={handlePost}
+      />
+
+      <BeePlatformCard
+        bee={beeState}
+        t={t}
+        isVi={isVi}
+        isPending={isPending}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onPost={handlePost}
+      />
+
+      <TokenTable data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost} />
+
+      <RunningCard
+        running={Array.isArray(effectiveData.running) ? effectiveData.running : []}
+        sessions={Array.isArray(effectiveData.sessions) ? effectiveData.sessions : []}
+        t={t}
+        isPending={isPending}
+        onPost={handlePost}
+      />
+
+      {settingsOpen && (
+        <SettingsModal
+          bee={beeState}
+          lang={lang}
+          t={t}
+          reservePercent={effectiveData.reservePercent}
+          testResult={effectiveData.beeTestResult}
+          isVi={isVi}
+          langPending={isPending('setLanguage')}
+          reservePending={isPending('setReservePercent')}
+          testing={isPending('testBeeApiSettings')}
+          saving={isPending('saveBeeApiSettings')}
+          clearing={isPending('clearBeeApiKey')}
+          onClose={() => setSettingsOpen(false)}
+          onPost={handlePost}
+        />
+      )}
+
+      {resetTargetSlot && resetAvailCount > 0 && (
+        <ResetModal
+          slot={resetTargetSlot}
+          availCount={resetAvailCount}
+          t={t}
+          onCancel={() => setResetConfirmAccountId('')}
+          onConfirm={() => {
+            const aid = resetTargetSlot.id || 'default'
+            setResetConfirmAccountId('')
+            setOptimisticResetAccountId(aid)
+            handlePost({ type: 'codexResetQuota', accountId: aid })
+          }}
+        />
+      )}
+    </>
+  )
+}

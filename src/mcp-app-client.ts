@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-const app = new App({ name: 'Codex Router', version: '0.1.10' }, {})
+const app = new App({ name: 'Agent Router', version: '0.3.0' }, {})
 
 let lastState: Record<string, unknown> | null = null
 let pinnedSessionId = ''
@@ -108,6 +108,17 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
     }
     return
   }
+  if (type === 'openExternalUrl') {
+    const url = typeof msg.url === 'string' ? msg.url : ''
+    if (url.startsWith('https://platform.beeknoee.com')) {
+      try {
+        await app.openLink({ url })
+      } catch {
+        // ignore
+      }
+    }
+    return
+  }
   if (type === 'selectSession' && typeof msg.sessionId === 'string') {
     pinnedSessionId = msg.sessionId
   }
@@ -118,6 +129,12 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.card !== undefined) args.card = msg.card
   if (msg.compact !== undefined) args.compact = msg.compact
   if (msg.accountId !== undefined) args.accountId = msg.accountId
+  if (msg.baseUrl !== undefined) args.baseUrl = msg.baseUrl
+  if (msg.apiKey !== undefined) args.apiKey = msg.apiKey
+  if (msg.mode !== undefined) args.mode = msg.mode
+  if (msg.modelId !== undefined) args.modelId = msg.modelId
+  if (msg.reservePercent !== undefined) args.reservePercent = msg.reservePercent
+  if (msg.runId !== undefined) args.runId = msg.runId
   await callAction(args, false)
 }
 
