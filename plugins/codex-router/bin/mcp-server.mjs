@@ -268,9 +268,17 @@ async function handleCodexDelegate(args) {
     }
   }
 
-  // Fast-path check for user-disabled state before spawning child process.
+  const cfg = readJsonSafe(CONFIG_PATH) || {}
+  const beeCfg = readJsonSafe(BEE_API_PATH) || {}
+  const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
+  const beeModel = typeof beeCfg.activeModel === 'string' && beeCfg.activeModel.trim()
+    ? beeCfg.activeModel.trim()
+    : (Array.isArray(beeCfg.models) && typeof beeCfg.models[0] === 'string' ? beeCfg.models[0].trim() : '')
+  const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
+
+  // The Codex switch only disables Codex CLI; Beeknoee API Primary keeps working independently.
   const off = readOffState()
-  if (off === 'disabled') {
+  if (!useBeePrimary && off === 'disabled') {
     return {
       isError: false,
       content: [{
@@ -279,14 +287,6 @@ async function handleCodexDelegate(args) {
       }],
     }
   }
-
-  const cfg = readJsonSafe(CONFIG_PATH) || {}
-  const beeCfg = readJsonSafe(BEE_API_PATH) || {}
-  const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
-  const beeModel = typeof beeCfg.activeModel === 'string' && beeCfg.activeModel.trim()
-    ? beeCfg.activeModel.trim()
-    : (Array.isArray(beeCfg.models) && typeof beeCfg.models[0] === 'string' ? beeCfg.models[0].trim() : '')
-  const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
 
   const argv = useBeePrimary
     ? [
@@ -447,6 +447,9 @@ const APP_ACTION_TOOL_DEF = {
       modelId: { type: 'string' },
       reservePercent: { type: 'number' },
       runId: { type: 'string' },
+      show: { type: 'boolean' },
+      addonId: { type: 'string' },
+      enable: { type: 'boolean' },
     },
     required: ['action'],
   },

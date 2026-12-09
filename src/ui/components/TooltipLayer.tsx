@@ -17,6 +17,11 @@ export function TooltipLayer() {
     let focused: Element | null = null
 
     function show(target: Element | null): void {
+      const openModal = document.querySelector('.modal-backdrop')
+      if (openModal && target && !target.closest('.modal-backdrop')) {
+        tip.classList.remove('show')
+        return
+      }
       const main = target?.getAttribute('data-tip') ?? ''
       const warning = target?.getAttribute('data-tip-warn') ?? ''
       if (!target || !target.isConnected || (!main && !warning)) {
@@ -69,7 +74,8 @@ export function TooltipLayer() {
     }
 
     function onFocusIn(e: FocusEvent): void {
-      focused = tipTarget(e.target)
+      const target = tipTarget(e.target)
+      focused = target && target.matches(':focus-visible') ? target : null
       show(focused ?? hovered)
     }
 
@@ -87,7 +93,8 @@ export function TooltipLayer() {
     const observer = new MutationObserver(() => {
       const active = hovered ?? focused
       if (!active) return
-      if (!active.isConnected) {
+      const openModal = document.querySelector('.modal-backdrop')
+      if (!active.isConnected || (openModal && !active.closest('.modal-backdrop'))) {
         dismiss()
       } else if (tip.classList.contains('show')) {
         show(active)
@@ -108,6 +115,7 @@ export function TooltipLayer() {
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
     document.addEventListener('mousedown', dismiss)
+    document.addEventListener('click', dismiss)
     window.addEventListener('scroll', dismiss, true)
 
     return () => {
@@ -117,6 +125,7 @@ export function TooltipLayer() {
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', onFocusOut)
       document.removeEventListener('mousedown', dismiss)
+      document.removeEventListener('click', dismiss)
       window.removeEventListener('scroll', dismiss, true)
       tip.remove()
     }

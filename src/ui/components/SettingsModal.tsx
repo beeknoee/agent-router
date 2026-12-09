@@ -11,6 +11,7 @@ interface SettingsModalProps {
   isVi: boolean
   langPending: boolean
   reservePending: boolean
+  showCardPending: boolean
   testing: boolean
   saving: boolean
   clearing: boolean
@@ -43,6 +44,7 @@ export function SettingsModal({
   isVi,
   langPending,
   reservePending,
+  showCardPending,
   testing,
   saving,
   clearing,
@@ -258,7 +260,7 @@ export function SettingsModal({
               </div>
             </div>
 
-            <div class="field-group field-group-last">
+            <div class="field-group">
               <label class="field-label field-label-row" for="settings-reserve">
                 <span class="title-left">
                   <span>{t.reserveLabel}</span>
@@ -283,6 +285,18 @@ export function SettingsModal({
                   setReserveDraft(next)
                   onPost({ type: 'setReservePercent', reservePercent: next })
                 }}
+              />
+            </div>
+
+            <div class="switch-row switch-row-modal">
+              <div class="switch-label">
+                <span class="switch-name">{t.showBeeCardLabel}</span>
+              </div>
+              <button
+                type="button"
+                class={`toggle${bee.showCard ? ' on' : ''}${showCardPending ? ' is-pending' : ''}`}
+                disabled={showCardPending}
+                onClick={() => onPost({ type: 'setBeeShowCard', show: !bee.showCard })}
               />
             </div>
           </div>

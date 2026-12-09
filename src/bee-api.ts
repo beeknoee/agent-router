@@ -16,6 +16,7 @@ export interface BeeApiConfig {
   apiKey: string
   models: string[]
   activeModel: string
+  showCard: boolean
 }
 
 export interface BeeAccountInfo {
@@ -40,6 +41,7 @@ export interface BeeApiPublicState {
   maskedKey: string
   models: string[]
   activeModel: string
+  showCard: boolean
   account?: BeeAccountInfo
   catalogModels?: string[]
 }
@@ -97,6 +99,7 @@ function normalizeConfig(value: unknown): BeeApiConfig {
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '',
     models,
     activeModel: ids.has(active) ? active : models[0] ?? '',
+    showCard: raw.showCard !== false,
   }
 }
 
@@ -142,6 +145,7 @@ export function toPublicBeeState(
     maskedKey: maskApiKey(cfg.apiKey),
     models: [...cfg.models],
     activeModel: cfg.activeModel,
+    showCard: cfg.showCard !== false,
     ...(account && { account }),
     ...(catalogModels && { catalogModels: [...catalogModels] }),
   }
@@ -169,9 +173,20 @@ export function updateBeeApiSettings(patch: {
   const key = patch.apiKey?.trim()
   if (key && key !== previous.apiKey) {
     config.apiKey = key
+    config.showCard = true
     if (config.mode === 'off' && patch.mode !== 'off') config.mode = 'fallback'
   }
   return saveUpdate(previous, config)
+}
+
+export function setBeeShowCard(show: boolean): BeeApiConfig {
+  const config = readBeeApiConfig()
+  const next = Boolean(show)
+  if (config.showCard !== next) {
+    config.showCard = next
+    writeBeeApiConfig(config)
+  }
+  return config
 }
 
 export function clearBeeApiKey(): BeeApiConfig {

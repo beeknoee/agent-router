@@ -7,6 +7,7 @@ import { ResetModal } from './components/ResetModal'
 import { RunningCard } from './components/RunningCard'
 import { SessionCard } from './components/SessionCard'
 import { SettingsModal } from './components/SettingsModal'
+import { SkillsModal } from './components/SkillsModal'
 import { SwitchGrid } from './components/SwitchGrid'
 import { TokenTable } from './components/TokenTable'
 import { TooltipLayer } from './components/TooltipLayer'
@@ -35,6 +36,9 @@ function actionKeyFor(msg: Record<string, unknown>): string {
   if (typeof msg.runId === 'string' && msg.runId) {
     return `${type}:${msg.runId}`
   }
+  if (typeof msg.addonId === 'string' && msg.addonId) {
+    return `${type}:${msg.addonId}`
+  }
   if (typeof msg.modelId === 'string' && msg.modelId) {
     return `${type}:${msg.modelId}`
   }
@@ -48,6 +52,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
   const [resetConfirmAccountId, setResetConfirmAccountId] = useState('')
   const [optimisticResetAccountId, setOptimisticResetAccountId] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [skillsOpen, setSkillsOpen] = useState(false)
   const [pendingKey, setPendingKey] = useState('')
   const pendingTimerRef = useRef<number | null>(null)
 
@@ -84,10 +89,11 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         if (pendingTimerRef.current !== null) {
           window.clearTimeout(pendingTimerRef.current)
         }
+        const timeoutMs = type === 'toggleAddon' || type === 'uninstallAddon' ? 95000 : 12000
         pendingTimerRef.current = window.setTimeout(() => {
           setPendingKey('')
           pendingTimerRef.current = null
-        }, 12000)
+        }, timeoutMs)
       }
       onPost(msg)
     },
@@ -149,6 +155,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     maskedKey: '',
     models: [],
     activeModel: '',
+    showCard: true,
   }
 
   return (
@@ -161,6 +168,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         isVi={isVi}
         accountCount={rawAccounts.length}
         isPending={isPending}
+        onOpenSkills={() => setSkillsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onPost={handlePost}
       />
@@ -202,14 +210,16 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         onPost={handlePost}
       />
 
-      <BeePlatformCard
-        bee={beeState}
-        t={t}
-        isVi={isVi}
-        isPending={isPending}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onPost={handlePost}
-      />
+      {beeState.showCard !== false && (
+        <BeePlatformCard
+          bee={beeState}
+          t={t}
+          isVi={isVi}
+          isPending={isPending}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onPost={handlePost}
+        />
+      )}
 
       <TokenTable data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost} />
 
@@ -221,6 +231,16 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         onPost={handlePost}
       />
 
+      {skillsOpen && (
+        <SkillsModal
+          addons={Array.isArray(effectiveData.addons) ? effectiveData.addons : []}
+          t={t}
+          isPending={isPending}
+          onClose={() => setSkillsOpen(false)}
+          onPost={handlePost}
+        />
+      )}
+
       {settingsOpen && (
         <SettingsModal
           bee={beeState}
@@ -231,6 +251,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
           isVi={isVi}
           langPending={isPending('setLanguage')}
           reservePending={isPending('setReservePercent')}
+          showCardPending={isPending('setBeeShowCard')}
           testing={isPending('testBeeApiSettings')}
           saving={isPending('saveBeeApiSettings')}
           clearing={isPending('clearBeeApiKey')}

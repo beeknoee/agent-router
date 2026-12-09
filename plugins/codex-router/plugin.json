@@ -1,7 +1,7 @@
 {
   "name": "codex-router",
   "displayName": "Agent Router",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Giao việc đọc, phân tích, soạn nháp cho Codex CLI để tiết kiệm hạn mức Antigravity.",
   "author": "beeknoee"
 }

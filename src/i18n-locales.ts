@@ -464,3 +464,149 @@ export const UPGRADE4_STRINGS = {
     stopTaskTip: 'Arrêter cette tâche en cours',
   },
 } as const;
+
+export const UPGRADE5_STRINGS = {
+  en: {
+    hideBeeCardTip: 'Hide Beeknoee API card (re-enable in Settings)',
+    showBeeCardLabel: 'Show Beeknoee API card',
+    githubTip: 'Open Agent Router on GitHub',
+  },
+  vi: {
+    hideBeeCardTip: 'Ẩn thẻ Beeknoee API (bật lại trong Cài đặt)',
+    showBeeCardLabel: 'Hiện thẻ Beeknoee API',
+    githubTip: 'Mở Agent Router trên GitHub',
+  },
+  zh: {
+    hideBeeCardTip: '隐藏 Beeknoee API 卡片（可在设置中重新显示）',
+    showBeeCardLabel: '显示 Beeknoee API 卡片',
+    githubTip: '在 GitHub 上打开 Agent Router',
+  },
+  es: {
+    hideBeeCardTip: 'Ocultar la tarjeta de Beeknoee API (puedes volver a mostrarla en Configuración)',
+    showBeeCardLabel: 'Mostrar la tarjeta de Beeknoee API',
+    githubTip: 'Abrir Agent Router en GitHub',
+  },
+  fr: {
+    hideBeeCardTip: 'Masquer la carte Beeknoee API (vous pouvez la réafficher dans les paramètres)',
+    showBeeCardLabel: 'Afficher la carte Beeknoee API',
+    githubTip: 'Ouvrir Agent Router sur GitHub',
+  },
+} as const;
+
+export const UPGRADE6_STRINGS = {
+  en: {
+    addonsTip: "Manage skills and add-ons",
+    addonsTitle: "Skills & Add-ons",
+    addonsInfoTip:
+      "Install, enable, or disable curated MCP servers, plugins, and skills in Antigravity with one click.\n" +
+      "• MCP gives the AI tools it can call during a chat.\n" +
+      "• Plugin adds structured workflows for the AI to follow.\n" +
+      "• Skill adds domain-specific guidelines and prompts.\n" +
+      "• Enable only what you need to keep the AI’s context small and responses fast.\n" +
+      "• Changes take effect in a new chat or after you refresh MCP servers.",
+    addonsHint:
+      "Enable only what you need — applies in a new chat or after refreshing MCP.",
+    addonOpenRepoTip: "Open repository on GitHub",
+    addonUninstallTip: "Uninstall this item",
+    addonContext7Desc:
+      "Context7 fetches current official library and framework docs on demand via MCP. The AI can check API details as it writes code and avoid outdated calls.",
+    addonCodegraphDesc:
+      "CodeGraph uses Tree-sitter syntax trees (ASTs) to build a local call graph. The AI can trace symbols, find their callers, and assess a change’s impact across a large repository without reading every file.",
+    addonSuperpowersDesc:
+      "Superpowers loads a structured engineering workflow (Plan → TDD → Debug → Code Review) so the AI plans its edits, tests them, and reviews the result.",
+    addonFrontendDesc:
+      "Anthropic Frontend Design loads Anthropic’s official UI/UX skill into Antigravity to help the AI create distinctive layouts, choose typography, and refine visual details without extra dependencies.",
+  },
+  vi: {
+    addonsTip: "Quản lý Skills và tiện ích mở rộng",
+    addonsTitle: "Skills & Tiện ích",
+    addonsInfoTip:
+      "Cài đặt, bật hoặc tắt các máy chủ MCP, plugin và skill đã được tuyển chọn ngay trong Antigravity chỉ với một lần nhấp.\n" +
+      "• MCP cung cấp công cụ mà AI có thể gọi ngay khi trò chuyện.\n" +
+      "• Plugin bổ sung quy trình làm việc theo từng bước.\n" +
+      "• Skill bổ sung hướng dẫn và prompt theo chuyên môn.\n" +
+      "• Chỉ bật những mục cần dùng để ngữ cảnh của AI gọn nhẹ và AI phản hồi nhanh.\n" +
+      "• Thay đổi có hiệu lực trong cuộc trò chuyện mới hoặc sau khi bạn làm mới các máy chủ MCP.",
+    addonsHint:
+      "Chỉ bật mục cần dùng — áp dụng khi mở chat mới hoặc làm mới MCP.",
+    addonOpenRepoTip: "Mở kho mã nguồn trên GitHub",
+    addonUninstallTip: "Gỡ cài đặt mục này",
+    addonContext7Desc:
+      "Context7 dùng MCP để lấy tài liệu chính thức mới nhất của thư viện và framework khi cần. AI có thể tra cách dùng API ngay lúc viết mã để tránh dùng cú pháp cũ.",
+    addonCodegraphDesc:
+      "CodeGraph dùng cây cú pháp (AST) do Tree-sitter tạo để xây dựng đồ thị lời gọi ngay trên máy. AI có thể lần theo các ký hiệu trong mã, tìm hàm gọi chúng và đánh giá phạm vi ảnh hưởng của thay đổi trong kho mã lớn mà không cần đọc từng tệp.",
+    addonSuperpowersDesc:
+      "Superpowers nạp quy trình phát triển theo từng bước (Lập kế hoạch → TDD → Gỡ lỗi → Rà soát mã), giúp AI lên kế hoạch trước khi sửa và kiểm tra lại mã sau đó.",
+    addonFrontendDesc:
+      "Anthropic Frontend Design nạp skill UI/UX chính thức của Anthropic vào Antigravity, giúp AI tạo bố cục có nét riêng, chọn kiểu chữ phù hợp và trau chuốt giao diện mà không cần thêm thư viện.",
+  },
+  zh: {
+    addonsTip: "管理技能和扩展",
+    addonsTitle: "技能与扩展",
+    addonsInfoTip:
+      "在 Antigravity 中一键安装、启用或停用精选的 MCP 服务器、插件和技能。\n" +
+      "• MCP 为 AI 提供可在对话中实时调用的工具。\n" +
+      "• Plugin 为 AI 提供分步骤的工作流程。\n" +
+      "• Skill 提供特定领域的规则和提示词。\n" +
+      "• 只启用需要的项目，保持 AI 上下文精简，让响应更快。\n" +
+      "• 更改会在新对话中或刷新 MCP 服务器后生效。",
+    addonsHint:
+      "按需启用 — 在新对话或刷新 MCP 后生效。",
+    addonOpenRepoTip: "在 GitHub 上打开仓库",
+    addonUninstallTip: "卸载此项目",
+    addonContext7Desc:
+      "Context7 通过 MCP 按需获取库和框架的最新官方文档，让 AI 在编写代码时核实 API 用法，避免沿用过时的调用方式。",
+    addonCodegraphDesc:
+      "CodeGraph 使用 Tree-sitter 解析出的抽象语法树（AST）在本地构建调用图。AI 无需逐个读取文件，就能在大型代码库中追踪符号、查找调用方并评估改动的影响范围。",
+    addonSuperpowersDesc:
+      "Superpowers 加载分步骤的工程流程（规划 → 测试驱动开发 → 调试 → 代码审查），让 AI 先规划再动手，并对改动进行测试和审查。",
+    addonFrontendDesc:
+      "Anthropic Frontend Design 将 Anthropic 官方的 UI/UX 设计技能加载到 Antigravity，帮助 AI 设计有辨识度的布局、优化字体排版并打磨界面细节，无需引入额外依赖。",
+  },
+  es: {
+    addonsTip: "Gestionar habilidades y complementos",
+    addonsTitle: "Habilidades y complementos",
+    addonsInfoTip:
+      "Instala, activa o desactiva con un clic servidores MCP, plugins y habilidades seleccionados para Antigravity.\n" +
+      "• MCP ofrece herramientas que la IA puede usar durante el chat.\n" +
+      "• Plugin añade flujos de trabajo con pasos definidos.\n" +
+      "• Skill añade reglas y prompts específicos de cada ámbito.\n" +
+      "• Activa solo lo que necesites para mantener el contexto ligero y agilizar las respuestas.\n" +
+      "• Los cambios se aplican en un chat nuevo o al actualizar los servidores MCP.",
+    addonsHint:
+      "Activa solo lo necesario — se aplica en un chat nuevo o al actualizar MCP.",
+    addonOpenRepoTip: "Abrir el repositorio en GitHub",
+    addonUninstallTip: "Desinstalar este elemento",
+    addonContext7Desc:
+      "Context7 obtiene bajo demanda la documentación oficial más reciente de bibliotecas y frameworks a través de MCP. Así, la IA puede comprobar cómo se usa una API y evitar llamadas obsoletas.",
+    addonCodegraphDesc:
+      "CodeGraph usa los árboles de sintaxis abstracta (AST) de Tree-sitter para crear un grafo de llamadas local. Así, la IA puede rastrear símbolos, localizar el código que los invoca y evaluar el impacto de un cambio en un repositorio grande sin leer cada archivo.",
+    addonSuperpowersDesc:
+      "Superpowers incorpora un flujo de ingeniería por etapas (Planificación → TDD → Depuración → Revisión de código) para que la IA planifique los cambios, los pruebe y revise el resultado.",
+    addonFrontendDesc:
+      "Anthropic Frontend Design carga en Antigravity la habilidad oficial de diseño UI/UX de Anthropic para que la IA cree composiciones con personalidad, elija la tipografía y cuide los detalles visuales sin añadir dependencias.",
+  },
+  fr: {
+    addonsTip: "Gérer les compétences et les extensions",
+    addonsTitle: "Compétences et extensions",
+    addonsInfoTip:
+      "Installez, activez ou désactivez en un clic une sélection de serveurs MCP, de plugins et de compétences dans Antigravity.\n" +
+      "• MCP fournit des outils que l’IA peut appeler pendant la conversation.\n" +
+      "• Plugin ajoute des méthodes de travail organisées en étapes.\n" +
+      "• Skill ajoute des règles et des consignes propres à un domaine.\n" +
+      "• Activez uniquement les éléments utiles pour limiter la taille du contexte et garder des réponses rapides.\n" +
+      "• Les changements prennent effet dans une nouvelle conversation ou après actualisation des serveurs MCP.",
+    addonsHint:
+      "Activez l’essentiel — effet dans un nouveau chat ou après actualisation MCP.",
+    addonOpenRepoTip: "Ouvrir le dépôt sur GitHub",
+    addonUninstallTip: "Désinstaller cet élément",
+    addonContext7Desc:
+      "Context7 récupère à la demande, via MCP, la documentation officielle à jour des bibliothèques et des frameworks. L’IA peut ainsi vérifier l’usage d’une API et éviter les appels obsolètes.",
+    addonCodegraphDesc:
+      "CodeGraph construit un graphe d’appels local à partir des arbres syntaxiques abstraits (AST) de Tree-sitter. L’IA peut ainsi suivre les symboles, identifier le code qui les appelle et évaluer l’impact d’une modification dans un grand dépôt sans lire chaque fichier.",
+    addonSuperpowersDesc:
+      "Superpowers charge une méthode de développement par étapes (Planification → TDD → Débogage → Revue de code) pour que l’IA prépare ses modifications, les teste et en vérifie le résultat.",
+    addonFrontendDesc:
+      "Anthropic Frontend Design charge dans Antigravity la compétence officielle de conception UI/UX d’Anthropic. L’IA peut ainsi créer des mises en page originales, soigner la typographie et affiner les détails visuels sans ajouter de dépendances.",
+  },
+} as const;

@@ -110,7 +110,14 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   }
   if (type === 'openExternalUrl') {
     const url = typeof msg.url === 'string' ? msg.url : ''
-    if (url.startsWith('https://platform.beeknoee.com')) {
+    if (
+      url.startsWith('https://platform.beeknoee.com') ||
+      url.startsWith('https://github.com/beeknoee/agent-router') ||
+      url.startsWith('https://github.com/upstash/context7') ||
+      url.startsWith('https://github.com/colbymchenry/codegraph') ||
+      url.startsWith('https://github.com/obra/superpowers') ||
+      url.startsWith('https://github.com/anthropics/skills')
+    ) {
       try {
         await app.openLink({ url })
       } catch {
@@ -135,6 +142,9 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.modelId !== undefined) args.modelId = msg.modelId
   if (msg.reservePercent !== undefined) args.reservePercent = msg.reservePercent
   if (msg.runId !== undefined) args.runId = msg.runId
+  if (msg.show !== undefined) args.show = msg.show
+  if (msg.addonId !== undefined) args.addonId = msg.addonId
+  if (msg.enable !== undefined) args.enable = msg.enable
   await callAction(args, false)
 }
 

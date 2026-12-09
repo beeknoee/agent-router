@@ -54,6 +54,7 @@ export function BeePlatformCard({
   const addPending = isPending('addBeeModel') || isPending(`addBeeModel:${modelId}`)
   const modePending = isPending('setBeeApiMode')
   const catalogPending = isPending('fetchBeeCatalog')
+  const hidePending = isPending('setBeeShowCard')
   const hasModels = bee.models.length > 0
 
   useEffect(() => {
@@ -195,6 +196,16 @@ export function BeePlatformCard({
             onClick={onOpenSettings}
           >
             <SettingsIcon />
+          </button>
+          <button
+            type="button"
+            class={`lock-btn${hidePending ? ' is-pending' : ''}`}
+            disabled={hidePending}
+            data-tip={t.hideBeeCardTip}
+            aria-label={t.hideBeeCardTip}
+            onClick={() => onPost({ type: 'setBeeShowCard', show: false })}
+          >
+            {hidePending ? <SpinnerIcon /> : '×'}
           </button>
         </span>
       </div>

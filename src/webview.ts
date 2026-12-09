@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Lang, WEBVIEW_STRINGS } from './i18n'
+import type { AddonState } from './addons'
 import type { BeeApiPublicState, BeeTestResult } from './bee-api'
 import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, TokenRow } from './metrics'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
@@ -27,6 +28,7 @@ export interface PanelSnapshot {
   agyLimits: AgyLimits
   beeApi?: BeeApiPublicState
   beeTestResult?: BeeTestResult
+  addons?: AddonState[]
   tokenScope: 'session' | 'account' | 'all'
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'

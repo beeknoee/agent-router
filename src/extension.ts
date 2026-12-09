@@ -3,6 +3,7 @@ import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'n
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { HOST_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
+import { AddonId, AddonState, readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons'
 import {
   BeeAccountInfo,
   BeeTestResult,
@@ -14,6 +15,7 @@ import {
   removeBeeModel,
   selectBeeModel,
   setBeeApiMode,
+  setBeeShowCard,
   testBeeApiConnection,
   toPublicBeeState,
   updateBeeApiSettings,
@@ -83,6 +85,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private beeAccount?: BeeAccountInfo
   private beeCatalog: string[] = []
   private beeTestResult?: BeeTestResult
+  private addons: AddonState[] = []
   private codexAccount: CodexAccountInfo = {}
   private codexLimits: CodexLimits = { at: 0, plan: '' }
   private codexAccounts: CodexAccountSlot[] = []
@@ -266,14 +269,16 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   public async refreshSlow(): Promise<void> {
     const lang = this.getLang()
     const beeCfg = readBeeApiConfig()
-    const [probed, agy, beeAcct] = await Promise.all([
+    const [probed, agy, beeAcct, addonsList] = await Promise.all([
       probeAllCodexAccounts(this.pluginBinDir, true),
       checkAntigravityLimits(lang),
       fetchBeeAccountInfo(beeCfg),
+      readAllAddonsStatus(),
     ])
     this.applyAccountsProbe(probed)
     this.agyLimits = agy
     this.beeAccount = beeAcct
+    this.addons = addonsList
     this.updateStatusBar()
     this.pushState()
   }
@@ -352,6 +357,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       agyLimits: this.agyLimits,
       beeApi: toPublicBeeState(readBeeApiConfig(), this.beeAccount, this.beeCatalog),
       beeTestResult: this.beeTestResult,
+      addons: this.addons,
       tokenScope: this.tokenScope,
       running: this.running,
       authBusy: this.authBusy,
@@ -428,8 +434,40 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'openExternalUrl': {
           const url = typeof msg.url === 'string' ? msg.url : ''
-          if (url.startsWith('https://platform.beeknoee.com')) {
+          if (
+            url.startsWith('https://platform.beeknoee.com') ||
+            url.startsWith('https://github.com/beeknoee/agent-router') ||
+            url.startsWith('https://github.com/upstash/context7') ||
+            url.startsWith('https://github.com/colbymchenry/codegraph') ||
+            url.startsWith('https://github.com/obra/superpowers') ||
+            url.startsWith('https://github.com/anthropics/skills')
+          ) {
             await vscode.env.openExternal(vscode.Uri.parse(url))
+          }
+          break
+        }
+        case 'setBeeShowCard': {
+          setBeeShowCard(Boolean(msg.show))
+          this.pushState()
+          break
+        }
+        case 'toggleAddon': {
+          const addonId = msg.addonId as AddonId
+          if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+            const res = await toggleAddon(addonId, Boolean(msg.enable))
+            this.addons = await readAllAddonsStatus()
+            this.showNotice(res.message)
+            this.pushState()
+          }
+          break
+        }
+        case 'uninstallAddon': {
+          const addonId = msg.addonId as AddonId
+          if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+            const res = await uninstallAddon(addonId)
+            this.addons = await readAllAddonsStatus()
+            this.showNotice(res.message)
+            this.pushState()
           }
           break
         }

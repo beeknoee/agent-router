@@ -12,11 +12,18 @@ interface SwitchGridProps {
 export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps) {
   const isOff = data.offState !== 'enabled'
   const isAuto = data.offState === 'auto'
+  const beePrimary = Boolean(
+    data.beeApi?.mode === 'primary' &&
+    data.beeApi.hasApiKey &&
+    Array.isArray(data.beeApi.models) &&
+    data.beeApi.models.length > 0,
+  )
+  const routerOff = isOff && !beePrimary
   const hasSession = Boolean(data.selectedSessionId)
 
   const swOffInfo = isVi
-    ? 'Công tắc tổng cho toàn bộ hội thoại.\n• BẬT: Cho phép agent giao việc đọc, phân tích, viết/sửa code sang Codex CLI để tiết kiệm quota Antigravity.\n• TẮT: Chặn hoàn toàn việc gọi Codex ở mọi hội thoại.'
-    : 'Master switch for all conversations.\n• ON: Allows the agent to delegate reading, analysis, and coding tasks to Codex CLI to save Antigravity quota.\n• OFF: Stops all Codex calls across every conversation.'
+    ? 'Công tắc riêng cho Codex CLI.\n• BẬT: Cho phép giao việc đọc, phân tích, viết/sửa code sang Codex CLI để tiết kiệm quota Antigravity.\n• TẮT: Chặn Codex CLI ở mọi hội thoại. Nếu Beeknoee API đang ở chế độ Ưu tiên thì vẫn chạy bình thường.'
+    : 'Toggle for Codex CLI only.\n• ON: Allows delegating reading, analysis, and coding tasks to Codex CLI to save Antigravity quota.\n• OFF: Disables Codex CLI across all conversations. Beeknoee API in Primary mode still runs normally.'
 
   const swPriorityInfo = isVi
     ? `Áp dụng riêng cho hội thoại đang chọn (${hasSession ? (data.priorityInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• BẬT: Agent sẽ chủ động đẩy hầu hết việc tốn token (kể cả việc khó) sang Codex làm trước.\n• Nút "Mặc định": Tự động bật sẵn cho mọi hội thoại mới mở.`
@@ -34,7 +41,7 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
     ? 'Cảnh báo: Chế độ Sửa đang BẬT cho hội thoại này.\n• Codex được phép trực tiếp tạo và chỉnh sửa file trong thư mục dự án đang mở.\n• Codex vẫn bị chặn xoá file, cài gói mới hoặc chạy git push/reset.\n• Sau khi Codex sửa xong, agent chính sẽ rà soát lại git diff và kiểm tra build/test trước khi báo hoàn thành.'
     : 'Warning: Write mode is ON for this conversation.\n• Codex is allowed to directly create and edit files inside the open project folder.\n• Codex is still blocked from deleting files, installing packages, or running git push/reset.\n• After Codex finishes, the main agent reviews git diff and verifies build/test before reporting done.'
 
-  const writeWarnActive = !isOff && data.writeOn
+  const writeWarnActive = !routerOff && data.writeOn
   const offPending = isPending('toggleOff')
   const guardPending = isPending('toggleGuard')
   const priorityDefaultPending = isPending('togglePriorityDefault')
@@ -42,10 +49,29 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
   const writeDefaultPending = isPending('toggleWriteDefault')
   const writePending = isPending('toggleWrite')
 
+  let codexBadgeClass = 'badge ok'
+  let codexBadgeText: string = t.badgeOn
+  if (data.codexStatus === 'missing') {
+    codexBadgeClass = 'badge err'
+    codexBadgeText = t.badgeMissing
+  } else if (data.codexStatus === 'login') {
+    codexBadgeClass = 'badge warn'
+    codexBadgeText = t.badgeLogin
+  } else if (data.offState === 'disabled') {
+    codexBadgeClass = 'badge warn'
+    codexBadgeText = t.badgeOff
+  } else if (data.offState === 'auto') {
+    codexBadgeClass = 'badge warn'
+    codexBadgeText = t.badgeAuto
+  }
+
   return (
     <div class="section">
       <div class="section-title">
-        <span>{t.sectionSwitches}</span>
+        <span class="title-left">
+          <span>{t.sectionSwitches}</span>
+          <span class={codexBadgeClass}>{codexBadgeText}</span>
+        </span>
       </div>
       <div class="switch-grid">
         <div class="switch-row">
@@ -95,7 +121,7 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
             <button
               type="button"
               class={`toggle${data.priorityOn ? ' on' : ''}${priorityPending ? ' is-pending' : ''}`}
-              disabled={isOff || !hasSession || priorityPending}
+              disabled={routerOff || !hasSession || priorityPending}
               data-tip={t.swPriorityTip}
               onClick={() => onPost({ type: 'togglePriority', sessionId: data.selectedSessionId })}
             />
@@ -128,7 +154,7 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
             <button
               type="button"
               class={`toggle warn${data.writeOn ? ' on' : ''}${writePending ? ' is-pending' : ''}`}
-              disabled={isOff || !hasSession || writePending}
+              disabled={routerOff || !hasSession || writePending}
               data-tip={t.swModeTip}
               onClick={() => onPost({ type: 'toggleWrite', sessionId: data.selectedSessionId })}
             />

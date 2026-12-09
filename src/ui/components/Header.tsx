@@ -1,4 +1,4 @@
-import { PlusIcon, RefreshIcon, SettingsIcon, SpinnerIcon } from '../icons'
+import { GitHubIcon, PlusIcon, PuzzleIcon, RefreshIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { Lang, PanelData, PostMessageFn, WebviewStrings } from '../types'
 
 interface HeaderProps {
@@ -8,27 +8,12 @@ interface HeaderProps {
   isVi: boolean
   accountCount: number
   isPending: (key: string) => boolean
+  onOpenSkills: () => void
   onOpenSettings: () => void
   onPost: PostMessageFn
 }
 
-export function Header({ data, t, isVi, accountCount, isPending, onOpenSettings, onPost }: HeaderProps) {
-  let badgeClass = 'badge ok'
-  let badgeText: string = t.badgeOn
-  if (data.codexStatus === 'missing') {
-    badgeClass = 'badge err'
-    badgeText = t.badgeMissing
-  } else if (data.codexStatus === 'login') {
-    badgeClass = 'badge warn'
-    badgeText = t.badgeLogin
-  } else if (data.offState === 'disabled') {
-    badgeClass = 'badge warn'
-    badgeText = t.badgeOff
-  } else if (data.offState === 'auto') {
-    badgeClass = 'badge warn'
-    badgeText = t.badgeAuto
-  }
-
+export function Header({ data, t, isVi, accountCount, isPending, onOpenSkills, onOpenSettings, onPost }: HeaderProps) {
   const addAcctTip = isVi
     ? 'Thêm tài khoản / workspace Codex mới (tự chuyển khi hết quota)'
     : 'Add another Codex account / workspace (auto-failover)'
@@ -37,10 +22,26 @@ export function Header({ data, t, isVi, accountCount, isPending, onOpenSettings,
 
   return (
     <div class="header">
-      <div class="title">
-        Agent Router <span class={badgeClass}>{badgeText}</span>
-      </div>
+      <div class="title">Agent Router</div>
       <div class="header-actions">
+        <button
+          type="button"
+          class="btn icon-btn"
+          data-tip={t.githubTip}
+          aria-label={t.githubTip}
+          onClick={() => onPost({ type: 'openExternalUrl', url: 'https://github.com/beeknoee/agent-router' })}
+        >
+          <GitHubIcon />
+        </button>
+        <button
+          type="button"
+          class="btn icon-btn"
+          data-tip={t.addonsTip}
+          aria-label={t.addonsTip}
+          onClick={onOpenSkills}
+        >
+          <PuzzleIcon />
+        </button>
         <button
           type="button"
           class="btn icon-btn"

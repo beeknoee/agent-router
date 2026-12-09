@@ -1,7 +1,7 @@
 // src/mcp-app-backend.mjs
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname2, join as join5 } from "node:path";
+import { mkdirSync as mkdirSync5, readFileSync as readFileSync5, renameSync as renameSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname3, join as join6 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/i18n-locales.ts
@@ -715,6 +715,95 @@ var UPGRADE4_STRINGS = {
     stopTaskTip: "Arr\xEAter cette t\xE2che en cours"
   }
 };
+var UPGRADE5_STRINGS = {
+  en: {
+    hideBeeCardTip: "Hide Beeknoee API card (re-enable in Settings)",
+    showBeeCardLabel: "Show Beeknoee API card",
+    githubTip: "Open Agent Router on GitHub"
+  },
+  vi: {
+    hideBeeCardTip: "\u1EA8n th\u1EBB Beeknoee API (b\u1EADt l\u1EA1i trong C\xE0i \u0111\u1EB7t)",
+    showBeeCardLabel: "Hi\u1EC7n th\u1EBB Beeknoee API",
+    githubTip: "M\u1EDF Agent Router tr\xEAn GitHub"
+  },
+  zh: {
+    hideBeeCardTip: "\u9690\u85CF Beeknoee API \u5361\u7247\uFF08\u53EF\u5728\u8BBE\u7F6E\u4E2D\u91CD\u65B0\u663E\u793A\uFF09",
+    showBeeCardLabel: "\u663E\u793A Beeknoee API \u5361\u7247",
+    githubTip: "\u5728 GitHub \u4E0A\u6253\u5F00 Agent Router"
+  },
+  es: {
+    hideBeeCardTip: "Ocultar la tarjeta de Beeknoee API (puedes volver a mostrarla en Configuraci\xF3n)",
+    showBeeCardLabel: "Mostrar la tarjeta de Beeknoee API",
+    githubTip: "Abrir Agent Router en GitHub"
+  },
+  fr: {
+    hideBeeCardTip: "Masquer la carte Beeknoee API (vous pouvez la r\xE9afficher dans les param\xE8tres)",
+    showBeeCardLabel: "Afficher la carte Beeknoee API",
+    githubTip: "Ouvrir Agent Router sur GitHub"
+  }
+};
+var UPGRADE6_STRINGS = {
+  en: {
+    addonsTip: "Manage skills and add-ons",
+    addonsTitle: "Skills & Add-ons",
+    addonsInfoTip: "Install, enable, or disable curated MCP servers, plugins, and skills in Antigravity with one click.\n\u2022 MCP gives the AI tools it can call during a chat.\n\u2022 Plugin adds structured workflows for the AI to follow.\n\u2022 Skill adds domain-specific guidelines and prompts.\n\u2022 Enable only what you need to keep the AI\u2019s context small and responses fast.\n\u2022 Changes take effect in a new chat or after you refresh MCP servers.",
+    addonsHint: "Enable only what you need \u2014 applies in a new chat or after refreshing MCP.",
+    addonOpenRepoTip: "Open repository on GitHub",
+    addonUninstallTip: "Uninstall this item",
+    addonContext7Desc: "Context7 fetches current official library and framework docs on demand via MCP. The AI can check API details as it writes code and avoid outdated calls.",
+    addonCodegraphDesc: "CodeGraph uses Tree-sitter syntax trees (ASTs) to build a local call graph. The AI can trace symbols, find their callers, and assess a change\u2019s impact across a large repository without reading every file.",
+    addonSuperpowersDesc: "Superpowers loads a structured engineering workflow (Plan \u2192 TDD \u2192 Debug \u2192 Code Review) so the AI plans its edits, tests them, and reviews the result.",
+    addonFrontendDesc: "Anthropic Frontend Design loads Anthropic\u2019s official UI/UX skill into Antigravity to help the AI create distinctive layouts, choose typography, and refine visual details without extra dependencies."
+  },
+  vi: {
+    addonsTip: "Qu\u1EA3n l\xFD Skills v\xE0 ti\u1EC7n \xEDch m\u1EDF r\u1ED9ng",
+    addonsTitle: "Skills & Ti\u1EC7n \xEDch",
+    addonsInfoTip: "C\xE0i \u0111\u1EB7t, b\u1EADt ho\u1EB7c t\u1EAFt c\xE1c m\xE1y ch\u1EE7 MCP, plugin v\xE0 skill \u0111\xE3 \u0111\u01B0\u1EE3c tuy\u1EC3n ch\u1ECDn ngay trong Antigravity ch\u1EC9 v\u1EDBi m\u1ED9t l\u1EA7n nh\u1EA5p.\n\u2022 MCP cung c\u1EA5p c\xF4ng c\u1EE5 m\xE0 AI c\xF3 th\u1EC3 g\u1ECDi ngay khi tr\xF2 chuy\u1EC7n.\n\u2022 Plugin b\u1ED5 sung quy tr\xECnh l\xE0m vi\u1EC7c theo t\u1EEBng b\u01B0\u1EDBc.\n\u2022 Skill b\u1ED5 sung h\u01B0\u1EDBng d\u1EABn v\xE0 prompt theo chuy\xEAn m\xF4n.\n\u2022 Ch\u1EC9 b\u1EADt nh\u1EEFng m\u1EE5c c\u1EA7n d\xF9ng \u0111\u1EC3 ng\u1EEF c\u1EA3nh c\u1EE7a AI g\u1ECDn nh\u1EB9 v\xE0 AI ph\u1EA3n h\u1ED3i nhanh.\n\u2022 Thay \u0111\u1ED5i c\xF3 hi\u1EC7u l\u1EF1c trong cu\u1ED9c tr\xF2 chuy\u1EC7n m\u1EDBi ho\u1EB7c sau khi b\u1EA1n l\xE0m m\u1EDBi c\xE1c m\xE1y ch\u1EE7 MCP.",
+    addonsHint: "Ch\u1EC9 b\u1EADt m\u1EE5c c\u1EA7n d\xF9ng \u2014 \xE1p d\u1EE5ng khi m\u1EDF chat m\u1EDBi ho\u1EB7c l\xE0m m\u1EDBi MCP.",
+    addonOpenRepoTip: "M\u1EDF kho m\xE3 ngu\u1ED3n tr\xEAn GitHub",
+    addonUninstallTip: "G\u1EE1 c\xE0i \u0111\u1EB7t m\u1EE5c n\xE0y",
+    addonContext7Desc: "Context7 d\xF9ng MCP \u0111\u1EC3 l\u1EA5y t\xE0i li\u1EC7u ch\xEDnh th\u1EE9c m\u1EDBi nh\u1EA5t c\u1EE7a th\u01B0 vi\u1EC7n v\xE0 framework khi c\u1EA7n. AI c\xF3 th\u1EC3 tra c\xE1ch d\xF9ng API ngay l\xFAc vi\u1EBFt m\xE3 \u0111\u1EC3 tr\xE1nh d\xF9ng c\xFA ph\xE1p c\u0169.",
+    addonCodegraphDesc: "CodeGraph d\xF9ng c\xE2y c\xFA ph\xE1p (AST) do Tree-sitter t\u1EA1o \u0111\u1EC3 x\xE2y d\u1EF1ng \u0111\u1ED3 th\u1ECB l\u1EDDi g\u1ECDi ngay tr\xEAn m\xE1y. AI c\xF3 th\u1EC3 l\u1EA7n theo c\xE1c k\xFD hi\u1EC7u trong m\xE3, t\xECm h\xE0m g\u1ECDi ch\xFAng v\xE0 \u0111\xE1nh gi\xE1 ph\u1EA1m vi \u1EA3nh h\u01B0\u1EDFng c\u1EE7a thay \u0111\u1ED5i trong kho m\xE3 l\u1EDBn m\xE0 kh\xF4ng c\u1EA7n \u0111\u1ECDc t\u1EEBng t\u1EC7p.",
+    addonSuperpowersDesc: "Superpowers n\u1EA1p quy tr\xECnh ph\xE1t tri\u1EC3n theo t\u1EEBng b\u01B0\u1EDBc (L\u1EADp k\u1EBF ho\u1EA1ch \u2192 TDD \u2192 G\u1EE1 l\u1ED7i \u2192 R\xE0 so\xE1t m\xE3), gi\xFAp AI l\xEAn k\u1EBF ho\u1EA1ch tr\u01B0\u1EDBc khi s\u1EEDa v\xE0 ki\u1EC3m tra l\u1EA1i m\xE3 sau \u0111\xF3.",
+    addonFrontendDesc: "Anthropic Frontend Design n\u1EA1p skill UI/UX ch\xEDnh th\u1EE9c c\u1EE7a Anthropic v\xE0o Antigravity, gi\xFAp AI t\u1EA1o b\u1ED1 c\u1EE5c c\xF3 n\xE9t ri\xEAng, ch\u1ECDn ki\u1EC3u ch\u1EEF ph\xF9 h\u1EE3p v\xE0 trau chu\u1ED1t giao di\u1EC7n m\xE0 kh\xF4ng c\u1EA7n th\xEAm th\u01B0 vi\u1EC7n."
+  },
+  zh: {
+    addonsTip: "\u7BA1\u7406\u6280\u80FD\u548C\u6269\u5C55",
+    addonsTitle: "\u6280\u80FD\u4E0E\u6269\u5C55",
+    addonsInfoTip: "\u5728 Antigravity \u4E2D\u4E00\u952E\u5B89\u88C5\u3001\u542F\u7528\u6216\u505C\u7528\u7CBE\u9009\u7684 MCP \u670D\u52A1\u5668\u3001\u63D2\u4EF6\u548C\u6280\u80FD\u3002\n\u2022 MCP \u4E3A AI \u63D0\u4F9B\u53EF\u5728\u5BF9\u8BDD\u4E2D\u5B9E\u65F6\u8C03\u7528\u7684\u5DE5\u5177\u3002\n\u2022 Plugin \u4E3A AI \u63D0\u4F9B\u5206\u6B65\u9AA4\u7684\u5DE5\u4F5C\u6D41\u7A0B\u3002\n\u2022 Skill \u63D0\u4F9B\u7279\u5B9A\u9886\u57DF\u7684\u89C4\u5219\u548C\u63D0\u793A\u8BCD\u3002\n\u2022 \u53EA\u542F\u7528\u9700\u8981\u7684\u9879\u76EE\uFF0C\u4FDD\u6301 AI \u4E0A\u4E0B\u6587\u7CBE\u7B80\uFF0C\u8BA9\u54CD\u5E94\u66F4\u5FEB\u3002\n\u2022 \u66F4\u6539\u4F1A\u5728\u65B0\u5BF9\u8BDD\u4E2D\u6216\u5237\u65B0 MCP \u670D\u52A1\u5668\u540E\u751F\u6548\u3002",
+    addonsHint: "\u6309\u9700\u542F\u7528 \u2014 \u5728\u65B0\u5BF9\u8BDD\u6216\u5237\u65B0 MCP \u540E\u751F\u6548\u3002",
+    addonOpenRepoTip: "\u5728 GitHub \u4E0A\u6253\u5F00\u4ED3\u5E93",
+    addonUninstallTip: "\u5378\u8F7D\u6B64\u9879\u76EE",
+    addonContext7Desc: "Context7 \u901A\u8FC7 MCP \u6309\u9700\u83B7\u53D6\u5E93\u548C\u6846\u67B6\u7684\u6700\u65B0\u5B98\u65B9\u6587\u6863\uFF0C\u8BA9 AI \u5728\u7F16\u5199\u4EE3\u7801\u65F6\u6838\u5B9E API \u7528\u6CD5\uFF0C\u907F\u514D\u6CBF\u7528\u8FC7\u65F6\u7684\u8C03\u7528\u65B9\u5F0F\u3002",
+    addonCodegraphDesc: "CodeGraph \u4F7F\u7528 Tree-sitter \u89E3\u6790\u51FA\u7684\u62BD\u8C61\u8BED\u6CD5\u6811\uFF08AST\uFF09\u5728\u672C\u5730\u6784\u5EFA\u8C03\u7528\u56FE\u3002AI \u65E0\u9700\u9010\u4E2A\u8BFB\u53D6\u6587\u4EF6\uFF0C\u5C31\u80FD\u5728\u5927\u578B\u4EE3\u7801\u5E93\u4E2D\u8FFD\u8E2A\u7B26\u53F7\u3001\u67E5\u627E\u8C03\u7528\u65B9\u5E76\u8BC4\u4F30\u6539\u52A8\u7684\u5F71\u54CD\u8303\u56F4\u3002",
+    addonSuperpowersDesc: "Superpowers \u52A0\u8F7D\u5206\u6B65\u9AA4\u7684\u5DE5\u7A0B\u6D41\u7A0B\uFF08\u89C4\u5212 \u2192 \u6D4B\u8BD5\u9A71\u52A8\u5F00\u53D1 \u2192 \u8C03\u8BD5 \u2192 \u4EE3\u7801\u5BA1\u67E5\uFF09\uFF0C\u8BA9 AI \u5148\u89C4\u5212\u518D\u52A8\u624B\uFF0C\u5E76\u5BF9\u6539\u52A8\u8FDB\u884C\u6D4B\u8BD5\u548C\u5BA1\u67E5\u3002",
+    addonFrontendDesc: "Anthropic Frontend Design \u5C06 Anthropic \u5B98\u65B9\u7684 UI/UX \u8BBE\u8BA1\u6280\u80FD\u52A0\u8F7D\u5230 Antigravity\uFF0C\u5E2E\u52A9 AI \u8BBE\u8BA1\u6709\u8FA8\u8BC6\u5EA6\u7684\u5E03\u5C40\u3001\u4F18\u5316\u5B57\u4F53\u6392\u7248\u5E76\u6253\u78E8\u754C\u9762\u7EC6\u8282\uFF0C\u65E0\u9700\u5F15\u5165\u989D\u5916\u4F9D\u8D56\u3002"
+  },
+  es: {
+    addonsTip: "Gestionar habilidades y complementos",
+    addonsTitle: "Habilidades y complementos",
+    addonsInfoTip: "Instala, activa o desactiva con un clic servidores MCP, plugins y habilidades seleccionados para Antigravity.\n\u2022 MCP ofrece herramientas que la IA puede usar durante el chat.\n\u2022 Plugin a\xF1ade flujos de trabajo con pasos definidos.\n\u2022 Skill a\xF1ade reglas y prompts espec\xEDficos de cada \xE1mbito.\n\u2022 Activa solo lo que necesites para mantener el contexto ligero y agilizar las respuestas.\n\u2022 Los cambios se aplican en un chat nuevo o al actualizar los servidores MCP.",
+    addonsHint: "Activa solo lo necesario \u2014 se aplica en un chat nuevo o al actualizar MCP.",
+    addonOpenRepoTip: "Abrir el repositorio en GitHub",
+    addonUninstallTip: "Desinstalar este elemento",
+    addonContext7Desc: "Context7 obtiene bajo demanda la documentaci\xF3n oficial m\xE1s reciente de bibliotecas y frameworks a trav\xE9s de MCP. As\xED, la IA puede comprobar c\xF3mo se usa una API y evitar llamadas obsoletas.",
+    addonCodegraphDesc: "CodeGraph usa los \xE1rboles de sintaxis abstracta (AST) de Tree-sitter para crear un grafo de llamadas local. As\xED, la IA puede rastrear s\xEDmbolos, localizar el c\xF3digo que los invoca y evaluar el impacto de un cambio en un repositorio grande sin leer cada archivo.",
+    addonSuperpowersDesc: "Superpowers incorpora un flujo de ingenier\xEDa por etapas (Planificaci\xF3n \u2192 TDD \u2192 Depuraci\xF3n \u2192 Revisi\xF3n de c\xF3digo) para que la IA planifique los cambios, los pruebe y revise el resultado.",
+    addonFrontendDesc: "Anthropic Frontend Design carga en Antigravity la habilidad oficial de dise\xF1o UI/UX de Anthropic para que la IA cree composiciones con personalidad, elija la tipograf\xEDa y cuide los detalles visuales sin a\xF1adir dependencias."
+  },
+  fr: {
+    addonsTip: "G\xE9rer les comp\xE9tences et les extensions",
+    addonsTitle: "Comp\xE9tences et extensions",
+    addonsInfoTip: "Installez, activez ou d\xE9sactivez en un clic une s\xE9lection de serveurs MCP, de plugins et de comp\xE9tences dans Antigravity.\n\u2022 MCP fournit des outils que l\u2019IA peut appeler pendant la conversation.\n\u2022 Plugin ajoute des m\xE9thodes de travail organis\xE9es en \xE9tapes.\n\u2022 Skill ajoute des r\xE8gles et des consignes propres \xE0 un domaine.\n\u2022 Activez uniquement les \xE9l\xE9ments utiles pour limiter la taille du contexte et garder des r\xE9ponses rapides.\n\u2022 Les changements prennent effet dans une nouvelle conversation ou apr\xE8s actualisation des serveurs MCP.",
+    addonsHint: "Activez l\u2019essentiel \u2014 effet dans un nouveau chat ou apr\xE8s actualisation MCP.",
+    addonOpenRepoTip: "Ouvrir le d\xE9p\xF4t sur GitHub",
+    addonUninstallTip: "D\xE9sinstaller cet \xE9l\xE9ment",
+    addonContext7Desc: "Context7 r\xE9cup\xE8re \xE0 la demande, via MCP, la documentation officielle \xE0 jour des biblioth\xE8ques et des frameworks. L\u2019IA peut ainsi v\xE9rifier l\u2019usage d\u2019une API et \xE9viter les appels obsol\xE8tes.",
+    addonCodegraphDesc: "CodeGraph construit un graphe d\u2019appels local \xE0 partir des arbres syntaxiques abstraits (AST) de Tree-sitter. L\u2019IA peut ainsi suivre les symboles, identifier le code qui les appelle et \xE9valuer l\u2019impact d\u2019une modification dans un grand d\xE9p\xF4t sans lire chaque fichier.",
+    addonSuperpowersDesc: "Superpowers charge une m\xE9thode de d\xE9veloppement par \xE9tapes (Planification \u2192 TDD \u2192 D\xE9bogage \u2192 Revue de code) pour que l\u2019IA pr\xE9pare ses modifications, les teste et en v\xE9rifie le r\xE9sultat.",
+    addonFrontendDesc: "Anthropic Frontend Design charge dans Antigravity la comp\xE9tence officielle de conception UI/UX d\u2019Anthropic. L\u2019IA peut ainsi cr\xE9er des mises en page originales, soigner la typographie et affiner les d\xE9tails visuels sans ajouter de d\xE9pendances."
+  }
+};
 
 // src/i18n.ts
 var SUPPORTED_LANGS = ["en", "vi", "zh", "es", "fr"];
@@ -950,7 +1039,9 @@ var WEBVIEW_STRINGS = {
     tabSession: "Chat",
     tabAll: "All",
     ...UI_NEW_STRINGS.en,
-    ...UPGRADE4_STRINGS.en
+    ...UPGRADE4_STRINGS.en,
+    ...UPGRADE5_STRINGS.en,
+    ...UPGRADE6_STRINGS.en
   },
   vi: {
     loading: "\u0110ang t\u1EA3i d\u1EEF li\u1EC7u Agent Router...",
@@ -1055,37 +1146,47 @@ var WEBVIEW_STRINGS = {
     tabSession: "H\u1ED9i tho\u1EA1i",
     tabAll: "T\u1EA5t c\u1EA3",
     ...UI_NEW_STRINGS.vi,
-    ...UPGRADE4_STRINGS.vi
+    ...UPGRADE4_STRINGS.vi,
+    ...UPGRADE5_STRINGS.vi,
+    ...UPGRADE6_STRINGS.vi
   },
   zh: {
     ...EXTRA_WEBVIEW_STRINGS.zh,
     ...UI_NEW_STRINGS.zh,
-    ...UPGRADE4_STRINGS.zh
+    ...UPGRADE4_STRINGS.zh,
+    ...UPGRADE5_STRINGS.zh,
+    ...UPGRADE6_STRINGS.zh
   },
   es: {
     ...EXTRA_WEBVIEW_STRINGS.es,
     ...UI_NEW_STRINGS.es,
-    ...UPGRADE4_STRINGS.es
+    ...UPGRADE4_STRINGS.es,
+    ...UPGRADE5_STRINGS.es,
+    ...UPGRADE6_STRINGS.es
   },
   fr: {
     ...EXTRA_WEBVIEW_STRINGS.fr,
     ...UI_NEW_STRINGS.fr,
-    ...UPGRADE4_STRINGS.fr
+    ...UPGRADE4_STRINGS.fr,
+    ...UPGRADE5_STRINGS.fr,
+    ...UPGRADE6_STRINGS.fr
   }
 };
 
-// src/bee-api.ts
-import { randomUUID } from "node:crypto";
+// src/addons.ts
+import { execFile as execFile2 } from "node:child_process";
 import {
-  closeSync as closeSync2,
+  cpSync,
+  existsSync,
   mkdirSync as mkdirSync2,
-  openSync as openSync2,
+  mkdtempSync,
   readFileSync as readFileSync2,
   renameSync,
-  unlinkSync,
+  rmSync as rmSync2,
   writeFileSync as writeFileSync2
 } from "node:fs";
-import { join as join2 } from "node:path";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname2, join as join2 } from "node:path";
 
 // src/state.ts
 import { execFile } from "node:child_process";
@@ -1575,10 +1676,316 @@ function setReservePercentConfig(pct) {
   return clamped;
 }
 
-// src/bee-api.ts
-var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
-var BEE_API_PATH = join2(DATA_DIR, "bee-api.json");
+// src/addons.ts
+var CATALOG = {
+  context7: {
+    name: "Context7",
+    kind: "mcp",
+    repoUrl: "https://github.com/upstash/context7",
+    config: { command: "npx", args: ["-y", "@upstash/context7-mcp"] }
+  },
+  codegraph: {
+    name: "CodeGraph",
+    kind: "mcp",
+    repoUrl: "https://github.com/colbymchenry/codegraph",
+    config: { command: "npx", args: ["-y", "@colbymchenry/codegraph", "serve", "--mcp"] }
+  },
+  superpowers: {
+    name: "Superpowers",
+    kind: "plugin",
+    repoUrl: "https://github.com/obra/superpowers"
+  },
+  "frontend-design": {
+    name: "Frontend Design",
+    kind: "skill",
+    repoUrl: "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
+    rawUrl: "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md"
+  }
+};
+var AGY_DIR = join2(homedir2(), ".gemini", "antigravity");
+var MCP_CONFIG_PATH = join2(AGY_DIR, "mcp_config.json");
+var ACTIVE_SKILL_DIR = join2(AGY_DIR, "skills", "frontend-design");
+var DISABLED_SKILL_DIR = join2(DATA_DIR, "disabled-skills", "frontend-design");
+var MAX_SKILL_BYTES = 256 * 1024;
+var lastErrors = /* @__PURE__ */ new Map();
+function resolveAgyCandidates() {
+  const candidates = [];
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA || join2(homedir2(), "AppData", "Local");
+    candidates.push(join2(localAppData, "agy", "bin", "agy.exe"));
+    candidates.push(join2(homedir2(), ".gemini", "bin", "agy.exe"));
+  } else {
+    candidates.push(join2(homedir2(), ".gemini", "bin", "agy"));
+    candidates.push("/usr/local/bin/agy");
+  }
+  const existing = candidates.filter((p) => existsSync(p));
+  return [...existing, "agy"];
+}
 function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function readMcpConfig() {
+  let text;
+  try {
+    text = readFileSync2(MCP_CONFIG_PATH, "utf8");
+  } catch (error) {
+    if (isRecord(error) && error.code === "ENOENT") return { mcpServers: {} };
+    throw error;
+  }
+  if (!text.trim()) return { mcpServers: {} };
+  const parsed = JSON.parse(text);
+  if (!isRecord(parsed)) throw new Error("Expected an object in mcp_config.json.");
+  const servers = parsed.mcpServers;
+  if (servers === void 0) return { ...parsed, mcpServers: {} };
+  if (!isRecord(servers)) throw new Error("Expected mcpServers to be an object.");
+  return { ...parsed, mcpServers: servers };
+}
+function writeAtomically(path, contents) {
+  const parent = dirname2(path);
+  mkdirSync2(parent, { recursive: true });
+  const tempDir = mkdtempSync(join2(parent, ".addon-"));
+  try {
+    const tempFile = join2(tempDir, "contents");
+    writeFileSync2(tempFile, contents, { encoding: "utf8", mode: 384 });
+    renameSync(tempFile, path);
+  } finally {
+    rmSync2(tempDir, { recursive: true, force: true });
+  }
+}
+function writeMcpConfig(obj) {
+  writeAtomically(MCP_CONFIG_PATH, `${JSON.stringify(obj, null, 2)}
+`);
+}
+async function runAgyPlugin(args, timeoutMs = 45e3) {
+  function run(file) {
+    return new Promise((resolve) => {
+      execFile2(
+        file,
+        args,
+        { encoding: "utf8", timeout: timeoutMs, windowsHide: true, shell: false },
+        (error, stdout, stderr) => {
+          resolve({
+            ok: error === null,
+            stdout,
+            stderr: stderr.trim() || error?.message || "",
+            missing: error?.code === "ENOENT"
+          });
+        }
+      );
+    });
+  }
+  let lastResult = { ok: false, stdout: "", stderr: "Antigravity CLI (agy) not found." };
+  for (const candidate of resolveAgyCandidates()) {
+    const result = await run(candidate);
+    lastResult = { ok: result.ok, stdout: result.stdout, stderr: result.stderr };
+    if (!result.missing) return lastResult;
+  }
+  return lastResult;
+}
+async function readSuperpowersStatus() {
+  const result = await runAgyPlugin(["plugin", "list", "--json"], 8e3);
+  if (!result.ok) throw new Error(result.stderr || "Could not list Antigravity plugins.");
+  const items = JSON.parse(result.stdout);
+  if (!Array.isArray(items)) throw new Error("Expected a JSON array from agy plugin list.");
+  for (const item of items) {
+    if (isRecord(item) && typeof item.name === "string" && item.name.toLowerCase().includes("superpowers")) {
+      return {
+        installed: true,
+        enabled: typeof item.enabled === "boolean" ? item.enabled : item.disabled !== true,
+        pluginName: item.name
+      };
+    }
+  }
+  return { installed: false, enabled: false, pluginName: "superpowers" };
+}
+function hasSkill(directory) {
+  return existsSync(join2(directory, "SKILL.md"));
+}
+async function readAllAddonsStatus() {
+  const states = Object.keys(CATALOG).map((id) => {
+    const { name, kind, repoUrl } = CATALOG[id];
+    return { id, name, kind, repoUrl, installed: false, enabled: false };
+  });
+  const mcpStates = states.filter((state) => state.kind === "mcp");
+  try {
+    const cfg = readMcpConfig();
+    for (const state of mcpStates) {
+      state.installed = state.enabled = Boolean(cfg.mcpServers[state.id]);
+    }
+  } catch (error) {
+    for (const state of mcpStates) state.error = errorMessage(error);
+  }
+  for (const state of states) {
+    if (state.id === "superpowers") {
+      try {
+        const status = await readSuperpowersStatus();
+        state.installed = status.installed;
+        state.enabled = status.enabled;
+      } catch (error) {
+        state.error = errorMessage(error);
+      }
+    } else if (state.id === "frontend-design") {
+      state.enabled = hasSkill(ACTIVE_SKILL_DIR);
+      state.installed = state.enabled || hasSkill(DISABLED_SKILL_DIR);
+    }
+    if (!state.error && lastErrors.has(state.id)) {
+      state.error = lastErrors.get(state.id);
+    }
+  }
+  return states;
+}
+async function downloadSkill() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1e4);
+  try {
+    const response = await fetch(CATALOG["frontend-design"].rawUrl, {
+      signal: controller.signal
+    });
+    if (response.status !== 200) throw new Error(`Skill download returned HTTP ${response.status}.`);
+    if (!response.body) throw new Error("Skill download was empty.");
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > MAX_SKILL_BYTES) throw new Error("Skill download exceeded 256 KB.");
+        chunks.push(part.value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    if (!text.trim()) throw new Error("Skill download was empty.");
+    return text;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+function moveSkill(source, destination) {
+  const parent = dirname2(destination);
+  mkdirSync2(parent, { recursive: true });
+  if (existsSync(destination)) {
+    rmSync2(destination, { recursive: true, force: true });
+  }
+  try {
+    renameSync(source, destination);
+    return;
+  } catch (error) {
+    const code = isRecord(error) ? error.code : void 0;
+    if (code !== "EXDEV" && code !== "EPERM" && code !== "EEXIST") throw error;
+  }
+  const tempDir = mkdtempSync(join2(parent, ".addon-"));
+  try {
+    const copy = join2(tempDir, "frontend-design");
+    cpSync(source, copy, { recursive: true, verbatimSymlinks: true });
+    if (existsSync(destination)) {
+      rmSync2(destination, { recursive: true, force: true });
+    }
+    renameSync(copy, destination);
+    rmSync2(source, { recursive: true, force: true });
+  } finally {
+    rmSync2(tempDir, { recursive: true, force: true });
+  }
+}
+async function applyAction(id, action) {
+  const enable = action === "enable";
+  switch (id) {
+    case "context7":
+    case "codegraph": {
+      const cfg = readMcpConfig();
+      if (enable) {
+        cfg.mcpServers[id] = CATALOG[id].config;
+        writeMcpConfig(cfg);
+      } else if (Object.hasOwn(cfg.mcpServers, id)) {
+        delete cfg.mcpServers[id];
+        writeMcpConfig(cfg);
+      }
+      break;
+    }
+    case "superpowers": {
+      const { installed, pluginName } = await readSuperpowersStatus();
+      let result;
+      if (installed) {
+        result = await runAgyPlugin(["plugin", action, pluginName]);
+      } else if (enable) {
+        result = await runAgyPlugin(["plugin", "install", CATALOG.superpowers.repoUrl], 9e4);
+      }
+      if (result && !result.ok) {
+        throw new Error(result.stderr || result.stdout || `Superpowers ${action} failed.`);
+      }
+      break;
+    }
+    case "frontend-design": {
+      if (action === "uninstall") {
+        for (const dir of [ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR]) {
+          rmSync2(dir, { recursive: true, force: true });
+        }
+      } else if (enable && !hasSkill(ACTIVE_SKILL_DIR)) {
+        if (hasSkill(DISABLED_SKILL_DIR)) {
+          moveSkill(DISABLED_SKILL_DIR, ACTIVE_SKILL_DIR);
+        } else {
+          const text = await downloadSkill();
+          writeAtomically(join2(ACTIVE_SKILL_DIR, "SKILL.md"), text);
+        }
+      } else if (!enable && hasSkill(ACTIVE_SKILL_DIR)) {
+        moveSkill(ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR);
+      }
+      break;
+    }
+  }
+  const outcome = { enable: "enabled", disable: "disabled", uninstall: "uninstalled" }[action];
+  return { ok: true, message: `${CATALOG[id].name} ${outcome}.` };
+}
+var pending = /* @__PURE__ */ new Map();
+async function changeAddon(id, action) {
+  if (!Object.hasOwn(CATALOG, id)) {
+    return { ok: false, message: `Unknown add-on: ${String(id)}` };
+  }
+  const operation = Promise.resolve(pending.get(id)).then(async () => {
+    const res = await applyAction(id, action);
+    lastErrors.delete(id);
+    return res;
+  }).catch((error) => {
+    const msg = errorMessage(error);
+    lastErrors.set(id, msg);
+    return { ok: false, message: msg };
+  });
+  pending.set(id, operation);
+  try {
+    return await operation;
+  } finally {
+    if (pending.get(id) === operation) pending.delete(id);
+  }
+}
+async function toggleAddon(id, enable) {
+  return changeAddon(id, enable ? "enable" : "disable");
+}
+async function uninstallAddon(id) {
+  return changeAddon(id, "uninstall");
+}
+
+// src/bee-api.ts
+import { randomUUID } from "node:crypto";
+import {
+  closeSync as closeSync2,
+  mkdirSync as mkdirSync3,
+  openSync as openSync2,
+  readFileSync as readFileSync3,
+  renameSync as renameSync2,
+  unlinkSync,
+  writeFileSync as writeFileSync3
+} from "node:fs";
+import { join as join3 } from "node:path";
+var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
+var BEE_API_PATH = join3(DATA_DIR, "bee-api.json");
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isMode(value) {
@@ -1600,7 +2007,7 @@ function maskApiKey(key) {
   return `${key.slice(0, 6)}********************`;
 }
 function normalizeConfig(value) {
-  const raw = isRecord(value) ? value : {};
+  const raw = isRecord2(value) ? value : {};
   const ids = /* @__PURE__ */ new Set();
   if (Array.isArray(raw.models)) {
     for (const item of raw.models) {
@@ -1614,12 +2021,13 @@ function normalizeConfig(value) {
     baseUrl: normalizeBaseUrl(typeof raw.baseUrl === "string" ? raw.baseUrl : void 0),
     apiKey: typeof raw.apiKey === "string" ? raw.apiKey.trim() : "",
     models,
-    activeModel: ids.has(active) ? active : models[0] ?? ""
+    activeModel: ids.has(active) ? active : models[0] ?? "",
+    showCard: raw.showCard !== false
   };
 }
 function readBeeApiConfig() {
   try {
-    return normalizeConfig(JSON.parse(readFileSync2(BEE_API_PATH, "utf8")));
+    return normalizeConfig(JSON.parse(readFileSync3(BEE_API_PATH, "utf8")));
   } catch {
     return normalizeConfig(void 0);
   }
@@ -1627,16 +2035,16 @@ function readBeeApiConfig() {
 function writeBeeApiConfig(cfg) {
   const contents = `${JSON.stringify(normalizeConfig(cfg), null, 2)}
 `;
-  mkdirSync2(DATA_DIR, { recursive: true });
+  mkdirSync3(DATA_DIR, { recursive: true });
   const tempPath = `${BEE_API_PATH}.${randomUUID()}.tmp`;
   const fd = openSync2(tempPath, "wx", process.platform === "win32" ? void 0 : 384);
   try {
     try {
-      writeFileSync2(fd, contents, "utf8");
+      writeFileSync3(fd, contents, "utf8");
     } finally {
       closeSync2(fd);
     }
-    renameSync(tempPath, BEE_API_PATH);
+    renameSync2(tempPath, BEE_API_PATH);
   } catch (error) {
     try {
       unlinkSync(tempPath);
@@ -1653,6 +2061,7 @@ function toPublicBeeState(cfg, account, catalogModels) {
     maskedKey: maskApiKey(cfg.apiKey),
     models: [...cfg.models],
     activeModel: cfg.activeModel,
+    showCard: cfg.showCard !== false,
     ...account && { account },
     ...catalogModels && { catalogModels: [...catalogModels] }
   };
@@ -1673,9 +2082,19 @@ function updateBeeApiSettings(patch) {
   const key = patch.apiKey?.trim();
   if (key && key !== previous.apiKey) {
     config.apiKey = key;
+    config.showCard = true;
     if (config.mode === "off" && patch.mode !== "off") config.mode = "fallback";
   }
   return saveUpdate(previous, config);
+}
+function setBeeShowCard(show) {
+  const config = readBeeApiConfig();
+  const next = Boolean(show);
+  if (config.showCard !== next) {
+    config.showCard = next;
+    writeBeeApiConfig(config);
+  }
+  return config;
 }
 function clearBeeApiKey() {
   const config = readBeeApiConfig();
@@ -1764,7 +2183,7 @@ async function fetchBeeAccountInfo(cfg) {
     ]);
     if (response.status === 200) {
       const body = response.body;
-      if (!isRecord(body)) {
+      if (!isRecord2(body)) {
         return { at: Date.now(), error: "Invalid account response" };
       }
       const account = { at: Date.now() };
@@ -1773,13 +2192,13 @@ async function fetchBeeAccountInfo(cfg) {
         if (typeof value === "string") account[field] = value;
       }
       if (body.planExpiresAt === null) account.planExpiresAt = null;
-      if (isRecord(body.balance)) {
+      if (isRecord2(body.balance)) {
         for (const field of ["totalVND", "realVND", "bonusVND"]) {
           const amount = finiteAmount(body.balance[field]);
           if (amount !== void 0) account[field] = amount;
         }
       }
-      if (statsRes.status === 200 && isRecord(statsRes.body)) {
+      if (statsRes.status === 200 && isRecord2(statsRes.body)) {
         const s7 = finiteAmount(statsRes.body.last7DaysCostVND);
         const sTot = finiteAmount(statsRes.body.totalCostVND);
         const sReq = finiteAmount(statsRes.body.totalRequests);
@@ -1804,10 +2223,10 @@ async function fetchBeeCatalogModels(cfg) {
   if (!cfg.apiKey) return [];
   try {
     const { body } = await beeGet(cfg, "/models", true);
-    if (!isRecord(body) || !Array.isArray(body.data)) return [];
+    if (!isRecord2(body) || !Array.isArray(body.data)) return [];
     const ids = /* @__PURE__ */ new Set();
     for (const model of body.data) {
-      if (isRecord(model) && typeof model.id === "string") {
+      if (isRecord2(model) && typeof model.id === "string") {
         const id = model.id.trim();
         if (id) ids.add(id);
       }
@@ -1857,12 +2276,12 @@ async function testBeeApiConnection(input) {
 }
 
 // src/logger.ts
-import { appendFileSync, mkdirSync as mkdirSync3, renameSync as renameSync2, statSync, unlinkSync as unlinkSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join3 } from "node:path";
-var LOG_DIR = join3(homedir2(), ".gemini", "codex-router", "logs");
-var ACTIVITY_LOG_PATH = join3(LOG_DIR, "activity.jsonl");
-var BACKUP_LOG_PATH = join3(LOG_DIR, "activity.1.jsonl");
+import { appendFileSync, mkdirSync as mkdirSync4, renameSync as renameSync3, statSync, unlinkSync as unlinkSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join4 } from "node:path";
+var LOG_DIR = join4(homedir3(), ".gemini", "codex-router", "logs");
+var ACTIVITY_LOG_PATH = join4(LOG_DIR, "activity.jsonl");
+var BACKUP_LOG_PATH = join4(LOG_DIR, "activity.1.jsonl");
 var MAX_BYTES = 512 * 1024;
 function shortId(id) {
   if (!id) return "";
@@ -1870,7 +2289,7 @@ function shortId(id) {
 }
 function logActivity(src, event, fields = {}) {
   try {
-    mkdirSync3(LOG_DIR, { recursive: true });
+    mkdirSync4(LOG_DIR, { recursive: true });
     try {
       const st = statSync(ACTIVITY_LOG_PATH);
       if (st.size >= MAX_BYTES) {
@@ -1879,7 +2298,7 @@ function logActivity(src, event, fields = {}) {
         } catch {
         }
         try {
-          renameSync2(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+          renameSync3(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
         } catch {
         }
       }
@@ -1897,10 +2316,10 @@ function logActivity(src, event, fields = {}) {
 }
 
 // src/metrics.ts
-import { execFile as execFile2, spawn } from "node:child_process";
-import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync3, readSync as readSync2 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join4 } from "node:path";
+import { execFile as execFile3, spawn } from "node:child_process";
+import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync4, readSync as readSync2 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join5 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
@@ -1910,7 +2329,7 @@ function envWithCodexHome(codexHome) {
 }
 function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile2(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
+    execFile3(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -1921,7 +2340,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   });
 }
 async function checkCodexStatus(pluginBinDir, codexHome) {
-  const script = join4(pluginBinDir, "codex-status.mjs");
+  const script = join5(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -1929,8 +2348,8 @@ async function checkCodexStatus(pluginBinDir, codexHome) {
 }
 function readCodexAccount(codexHome) {
   try {
-    const authPath = join4(codexHome || join4(homedir3(), ".codex"), "auth.json");
-    const raw = readFileSync3(authPath, "utf8");
+    const authPath = join5(codexHome || join5(homedir4(), ".codex"), "auth.json");
+    const raw = readFileSync4(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
@@ -2030,7 +2449,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       if (child && !child.killed) {
         try {
           if (isWin && child.pid) {
-            execFile2("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+            execFile3("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
             });
           } else {
             child.kill();
@@ -2071,7 +2490,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   });
 }
 async function checkCodexLimits(pluginBinDir, codexHome) {
-  const script = join4(pluginBinDir, "codex-limits.mjs");
+  const script = join5(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -2094,7 +2513,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
-  const script = join4(pluginBinDir, "codex-reset.mjs");
+  const script = join5(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -2181,7 +2600,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join4(homedir3(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join5(homedir4(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -2320,9 +2739,9 @@ function readCodexLedger(sessionFilter) {
   const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel;
   const byModel = /* @__PURE__ */ new Map();
   for (const row of cachedModels?.values() ?? []) addTokenRow(byModel, row);
-  const pending = parseLedgerLine(ledgerCache.carry);
-  if (pending && (!sessionFilter || pending.session === sessionFilter)) {
-    addTokenRow(byModel, pending.row);
+  const pending2 = parseLedgerLine(ledgerCache.carry);
+  if (pending2 && (!sessionFilter || pending2.session === sessionFilter)) {
+    addTokenRow(byModel, pending2.row);
   }
   const rows = [...byModel.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
   return summarizeRows(rows);
@@ -2341,17 +2760,17 @@ function readCodexLedgerByAccount() {
   for (const row of ledgerCache.byAccount.values()) {
     addTokenRow(byAcc, { ...row, model: labelMap.get(row.model) || row.model });
   }
-  const pending = parseLedgerLine(ledgerCache.carry);
-  if (pending) {
-    addTokenRow(byAcc, { ...pending.row, model: labelMap.get(pending.account) || pending.account });
+  const pending2 = parseLedgerLine(ledgerCache.carry);
+  if (pending2) {
+    addTokenRow(byAcc, { ...pending2.row, model: labelMap.get(pending2.account) || pending2.account });
   }
   const rows = [...byAcc.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
   return summarizeRows(rows);
 }
 
 // src/mcp-app-backend.mjs
-var bin = dirname2(fileURLToPath(import.meta.url));
-var prefsPath = join5(DATA_DIR, "ui-prefs.json");
+var bin = dirname3(fileURLToPath(import.meta.url));
+var prefsPath = join6(DATA_DIR, "ui-prefs.json");
 var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
@@ -2365,7 +2784,7 @@ var notice = "";
 var noticeUntil = 0;
 function readObject(path) {
   try {
-    return JSON.parse(readFileSync4(path, "utf8")) || {};
+    return JSON.parse(readFileSync5(path, "utf8")) || {};
   } catch {
     return {};
   }
@@ -2381,10 +2800,10 @@ function preferences() {
   };
 }
 function savePreference(key, value) {
-  mkdirSync4(DATA_DIR, { recursive: true });
+  mkdirSync5(DATA_DIR, { recursive: true });
   const temp = prefsPath + "." + randomUUID2();
-  writeFileSync3(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
-  renameSync3(temp, prefsPath);
+  writeFileSync4(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
+  renameSync4(temp, prefsPath);
 }
 function reservePercent() {
   const value = readObject(CONFIG_PATH).reserve_percent;
@@ -2422,7 +2841,8 @@ function metrics(lang, refresh) {
     probe = Promise.all([
       probeAllCodexAccounts(bin, true),
       checkAntigravityLimits(lang),
-      fetchBeeAccountInfo(beeCfg)
+      fetchBeeAccountInfo(beeCfg),
+      readAllAddonsStatus()
     ]).finally(() => {
       probing = false;
     });
@@ -2435,7 +2855,7 @@ function findAccountHome(accountId) {
   return { id: found?.id || "default", label: found?.label || "TK 1", codexHome: found?.codexHome || void 0 };
 }
 async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
-  const [accountsProbe, agyLimits, beeAccount] = await metrics(preferences().lang, refresh);
+  const [accountsProbe, agyLimits, beeAccount, addons] = await metrics(preferences().lang, refresh);
   const prefs = preferences();
   const { sessions, activeId } = sessionsAndSelection(sessionId);
   const reserve = reservePercent();
@@ -2464,6 +2884,7 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     activeAccountId: liveStore.activeId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
+    addons: Array.isArray(addons) ? addons : [],
     reservePercent: reserve,
     offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
     guardOn: readGuardOn(),
@@ -2718,6 +3139,29 @@ async function handleAppAction(args) {
         setBeeApiMode(m);
         const labels = lang === "vi" ? { off: "T\u1EAFt", fallback: "D\u1EF1 ph\xF2ng khi h\u1EBFt Codex", primary: "\u01AFu ti\xEAn Bee Platform" } : { off: "Off", fallback: "Fallback when Codex is low", primary: "Bee Platform Primary" };
         showNotice(lang === "vi" ? `Bee Platform: ${labels[m]}.` : `Bee Platform: ${labels[m]}.`);
+      }
+      break;
+    }
+    case "setBeeShowCard":
+      setBeeShowCard(Boolean(args.show));
+      break;
+    case "toggleAddon": {
+      const addonId = typeof args.addonId === "string" ? args.addonId : "";
+      if (["context7", "codegraph", "superpowers", "frontend-design"].includes(addonId)) {
+        const res = await toggleAddon(addonId, Boolean(args.enable));
+        expiresAt = 0;
+        showNotice(res.message);
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+      }
+      break;
+    }
+    case "uninstallAddon": {
+      const addonId = typeof args.addonId === "string" ? args.addonId : "";
+      if (["context7", "codegraph", "superpowers", "frontend-design"].includes(addonId)) {
+        const res = await uninstallAddon(addonId);
+        expiresAt = 0;
+        showNotice(res.message);
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
       }
       break;
     }

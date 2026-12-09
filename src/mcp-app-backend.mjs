@@ -4,9 +4,10 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST_STRINGS, isSupportedLang } from './i18n.ts'
+import { readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons.ts'
 import {
   addBeeModel, clearBeeApiKey, fetchBeeAccountInfo, fetchBeeCatalogModels,
-  readBeeApiConfig, removeBeeModel, selectBeeModel, setBeeApiMode,
+  readBeeApiConfig, removeBeeModel, selectBeeModel, setBeeApiMode, setBeeShowCard,
   testBeeApiConnection, toPublicBeeState, updateBeeApiSettings,
 } from './bee-api.ts'
 import { logActivity, shortId } from './logger.ts'
@@ -106,6 +107,7 @@ function metrics(lang, refresh) {
       probeAllCodexAccounts(bin, true),
       checkAntigravityLimits(lang),
       fetchBeeAccountInfo(beeCfg),
+      readAllAddonsStatus(),
     ]).finally(() => { probing = false })
   }
   return probe
@@ -118,7 +120,7 @@ function findAccountHome(accountId) {
 }
 
 export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {}) {
-  const [accountsProbe, agyLimits, beeAccount] = await metrics(preferences().lang, refresh)
+  const [accountsProbe, agyLimits, beeAccount, addons] = await metrics(preferences().lang, refresh)
   const prefs = preferences()
   const { sessions, activeId } = sessionsAndSelection(sessionId)
   const reserve = reservePercent()
@@ -142,6 +144,7 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
     codexAccounts, activeAccountId: liveStore.activeId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
+    addons: Array.isArray(addons) ? addons : [],
     reservePercent: reserve,
     offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
     guardOn: readGuardOn(),
@@ -396,6 +399,29 @@ export async function handleAppAction(args) {
           ? { off: 'Tắt', fallback: 'Dự phòng khi hết Codex', primary: 'Ưu tiên Bee Platform' }
           : { off: 'Off', fallback: 'Fallback when Codex is low', primary: 'Bee Platform Primary' }
         showNotice(lang === 'vi' ? `Bee Platform: ${labels[m]}.` : `Bee Platform: ${labels[m]}.`)
+      }
+      break
+    }
+    case 'setBeeShowCard':
+      setBeeShowCard(Boolean(args.show))
+      break
+    case 'toggleAddon': {
+      const addonId = typeof args.addonId === 'string' ? args.addonId : ''
+      if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+        const res = await toggleAddon(addonId, Boolean(args.enable))
+        expiresAt = 0
+        showNotice(res.message)
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
+      }
+      break
+    }
+    case 'uninstallAddon': {
+      const addonId = typeof args.addonId === 'string' ? args.addonId : ''
+      if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+        const res = await uninstallAddon(addonId)
+        expiresAt = 0
+        showNotice(res.message)
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
       }
       break
     }

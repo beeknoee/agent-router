@@ -1,4 +1,5 @@
 import type { Lang, WEBVIEW_STRINGS } from '../i18n'
+import type { AddonId, AddonKind, AddonState } from '../addons'
 import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState, BeeTestResult } from '../bee-api'
 import type {
   AgyBucket,
@@ -17,6 +18,9 @@ import type {
 } from '../state'
 
 export type {
+  AddonId,
+  AddonKind,
+  AddonState,
   AgyBucket,
   AgyLimits,
   BeeAccountInfo,
@@ -61,6 +65,7 @@ export interface PanelData {
   agyLimits: AgyLimits
   beeApi?: BeeApiPublicState
   beeTestResult?: BeeTestResult
+  addons?: AddonState[]
   tokenScope: 'session' | 'account' | 'all'
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'

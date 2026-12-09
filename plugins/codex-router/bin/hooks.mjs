@@ -11,6 +11,7 @@ import { logActivity, shortId } from './logger.mjs'
 
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
+const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
 const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
 const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 const ACTIVE_SESSION_PATH = join(DATA_DIR, 'active-session.json')
@@ -172,6 +173,19 @@ function readOffState() {
   }
 }
 
+function isBeePrimaryActive() {
+  try {
+    const bee = JSON.parse(readFileSync(BEE_API_PATH, 'utf8'))
+    if (!bee || bee.mode !== 'primary') return false
+    const hasKey = typeof bee.apiKey === 'string' && bee.apiKey.trim().length > 0
+    const hasModel = (typeof bee.activeModel === 'string' && bee.activeModel.trim().length > 0) ||
+      (Array.isArray(bee.models) && typeof bee.models[0] === 'string' && bee.models[0].trim().length > 0)
+    return hasKey && hasModel
+  } catch {
+    return false
+  }
+}
+
 function readFlagOrDefault(sessionFile, defaultFile) {
   if (sessionFile) {
     try {
@@ -262,10 +276,11 @@ function handlePreInvocation(input) {
   const priorityOn = readPriorityOn(conversationId)
   const writeOn = readWriteOn(conversationId)
   const offState = readOffState()
+  const routerActive = offState === 'enabled' || isBeePrimaryActive()
   // Only promote active session & inject once per user turn (invocationNum === 0 = user just sent a message).
   const isFirstOfTurn = invocationNum === 0
   recordActiveSession(input, isFirstOfTurn)
-  const shouldInject = (priorityOn || writeOn) && offState === 'enabled' && isFirstOfTurn
+  const shouldInject = (priorityOn || writeOn) && routerActive && isFirstOfTurn
 
   recordDebug({
     event: 'PreInvocation',
