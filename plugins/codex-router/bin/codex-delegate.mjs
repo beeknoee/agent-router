@@ -274,7 +274,16 @@ const RATE_LIMIT_RE = /usage.?limit|rate.?limit|too many requests|\b429\b|limit 
 function runOnceOnAccount(acc) {
   return new Promise((resolve) => {
     const started = Date.now()
-    const child = spawn('codex', argv, {
+    // On Windows, secondary CODEX_HOME profiles (or fresh installs without elevated sandbox setup)
+    // default to `Windows sandbox selection: disabled`, which causes Codex CLI to reject all
+    // exec_command calls ("blocked by policy") even in workspace-write mode. Use the built-in
+    // unelevated Windows Restricted Token sandbox whenever setup_marker.json is absent.
+    const accHome = acc?.codexHome || join(homedir(), '.codex')
+    const needsWinUnelevated = isWin && !existsSync(join(accHome, '.sandbox', 'setup_marker.json'))
+    const runArgv = needsWinUnelevated
+      ? [...argv.slice(0, -1), '-c', 'windows.sandbox=unelevated', argv[argv.length - 1]]
+      : argv
+    const child = spawn('codex', runArgv, {
       shell: isWin,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: envForAccount(acc),

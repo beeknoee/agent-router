@@ -472,6 +472,28 @@ body.vscode-light .modal-card {
   vertical-align: middle;
   object-fit: contain;
 }
+.codex-logo-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cr-fg);
+  transition: color 0.15s ease, transform 0.12s ease;
+}
+.codex-logo-svg svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.codex-logo-svg.is-active {
+  color: var(--cr-green);
+}
+.codex-logo-svg.clickable {
+  cursor: pointer;
+}
+.codex-logo-svg.clickable:hover {
+  color: var(--cr-green);
+  transform: scale(1.08);
+}
 .mini-btn {
   background: transparent;
   color: var(--vscode-textLink-foreground, var(--cr-blue));

@@ -1,4 +1,4 @@
-import { ClockIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, SpinnerIcon } from '../icons'
+import { ClockIcon, CodexLogoIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, SpinnerIcon } from '../icons'
 import type { CodexAccountSlot, CodexWin, PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { barClass, cap, codexLeftPct, hhmm, leftText, resetLabel, shortWinLabel, winName } from '../utils'
 
@@ -25,7 +25,7 @@ export function CodexQuotaCard({
   data,
   t,
   isVi,
-  codexLogo,
+  codexLogo: _codexLogo,
   now,
   isCompact,
   warnThreshold,
@@ -79,7 +79,11 @@ export function CodexQuotaCard({
     else acctLines.push(t.accountSignedIn)
     if (planText) acctLines.push(t.planLabel + planText)
   }
+  if (canSelect) {
+    acctLines.push(isVi ? `Bấm để chuyển sang dùng tài khoản ${displayTag}` : `Click to switch active account to ${displayTag}`)
+  }
   const logoTip = acctLines.join('\n')
+  const isSlotActive = slot.isActive && !slot.locked
 
   const timeStr = slotLimits.at ? hhmm(slotLimits.at) : ''
   const planMeta = slotLimits.plan ? cap(slotLimits.plan) : ''
@@ -123,7 +127,26 @@ export function CodexQuotaCard({
           </span>
           {selectPending && <SpinnerIcon />}
           {' '}
-          <img class="brand-logo logo-mono" src={codexLogo} alt="Codex" data-tip={logoTip} />{' '}
+          <span
+            class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}`}
+            data-tip={logoTip}
+            role={canSelect ? 'button' : undefined}
+            tabIndex={canSelect ? 0 : undefined}
+            aria-label={logoTip}
+            onClick={canSelect && !selectPending ? () => onPost({ type: 'selectCodexAccount', accountId: slot.id }) : undefined}
+            onKeyDown={
+              canSelect && !selectPending
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      onPost({ type: 'selectCodexAccount', accountId: slot.id })
+                    }
+                  }
+                : undefined
+            }
+          >
+            <CodexLogoIcon />
+          </span>{' '}
           {slot.status !== 'missing' && (
             <>
               {loginPending ? (
