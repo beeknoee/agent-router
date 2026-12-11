@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { Lang, WEBVIEW_STRINGS } from './i18n'
 import type { AddonState } from './addons'
 import type { BeeApiPublicState, BeeTestResult } from './bee-api'
+import type { CodexModelOption, CodexModelRouting } from './routing'
 import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, TokenRow } from './metrics'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
 import { PANEL_CSS, PANEL_JS } from './ui/generated-bundle'
@@ -10,10 +11,13 @@ export interface PanelSnapshot {
   lang: Lang
   codexStatus: CodexCliStatus
   codexAccount?: CodexAccountInfo
+  codexRouting?: CodexModelRouting
+  codexModels?: CodexModelOption[]
   codexAccounts?: CodexAccountSlot[]
   activeAccountId?: string
   refreshing?: boolean
   offState: OffState
+  accountStrategy?: 'smart' | 'sticky'
   guardOn: boolean
   reservePercent: number
   selectedSessionId: string

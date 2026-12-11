@@ -1,7 +1,7 @@
 // src/mcp-app-backend.mjs
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdirSync as mkdirSync5, readFileSync as readFileSync5, renameSync as renameSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname3, join as join6 } from "node:path";
+import { randomUUID as randomUUID3 } from "node:crypto";
+import { mkdirSync as mkdirSync6, readFileSync as readFileSync6, renameSync as renameSync6, writeFileSync as writeFileSync5 } from "node:fs";
+import { dirname as dirname3, join as join7 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/i18n-locales.ts
@@ -804,6 +804,135 @@ var UPGRADE6_STRINGS = {
     addonFrontendDesc: "Anthropic Frontend Design charge dans Antigravity la comp\xE9tence officielle de conception UI/UX d\u2019Anthropic. L\u2019IA peut ainsi cr\xE9er des mises en page originales, soigner la typographie et affiner les d\xE9tails visuels sans ajouter de d\xE9pendances."
   }
 };
+var UPGRADE7_STRINGS = {
+  en: {
+    tabGeneral: "General",
+    tabCodexModels: "Codex models",
+    tabBeeApi: "Beeknoee API",
+    routingSectionTitle: "Codex CLI model routing",
+    routingReadTab: "Read-only",
+    routingWriteTab: "Write",
+    tierEasyLabel: "Easy",
+    tierMediumLabel: "Medium",
+    tierHardLabel: "Hard",
+    routingModelCol: "Model",
+    routingEffortCol: "Reasoning effort",
+    routingResetBtn: "Reset to defaults",
+    routingSavedMsg: "Model routing saved.",
+    beeRoutingTitle: "Beeknoee API model routing",
+    beeRoutingUseActive: "Use active model on card",
+    beeRoutingNoModelsHint: "Add a Beeknoee API model to choose it for a tier.",
+    codexRoutingHint: "Choose a Codex model and reasoning effort for each tier in each mode.",
+    beeRoutingHint: "Choose a model for each tier and mode, or use the active model on the Beeknoee API card."
+  },
+  vi: {
+    tabGeneral: "Chung",
+    tabCodexModels: "M\xF4 h\xECnh Codex",
+    tabBeeApi: "Beeknoee API",
+    routingSectionTitle: "\u0110\u1ECBnh tuy\u1EBFn m\xF4 h\xECnh Codex CLI",
+    routingReadTab: "Ch\u1EC9 \u0111\u1ECDc",
+    routingWriteTab: "Ghi",
+    tierEasyLabel: "D\u1EC5",
+    tierMediumLabel: "Trung b\xECnh",
+    tierHardLabel: "Kh\xF3",
+    routingModelCol: "M\xF4 h\xECnh",
+    routingEffortCol: "M\u1EE9c suy lu\u1EADn",
+    routingResetBtn: "Kh\xF4i ph\u1EE5c m\u1EB7c \u0111\u1ECBnh",
+    routingSavedMsg: "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh \u0111\u1ECBnh tuy\u1EBFn m\xF4 h\xECnh.",
+    beeRoutingTitle: "\u0110\u1ECBnh tuy\u1EBFn m\xF4 h\xECnh Beeknoee API",
+    beeRoutingUseActive: "D\xF9ng m\xF4 h\xECnh \u0111ang ch\u1ECDn tr\xEAn th\u1EBB",
+    beeRoutingNoModelsHint: "Th\xEAm m\xF4 h\xECnh Beeknoee API \u0111\u1EC3 c\xF3 th\u1EC3 ch\u1ECDn m\xF4 h\xECnh \u0111\xF3 cho t\u1EEBng m\u1EE9c \u0111\u1ED9 kh\xF3.",
+    codexRoutingHint: "Ch\u1ECDn m\xF4 h\xECnh Codex v\xE0 m\u1EE9c suy lu\u1EADn cho t\u1EEBng m\u1EE9c \u0111\u1ED9 kh\xF3 trong m\u1ED7i ch\u1EBF \u0111\u1ED9.",
+    beeRoutingHint: "Ch\u1ECDn m\xF4 h\xECnh cho t\u1EEBng m\u1EE9c \u0111\u1ED9 kh\xF3 v\xE0 ch\u1EBF \u0111\u1ED9, ho\u1EB7c d\xF9ng m\xF4 h\xECnh \u0111ang ch\u1ECDn tr\xEAn th\u1EBB Beeknoee API."
+  },
+  zh: {
+    tabGeneral: "\u5E38\u89C4",
+    tabCodexModels: "Codex \u6A21\u578B",
+    tabBeeApi: "Beeknoee API",
+    routingSectionTitle: "Codex CLI \u6A21\u578B\u8DEF\u7531",
+    routingReadTab: "\u53EA\u8BFB",
+    routingWriteTab: "\u5199\u5165",
+    tierEasyLabel: "\u7B80\u5355",
+    tierMediumLabel: "\u4E2D\u7B49",
+    tierHardLabel: "\u56F0\u96BE",
+    routingModelCol: "\u6A21\u578B",
+    routingEffortCol: "\u63A8\u7406\u5F3A\u5EA6",
+    routingResetBtn: "\u6062\u590D\u9ED8\u8BA4\u8BBE\u7F6E",
+    routingSavedMsg: "\u5DF2\u4FDD\u5B58\u6A21\u578B\u8DEF\u7531\u8BBE\u7F6E\u3002",
+    beeRoutingTitle: "Beeknoee API \u6A21\u578B\u8DEF\u7531",
+    beeRoutingUseActive: "\u4F7F\u7528\u5361\u7247\u4E2D\u5F53\u524D\u9009\u5B9A\u7684\u6A21\u578B",
+    beeRoutingNoModelsHint: "\u6DFB\u52A0 Beeknoee API \u6A21\u578B\u540E\uFF0C\u5373\u53EF\u4E3A\u5404\u4E2A\u96BE\u5EA6\u9009\u62E9\u6A21\u578B\u3002",
+    codexRoutingHint: "\u4E3A\u6BCF\u79CD\u6A21\u5F0F\u4E0B\u7684\u5404\u4E2A\u96BE\u5EA6\u9009\u62E9 Codex \u6A21\u578B\u548C\u63A8\u7406\u5F3A\u5EA6\u3002",
+    beeRoutingHint: "\u4E3A\u6BCF\u79CD\u6A21\u5F0F\u548C\u96BE\u5EA6\u9009\u62E9\u6A21\u578B\uFF0C\u6216\u4F7F\u7528 Beeknoee API \u5361\u7247\u4E2D\u5F53\u524D\u9009\u5B9A\u7684\u6A21\u578B\u3002"
+  },
+  es: {
+    tabGeneral: "General",
+    tabCodexModels: "Modelos de Codex",
+    tabBeeApi: "API de Beeknoee",
+    routingSectionTitle: "Asignaci\xF3n de modelos de Codex CLI",
+    routingReadTab: "Solo lectura",
+    routingWriteTab: "Escritura",
+    tierEasyLabel: "F\xE1cil",
+    tierMediumLabel: "Intermedio",
+    tierHardLabel: "Dif\xEDcil",
+    routingModelCol: "Modelo",
+    routingEffortCol: "Esfuerzo de razonamiento",
+    routingResetBtn: "Restablecer valores predeterminados",
+    routingSavedMsg: "Se ha guardado la asignaci\xF3n de modelos.",
+    beeRoutingTitle: "Asignaci\xF3n de modelos de la API de Beeknoee",
+    beeRoutingUseActive: "Usar el modelo activo de la tarjeta",
+    beeRoutingNoModelsHint: "A\xF1ade un modelo de la API de Beeknoee para poder asignarlo a un nivel.",
+    codexRoutingHint: "Elige un modelo de Codex y su esfuerzo de razonamiento para cada nivel y modo.",
+    beeRoutingHint: "Elige un modelo para cada nivel y modo, o usa el modelo activo de la tarjeta de la API de Beeknoee."
+  },
+  fr: {
+    tabGeneral: "G\xE9n\xE9ral",
+    tabCodexModels: "Mod\xE8les Codex",
+    tabBeeApi: "API Beeknoee",
+    routingSectionTitle: "Affectation des mod\xE8les Codex CLI",
+    routingReadTab: "Lecture seule",
+    routingWriteTab: "\xC9criture",
+    tierEasyLabel: "Facile",
+    tierMediumLabel: "Interm\xE9diaire",
+    tierHardLabel: "Difficile",
+    routingModelCol: "Mod\xE8le",
+    routingEffortCol: "Effort de raisonnement",
+    routingResetBtn: "R\xE9tablir les valeurs par d\xE9faut",
+    routingSavedMsg: "L\u2019affectation des mod\xE8les a \xE9t\xE9 enregistr\xE9e.",
+    beeRoutingTitle: "Affectation des mod\xE8les de l\u2019API Beeknoee",
+    beeRoutingUseActive: "Utiliser le mod\xE8le actif de la carte",
+    beeRoutingNoModelsHint: "Ajoutez un mod\xE8le de l\u2019API Beeknoee pour pouvoir l\u2019affecter \xE0 un niveau.",
+    codexRoutingHint: "Choisissez un mod\xE8le Codex et son effort de raisonnement pour chaque niveau et chaque mode.",
+    beeRoutingHint: "Choisissez un mod\xE8le pour chaque niveau et chaque mode, ou utilisez le mod\xE8le actif de la carte de l\u2019API Beeknoee."
+  }
+};
+var UPGRADE8_STRINGS = {
+  en: {
+    swSmartName: "Smart",
+    swSmartTip: "Toggle Smart Session-Sticky multi-account routing",
+    swSmartInfo: "Smart multi-account routing.\n\u2022 ON: Keeps each conversation pinned to its account for maximum prompt cache, while routing new/parallel chats to the account with the highest remaining quota (protecting weekly limits, using expiring 5h windows, and auto-cooling 429s).\n\u2022 OFF: Sticky mode \u2014 all chats use the single selected account until failover."
+  },
+  vi: {
+    swSmartName: "Th\xF4ng minh",
+    swSmartTip: "B\u1EADt / t\u1EAFt \u0111i\u1EC1u ph\u1ED1i t\xE0i kho\u1EA3n Codex th\xF4ng minh theo phi\xEAn",
+    swSmartInfo: "\u0110i\u1EC1u ph\u1ED1i nhi\u1EC1u t\xE0i kho\u1EA3n Codex th\xF4ng minh theo phi\xEAn.\n\u2022 B\u1EACT: Gi\u1EEF nguy\xEAn t\xE0i kho\u1EA3n \u0111\xE3 ghim trong t\u1EEBng h\u1ED9i tho\u1EA1i \u0111\u1EC3 \u0103n t\u1ED1i \u0111a prompt cache, \u0111\u1ED3ng th\u1EDDi t\u1EF1 chia c\xE1c phi\xEAn m\u1EDBi / ch\u1EA1y song song sang t\xE0i kho\u1EA3n c\xF2n nhi\u1EC1u quota nh\u1EA5t (b\u1EA3o v\u1EC7 h\u1EA1n m\u1EE9c Tu\u1EA7n, t\u1EADn d\u1EE5ng c\u1EEDa s\u1ED5 5h s\u1EAFp h\u1ED3i, t\u1EF1 tr\xE1nh t\xE0i kho\u1EA3n v\u1EEBa d\xEDnh 429).\n\u2022 T\u1EAET: Ch\u1EBF \u0111\u1ED9 c\u1ED1 \u0111\u1ECBnh \u2014 d\u1ED3n m\u1ECDi h\u1ED9i tho\u1EA1i v\xE0o 1 t\xE0i kho\u1EA3n \u0111ang ch\u1ECDn cho \u0111\u1EBFn khi t\u1EF1 d\u1EF1 ph\xF2ng."
+  },
+  zh: {
+    swSmartName: "\u667A\u80FD\u5206\u914D",
+    swSmartTip: "\u5F00\u542F / \u5173\u95ED\u6309\u4F1A\u8BDD\u667A\u80FD\u591A\u8D26\u53F7\u5206\u914D",
+    swSmartInfo: "\u6309\u4F1A\u8BDD\u667A\u80FD\u591A\u8D26\u53F7\u8DEF\u7531\u3002\n\u2022 \u5F00\u542F\uFF1A\u540C\u4E00\u4F1A\u8BDD\u56FA\u5B9A\u4F7F\u7528\u5DF2\u7ED1\u5B9A\u8D26\u53F7\u4EE5\u6700\u5927\u5316\u63D0\u793A\u8BCD\u7F13\u5B58\uFF0C\u65B0\u4F1A\u8BDD\u6216\u5E76\u53D1\u4EFB\u52A1\u81EA\u52A8\u5206\u914D\u5230\u5269\u4F59\u914D\u989D\u6700\u591A\u7684\u8D26\u53F7\uFF08\u4FDD\u62A4\u5468\u914D\u989D\u3001\u4F18\u5148\u5229\u7528\u5373\u5C06\u91CD\u7F6E\u7684 5h \u7A97\u53E3\uFF0C\u5E76\u81EA\u52A8\u51B7\u5374 429 \u9650\u6D41\u8D26\u53F7\uFF09\u3002\n\u2022 \u5173\u95ED\uFF1A\u56FA\u5B9A\u6A21\u5F0F \u2014 \u6240\u6709\u4F1A\u8BDD\u96C6\u4E2D\u5728\u5F53\u524D\u9009\u4E2D\u7684\u5355\u4E2A\u8D26\u53F7\uFF0C\u76F4\u5230\u89E6\u53D1\u6545\u969C\u8F6C\u79FB\u3002"
+  },
+  es: {
+    swSmartName: "Inteligente",
+    swSmartTip: "Activar / desactivar el enrutamiento inteligente multicuenta por sesi\xF3n",
+    swSmartInfo: "Enrutamiento multicuenta inteligente por sesi\xF3n.\n\u2022 ACTIVADO: Mantiene cada conversaci\xF3n fija en su cuenta para aprovechar al m\xE1ximo la cach\xE9 de prompts, mientras env\xEDa chats nuevos o en paralelo a la cuenta con m\xE1s cuota disponible (protege el l\xEDmite semanal y enfr\xEDa cuentas con 429).\n\u2022 DESACTIVADO: Modo fijo \u2014 todas las conversaciones usan una sola cuenta seleccionada hasta el cambio autom\xE1tico."
+  },
+  fr: {
+    swSmartName: "Intelligent",
+    swSmartTip: "Activer / d\xE9sactiver le routage multi-comptes intelligent par session",
+    swSmartInfo: "Routage multi-comptes intelligent par session.\n\u2022 ACTIV\xC9 : Garde chaque conversation \xE9pingl\xE9e \xE0 son compte pour maximiser le cache de prompts, tout en dirigeant les nouveaux chats ou t\xE2ches parall\xE8les vers le compte ayant le plus de quota restant (prot\xE8ge la limite hebdomadaire et met en pause les 429).\n\u2022 D\xC9SACTIV\xC9 : Mode fixe \u2014 toutes les conversations utilisent un seul compte s\xE9lectionn\xE9 jusqu\u2019au basculement automatique."
+  }
+};
 
 // src/i18n.ts
 var SUPPORTED_LANGS = ["en", "vi", "zh", "es", "fr"];
@@ -1041,7 +1170,9 @@ var WEBVIEW_STRINGS = {
     ...UI_NEW_STRINGS.en,
     ...UPGRADE4_STRINGS.en,
     ...UPGRADE5_STRINGS.en,
-    ...UPGRADE6_STRINGS.en
+    ...UPGRADE6_STRINGS.en,
+    ...UPGRADE7_STRINGS.en,
+    ...UPGRADE8_STRINGS.en
   },
   vi: {
     loading: "\u0110ang t\u1EA3i d\u1EEF li\u1EC7u Agent Router...",
@@ -1148,28 +1279,36 @@ var WEBVIEW_STRINGS = {
     ...UI_NEW_STRINGS.vi,
     ...UPGRADE4_STRINGS.vi,
     ...UPGRADE5_STRINGS.vi,
-    ...UPGRADE6_STRINGS.vi
+    ...UPGRADE6_STRINGS.vi,
+    ...UPGRADE7_STRINGS.vi,
+    ...UPGRADE8_STRINGS.vi
   },
   zh: {
     ...EXTRA_WEBVIEW_STRINGS.zh,
     ...UI_NEW_STRINGS.zh,
     ...UPGRADE4_STRINGS.zh,
     ...UPGRADE5_STRINGS.zh,
-    ...UPGRADE6_STRINGS.zh
+    ...UPGRADE6_STRINGS.zh,
+    ...UPGRADE7_STRINGS.zh,
+    ...UPGRADE8_STRINGS.zh
   },
   es: {
     ...EXTRA_WEBVIEW_STRINGS.es,
     ...UI_NEW_STRINGS.es,
     ...UPGRADE4_STRINGS.es,
     ...UPGRADE5_STRINGS.es,
-    ...UPGRADE6_STRINGS.es
+    ...UPGRADE6_STRINGS.es,
+    ...UPGRADE7_STRINGS.es,
+    ...UPGRADE8_STRINGS.es
   },
   fr: {
     ...EXTRA_WEBVIEW_STRINGS.fr,
     ...UI_NEW_STRINGS.fr,
     ...UPGRADE4_STRINGS.fr,
     ...UPGRADE5_STRINGS.fr,
-    ...UPGRADE6_STRINGS.fr
+    ...UPGRADE6_STRINGS.fr,
+    ...UPGRADE7_STRINGS.fr,
+    ...UPGRADE8_STRINGS.fr
   }
 };
 
@@ -1181,7 +1320,7 @@ import {
   mkdirSync as mkdirSync2,
   mkdtempSync,
   readFileSync as readFileSync2,
-  renameSync,
+  renameSync as renameSync2,
   rmSync as rmSync2,
   writeFileSync as writeFileSync2
 } from "node:fs";
@@ -1190,7 +1329,7 @@ import { dirname as dirname2, join as join2 } from "node:path";
 
 // src/state.ts
 import { execFile } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 var DATA_DIR = join(homedir(), ".gemini", "codex-router");
@@ -1201,12 +1340,14 @@ var PRIORITY_DEFAULT_PATH = join(DATA_DIR, "codex-priority-default.txt");
 var WRITE_DEFAULT_PATH = join(DATA_DIR, "write-mode-default.txt");
 var CONFIG_PATH = join(DATA_DIR, "config.json");
 var ACCOUNTS_PATH = join(DATA_DIR, "accounts.json");
+var SESSION_ACCOUNTS_PATH = join(DATA_DIR, "session-accounts.json");
 var PROFILES_DIR = join(DATA_DIR, "profiles");
 var ACTIVE_SESSION_PATH = join(DATA_DIR, "active-session.json");
 var RECENT_SESSIONS_PATH = join(DATA_DIR, "recent-sessions.json");
 var RUNNING_PATH = join(DATA_DIR, "running.json");
 var DEFAULT_ACCOUNT = { id: "default", label: "TK 1", codexHome: "" };
 var MAX_ACCOUNTS = 10;
+var SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1e3;
 var SAFE_ID = /^[\w-]+$/;
 function ensureWrite(filePath, content) {
   try {
@@ -1622,14 +1763,36 @@ function readRecentSessions() {
   return [...result, ...rest];
 }
 var STALE_RUNNING_MS = 15 * 60 * 1e3;
+function isPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return Boolean(err && typeof err === "object" && "code" in err && err.code === "EPERM");
+  }
+}
 function readRunningTasks() {
   try {
     const arr = JSON.parse(readFileSync(RUNNING_PATH, "utf8"));
     if (!Array.isArray(arr)) return [];
     const now = Date.now();
-    return arr.filter(
-      (item) => Boolean(item) && typeof item.id === "string" && typeof item.startedAt === "number" && now - item.startedAt < STALE_RUNNING_MS
+    const alive = arr.filter(
+      (item) => {
+        if (!item || typeof item.id !== "string" || typeof item.startedAt !== "number") return false;
+        if (now - item.startedAt >= STALE_RUNNING_MS) return false;
+        if (typeof item.pid === "number" && Number.isInteger(item.pid) && item.pid > 0 && !isPidAlive(item.pid)) {
+          return false;
+        }
+        return true;
+      }
     );
+    if (alive.length !== arr.length) {
+      try {
+        writeFileSync(RUNNING_PATH, JSON.stringify(alive), "utf8");
+      } catch {
+      }
+    }
+    return alive;
   } catch {
     return [];
   }
@@ -1660,20 +1823,84 @@ function cancelRunningTaskById(runId) {
   }
   return { ok: true, killed };
 }
-function setReservePercentConfig(pct) {
-  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 20;
-  let cur = {};
+function readConfigObject() {
   try {
     const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) cur = parsed;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
   } catch {
   }
+  return {};
+}
+function readReservePercent() {
+  const pct = readConfigObject().reserve_percent;
+  return typeof pct === "number" && Number.isFinite(pct) && pct >= 0 && pct <= 100 ? Math.round(pct) : 30;
+}
+function setReservePercentConfig(pct) {
+  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 30;
+  ensureWrite(CONFIG_PATH, JSON.stringify({ ...readConfigObject(), reserve_percent: clamped }, null, 2) + "\n");
+  return clamped;
+}
+function readAccountStrategy() {
+  return readConfigObject().account_strategy === "sticky" ? "sticky" : "smart";
+}
+function toggleAccountStrategy(lang) {
+  const cfg = readConfigObject();
+  const current = cfg.account_strategy === "sticky" ? "sticky" : "smart";
+  const strategy = current === "smart" ? "sticky" : "smart";
+  const ok = ensureWrite(CONFIG_PATH, JSON.stringify({ ...cfg, account_strategy: strategy }, null, 2) + "\n");
+  const notices = {
+    en: ["Smart account routing enabled.", "Using the active account first.", "Could not save the account strategy."],
+    vi: ["\u0110\xE3 b\u1EADt \u0111\u1ECBnh tuy\u1EBFn t\xE0i kho\u1EA3n th\xF4ng minh.", "\u0110\xE3 \u01B0u ti\xEAn t\xE0i kho\u1EA3n \u0111ang ho\u1EA1t \u0111\u1ED9ng.", "Kh\xF4ng th\u1EC3 l\u01B0u chi\u1EBFn l\u01B0\u1EE3c ch\u1ECDn t\xE0i kho\u1EA3n."],
+    zh: ["\u5DF2\u542F\u7528\u667A\u80FD\u8D26\u6237\u8DEF\u7531\u3002", "\u5DF2\u4F18\u5148\u4F7F\u7528\u5F53\u524D\u8D26\u6237\u3002", "\u65E0\u6CD5\u4FDD\u5B58\u8D26\u6237\u8DEF\u7531\u7B56\u7565\u3002"],
+    es: ["Selecci\xF3n inteligente de cuentas activada.", "Se dar\xE1 prioridad a la cuenta activa.", "No se pudo guardar la estrategia de selecci\xF3n de cuentas."],
+    fr: ["Le routage intelligent des comptes est activ\xE9.", "Le compte actif sera utilis\xE9 en priorit\xE9.", "Impossible d\u2019enregistrer la strat\xE9gie de s\xE9lection des comptes."]
+  }[lang];
+  if (!ok) return { strategy: current, message: notices[2] };
+  return { strategy, message: notices[strategy === "smart" ? 0 : 1] };
+}
+function readSessionAccounts() {
+  try {
+    const stored = JSON.parse(readFileSync(SESSION_ACCOUNTS_PATH, "utf8"));
+    return { sessions: stored.sessions || {}, cooldowns: stored.cooldowns || {}, inFlight: stored.inFlight };
+  } catch {
+  }
+  return { sessions: {}, cooldowns: {} };
+}
+function readSessionAccountId(sessionId) {
+  const pin = readSessionAccounts().sessions[sessionId];
+  return typeof pin?.accountId === "string" && pin.updatedAt > Date.now() - SESSION_MAX_AGE ? pin.accountId : "";
+}
+function pinSessionAccount(sessionId, accountId) {
+  if (!sessionId || !accountId) return;
+  const lock = SESSION_ACCOUNTS_PATH + ".lock";
   try {
     mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(CONFIG_PATH, JSON.stringify({ ...cur, reserve_percent: clamped }, null, 2) + "\n", "utf8");
+    const deadline = Date.now() + 2e3;
+    for (; ; ) {
+      try {
+        writeFileSync(lock, "", { flag: "wx" });
+        break;
+      } catch (err) {
+        if (err.code !== "EEXIST" || Date.now() >= deadline) return;
+        if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 6e4) {
+          rmSync(lock, { force: true });
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+    try {
+      const store = readSessionAccounts();
+      const now = Date.now();
+      const recent = Object.entries(store.sessions).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE).sort((a, b) => b[1].updatedAt - a[1].updatedAt);
+      store.sessions = { [sessionId]: { accountId, updatedAt: now }, ...Object.fromEntries(recent.slice(0, 49)) };
+      writeFileSync(lock, JSON.stringify(store) + "\n", "utf8");
+      renameSync(lock, SESSION_ACCOUNTS_PATH);
+    } catch (err) {
+      rmSync(lock, { force: true });
+      throw err;
+    }
   } catch {
   }
-  return clamped;
 }
 
 // src/addons.ts
@@ -1750,7 +1977,7 @@ function writeAtomically(path, contents) {
   try {
     const tempFile = join2(tempDir, "contents");
     writeFileSync2(tempFile, contents, { encoding: "utf8", mode: 384 });
-    renameSync(tempFile, path);
+    renameSync2(tempFile, path);
   } finally {
     rmSync2(tempDir, { recursive: true, force: true });
   }
@@ -1875,7 +2102,7 @@ function moveSkill(source, destination) {
     rmSync2(destination, { recursive: true, force: true });
   }
   try {
-    renameSync(source, destination);
+    renameSync2(source, destination);
     return;
   } catch (error) {
     const code = isRecord(error) ? error.code : void 0;
@@ -1888,7 +2115,7 @@ function moveSkill(source, destination) {
     if (existsSync(destination)) {
       rmSync2(destination, { recursive: true, force: true });
     }
-    renameSync(copy, destination);
+    renameSync2(copy, destination);
     rmSync2(source, { recursive: true, force: true });
   } finally {
     rmSync2(tempDir, { recursive: true, force: true });
@@ -1971,20 +2198,132 @@ async function uninstallAddon(id) {
   return changeAddon(id, "uninstall");
 }
 
-// src/bee-api.ts
+// src/routing.ts
 import { randomUUID } from "node:crypto";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join3 } from "node:path";
+var DEFAULT_CODEX_ROUTING = {
+  read: {
+    easy: { model: "gpt-6.1-terra", effort: "low" },
+    medium: { model: "gpt-6.2-sol", effort: "medium" },
+    hard: { model: "gpt-6.2-astra", effort: "high" }
+  },
+  write: {
+    easy: { model: "gpt-6.2-sol", effort: "high" },
+    medium: { model: "gpt-6.2-astra", effort: "high" },
+    hard: { model: "gpt-6.2-astra", effort: "high" }
+  }
+};
+function mapRouting(select) {
+  const tiers = (mode) => ({
+    easy: select(mode, "easy"),
+    medium: select(mode, "medium"),
+    hard: select(mode, "hard")
+  });
+  return { read: tiers("read"), write: tiers("write") };
+}
+var DEFAULT_BEE_ROUTING = mapRouting(() => "");
+function record(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function safeValue(value) {
+  return typeof value === "string" && !/["%&|<>^`\r\n\0]/.test(value) ? value.trim() : "";
+}
+function readRouterConfig() {
+  try {
+    return record(JSON.parse(readFileSync3(CONFIG_PATH, "utf8")));
+  } catch {
+    return {};
+  }
+}
+function resolveRouting(cfg) {
+  const routing = record(cfg.routing);
+  return mapRouting((mode, tier) => {
+    const target = record(record(routing[mode])[tier]);
+    const defaults = DEFAULT_CODEX_ROUTING[mode][tier];
+    return {
+      model: safeValue(target.model) || safeValue(cfg[`${tier}_model`]) || defaults.model,
+      effort: safeValue(target.effort) || safeValue(cfg[`${tier}_effort`]) || defaults.effort
+    };
+  });
+}
+function readCodexModelRouting() {
+  return resolveRouting(readRouterConfig());
+}
+function persistRouting(cfg, routing) {
+  mkdirSync3(DATA_DIR, { recursive: true });
+  const temp = `${CONFIG_PATH}.${randomUUID()}.tmp`;
+  writeFileSync3(temp, JSON.stringify({ ...cfg, routing }, null, 2) + "\n", "utf8");
+  renameSync3(temp, CONFIG_PATH);
+  return routing;
+}
+function saveCodexModelRouting(routing) {
+  const cfg = readRouterConfig();
+  const current = resolveRouting(cfg);
+  const next = mapRouting((mode, tier) => {
+    const target = { ...current[mode][tier], ...routing?.[mode]?.[tier] };
+    const defaults = DEFAULT_CODEX_ROUTING[mode][tier];
+    return { model: safeValue(target.model) || defaults.model, effort: safeValue(target.effort) || defaults.effort };
+  });
+  return persistRouting(cfg, next);
+}
+function resetCodexModelRouting() {
+  const cfg = readRouterConfig();
+  for (const tier of Object.keys(DEFAULT_CODEX_ROUTING.read)) {
+    delete cfg[`${tier}_model`];
+    delete cfg[`${tier}_effort`];
+  }
+  return persistRouting(cfg, structuredClone(DEFAULT_CODEX_ROUTING));
+}
+function readCodexModelCatalog(codexHome) {
+  const catalog = /* @__PURE__ */ new Map();
+  const defaultEfforts = ["low", "medium", "high"];
+  const homes = /* @__PURE__ */ new Set([codexHome, join3(homedir3(), ".codex")]);
+  for (const home of homes) {
+    if (!home) continue;
+    try {
+      const { models } = record(JSON.parse(readFileSync3(join3(home, "models_cache.json"), "utf8")));
+      if (!Array.isArray(models)) continue;
+      for (const item of models) {
+        const model = record(item);
+        const slug = safeValue(model.slug);
+        if (!slug || model.visibility === "hide") continue;
+        const levels = model.supported_reasoning_levels;
+        const efforts = Array.isArray(levels) ? levels.map((level) => safeValue(record(level).effort)).filter(Boolean) : [];
+        catalog.set(slug, efforts.length ? [...new Set(efforts)] : [...defaultEfforts]);
+      }
+      if (catalog.size) break;
+    } catch {
+    }
+  }
+  if (!catalog.size) {
+    for (const slug of ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]) {
+      catalog.set(slug, [...defaultEfforts]);
+    }
+  }
+  for (const tiers of Object.values(readCodexModelRouting())) {
+    for (const { model } of Object.values(tiers)) {
+      if (!catalog.has(model)) catalog.set(model, [...defaultEfforts]);
+    }
+  }
+  return Array.from(catalog, ([slug, efforts]) => ({ slug, efforts }));
+}
+
+// src/bee-api.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
 import {
   closeSync as closeSync2,
-  mkdirSync as mkdirSync3,
+  mkdirSync as mkdirSync4,
   openSync as openSync2,
-  readFileSync as readFileSync3,
-  renameSync as renameSync2,
+  readFileSync as readFileSync4,
+  renameSync as renameSync4,
   unlinkSync,
-  writeFileSync as writeFileSync3
+  writeFileSync as writeFileSync4
 } from "node:fs";
-import { join as join3 } from "node:path";
+import { join as join4 } from "node:path";
 var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
-var BEE_API_PATH = join3(DATA_DIR, "bee-api.json");
+var BEE_API_PATH = join4(DATA_DIR, "bee-api.json");
 function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -2006,6 +2345,15 @@ function maskApiKey(key) {
   if (key.length <= 6) return "****************";
   return `${key.slice(0, 6)}********************`;
 }
+function normalizeBeeRouting(value, fallback = DEFAULT_BEE_ROUTING) {
+  const routing = isRecord2(value) ? value : {};
+  return mapRouting((mode, tier) => {
+    const tiers = routing[mode];
+    const model = isRecord2(tiers) ? tiers[tier] : void 0;
+    if (model === void 0) return fallback[mode][tier];
+    return typeof model === "string" ? model.trim() : "";
+  });
+}
 function normalizeConfig(value) {
   const raw = isRecord2(value) ? value : {};
   const ids = /* @__PURE__ */ new Set();
@@ -2022,12 +2370,13 @@ function normalizeConfig(value) {
     apiKey: typeof raw.apiKey === "string" ? raw.apiKey.trim() : "",
     models,
     activeModel: ids.has(active) ? active : models[0] ?? "",
+    routing: normalizeBeeRouting(raw.routing),
     showCard: raw.showCard !== false
   };
 }
 function readBeeApiConfig() {
   try {
-    return normalizeConfig(JSON.parse(readFileSync3(BEE_API_PATH, "utf8")));
+    return normalizeConfig(JSON.parse(readFileSync4(BEE_API_PATH, "utf8")));
   } catch {
     return normalizeConfig(void 0);
   }
@@ -2035,16 +2384,16 @@ function readBeeApiConfig() {
 function writeBeeApiConfig(cfg) {
   const contents = `${JSON.stringify(normalizeConfig(cfg), null, 2)}
 `;
-  mkdirSync3(DATA_DIR, { recursive: true });
-  const tempPath = `${BEE_API_PATH}.${randomUUID()}.tmp`;
+  mkdirSync4(DATA_DIR, { recursive: true });
+  const tempPath = `${BEE_API_PATH}.${randomUUID2()}.tmp`;
   const fd = openSync2(tempPath, "wx", process.platform === "win32" ? void 0 : 384);
   try {
     try {
-      writeFileSync3(fd, contents, "utf8");
+      writeFileSync4(fd, contents, "utf8");
     } finally {
       closeSync2(fd);
     }
-    renameSync2(tempPath, BEE_API_PATH);
+    renameSync4(tempPath, BEE_API_PATH);
   } catch (error) {
     try {
       unlinkSync(tempPath);
@@ -2061,6 +2410,7 @@ function toPublicBeeState(cfg, account, catalogModels) {
     maskedKey: maskApiKey(cfg.apiKey),
     models: [...cfg.models],
     activeModel: cfg.activeModel,
+    routing: normalizeBeeRouting(cfg.routing),
     showCard: cfg.showCard !== false,
     ...account && { account },
     ...catalogModels && { catalogModels: [...catalogModels] }
@@ -2132,8 +2482,11 @@ function addBeeModel(modelId) {
 function removeBeeModel(modelId) {
   const config = readBeeApiConfig();
   const id = modelId.trim();
-  if (config.models.includes(id)) {
+  const routing = config.routing ?? DEFAULT_BEE_ROUTING;
+  const isRouted = Object.values(routing).some((tiers) => Object.values(tiers).includes(id));
+  if (id && (config.models.includes(id) || isRouted)) {
     config.models = config.models.filter((model) => model !== id);
+    config.routing = mapRouting((mode, tier) => routing[mode][tier] === id ? "" : routing[mode][tier]);
     if (config.activeModel === id) config.activeModel = config.models[0] ?? "";
     writeBeeApiConfig(config);
   }
@@ -2147,6 +2500,15 @@ function selectBeeModel(modelId) {
     writeBeeApiConfig(config);
   }
   return config;
+}
+function saveBeeModelRouting(routing) {
+  const config = readBeeApiConfig();
+  config.routing = normalizeBeeRouting(routing, config.routing);
+  writeBeeApiConfig(config);
+  return toPublicBeeState(config);
+}
+function resetBeeModelRouting() {
+  return saveBeeModelRouting(DEFAULT_BEE_ROUTING);
 }
 async function beeGet(cfg, path, readJson) {
   const controller = new AbortController();
@@ -2276,12 +2638,12 @@ async function testBeeApiConnection(input) {
 }
 
 // src/logger.ts
-import { appendFileSync, mkdirSync as mkdirSync4, renameSync as renameSync3, statSync, unlinkSync as unlinkSync2 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join4 } from "node:path";
-var LOG_DIR = join4(homedir3(), ".gemini", "codex-router", "logs");
-var ACTIVITY_LOG_PATH = join4(LOG_DIR, "activity.jsonl");
-var BACKUP_LOG_PATH = join4(LOG_DIR, "activity.1.jsonl");
+import { appendFileSync, mkdirSync as mkdirSync5, renameSync as renameSync5, statSync as statSync2, unlinkSync as unlinkSync2 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join5 } from "node:path";
+var LOG_DIR = join5(homedir4(), ".gemini", "codex-router", "logs");
+var ACTIVITY_LOG_PATH = join5(LOG_DIR, "activity.jsonl");
+var BACKUP_LOG_PATH = join5(LOG_DIR, "activity.1.jsonl");
 var MAX_BYTES = 512 * 1024;
 function shortId(id) {
   if (!id) return "";
@@ -2289,16 +2651,16 @@ function shortId(id) {
 }
 function logActivity(src, event, fields = {}) {
   try {
-    mkdirSync4(LOG_DIR, { recursive: true });
+    mkdirSync5(LOG_DIR, { recursive: true });
     try {
-      const st = statSync(ACTIVITY_LOG_PATH);
+      const st = statSync2(ACTIVITY_LOG_PATH);
       if (st.size >= MAX_BYTES) {
         try {
           unlinkSync2(BACKUP_LOG_PATH);
         } catch {
         }
         try {
-          renameSync3(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+          renameSync5(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
         } catch {
         }
       }
@@ -2317,9 +2679,9 @@ function logActivity(src, event, fields = {}) {
 
 // src/metrics.ts
 import { execFile as execFile3, spawn } from "node:child_process";
-import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync4, readSync as readSync2 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { join as join5 } from "node:path";
+import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync5, readSync as readSync2 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
+import { join as join6 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
@@ -2340,7 +2702,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   });
 }
 async function checkCodexStatus(pluginBinDir, codexHome) {
-  const script = join5(pluginBinDir, "codex-status.mjs");
+  const script = join6(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -2348,8 +2710,8 @@ async function checkCodexStatus(pluginBinDir, codexHome) {
 }
 function readCodexAccount(codexHome) {
   try {
-    const authPath = join5(codexHome || join5(homedir4(), ".codex"), "auth.json");
-    const raw = readFileSync4(authPath, "utf8");
+    const authPath = join6(codexHome || join6(homedir5(), ".codex"), "auth.json");
+    const raw = readFileSync5(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
@@ -2490,7 +2852,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   });
 }
 async function checkCodexLimits(pluginBinDir, codexHome) {
-  const script = join5(pluginBinDir, "codex-limits.mjs");
+  const script = join6(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -2513,7 +2875,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
-  const script = join5(pluginBinDir, "codex-reset.mjs");
+  const script = join6(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -2600,7 +2962,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join5(homedir4(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join6(homedir5(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -2770,7 +3132,7 @@ function readCodexLedgerByAccount() {
 
 // src/mcp-app-backend.mjs
 var bin = dirname3(fileURLToPath(import.meta.url));
-var prefsPath = join6(DATA_DIR, "ui-prefs.json");
+var prefsPath = join7(DATA_DIR, "ui-prefs.json");
 var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
@@ -2784,7 +3146,7 @@ var notice = "";
 var noticeUntil = 0;
 function readObject(path) {
   try {
-    return JSON.parse(readFileSync5(path, "utf8")) || {};
+    return JSON.parse(readFileSync6(path, "utf8")) || {};
   } catch {
     return {};
   }
@@ -2800,14 +3162,13 @@ function preferences() {
   };
 }
 function savePreference(key, value) {
-  mkdirSync5(DATA_DIR, { recursive: true });
-  const temp = prefsPath + "." + randomUUID2();
-  writeFileSync4(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
-  renameSync4(temp, prefsPath);
+  mkdirSync6(DATA_DIR, { recursive: true });
+  const temp = prefsPath + "." + randomUUID3();
+  writeFileSync5(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
+  renameSync6(temp, prefsPath);
 }
 function reservePercent() {
-  const value = readObject(CONFIG_PATH).reserve_percent;
-  return Number.isFinite(value) && value >= 0 ? Math.min(100, Math.round(value)) : 20;
+  return readReservePercent();
 }
 function sessionsAndSelection(requestedSessionId = "") {
   const sessions = readRecentSessions();
@@ -2861,10 +3222,13 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
   const reserve = reservePercent();
   const beeCfg = readBeeApiConfig();
   const liveStore = readCodexAccountsStore();
+  const accountStrategy = readAccountStrategy();
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]));
+  const sessionPinnedId = accountStrategy === "smart" && activeId ? readSessionAccountId(activeId) : "";
+  const effectiveActiveAccountId = sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId) ? sessionPinnedId : liveStore.activeId;
   const codexAccounts = (accountsProbe?.slots || []).map((s) => {
     const locked = lockMap.get(s.id) ?? Boolean(s.locked);
-    return { ...s, locked, isActive: s.id === liveStore.activeId && !locked };
+    return { ...s, locked, isActive: s.id === effectiveActiveAccountId && !locked };
   });
   const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0];
   const signedInLimits = codexAccounts.filter((s) => s.status === "ok" && !s.locked).map((s) => s.limits);
@@ -2881,12 +3245,15 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     agyLimits,
     codexAccount,
     codexAccounts,
-    activeAccountId: liveStore.activeId,
+    activeAccountId: effectiveActiveAccountId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
+    codexRouting: readCodexModelRouting(),
+    codexModels: readCodexModelCatalog(activeSlot?.codexHome || void 0),
     addons: Array.isArray(addons) ? addons : [],
     reservePercent: reserve,
     offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
+    accountStrategy,
     guardOn: readGuardOn(),
     priorityOn: readPriorityMode(activeId),
     priorityDefault: readPriorityDefault(),
@@ -2938,6 +3305,9 @@ async function handleAppAction(args) {
       showNotice(toggle(limits, reservePercent(), lang).message);
       break;
     }
+    case "toggleAccountStrategy":
+      showNotice(toggleAccountStrategy(lang).message);
+      break;
     case "togglePriorityDefault":
       showNotice(togglePriorityDefault(lang).message);
       break;
@@ -3028,6 +3398,10 @@ async function handleAppAction(args) {
       if (targetId) {
         const res = setActiveCodexAccount(targetId);
         if (res.ok) {
+          const sid = reqSessionId || selectedSessionId;
+          if (readAccountStrategy() === "smart" && sid) {
+            pinSessionAccount(sid, targetId);
+          }
           const picked = res.store.accounts.find((a) => a.id === targetId);
           showNotice(lang === "vi" ? `\u0110ang d\xF9ng ${picked?.label || targetId} cho request Codex ti\u1EBFp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`);
         } else if (res.reason === "locked") {
@@ -3144,6 +3518,26 @@ async function handleAppAction(args) {
     }
     case "setBeeShowCard":
       setBeeShowCard(Boolean(args.show));
+      break;
+    case "saveCodexRouting":
+      if (args.routing && typeof args.routing === "object") {
+        saveCodexModelRouting(args.routing);
+        showNotice(lang === "vi" ? "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh \u0111i\u1EC1u ph\u1ED1i model Codex." : "Saved Codex model routing.");
+      }
+      break;
+    case "resetCodexRouting":
+      resetCodexModelRouting();
+      showNotice(lang === "vi" ? "\u0110\xE3 \u0111\u1EB7t l\u1EA1i model Codex v\u1EC1 m\u1EB7c \u0111\u1ECBnh." : "Reset Codex model routing to defaults.");
+      break;
+    case "saveBeeRouting":
+      if (args.routing && typeof args.routing === "object") {
+        saveBeeModelRouting(args.routing);
+        showNotice(lang === "vi" ? "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh \u0111i\u1EC1u ph\u1ED1i model Beeknoee API." : "Saved Beeknoee API model routing.");
+      }
+      break;
+    case "resetBeeRouting":
+      resetBeeModelRouting();
+      showNotice(lang === "vi" ? "\u0110\xE3 \u0111\u1EB7t l\u1EA1i \u0111i\u1EC1u ph\u1ED1i model Beeknoee API v\u1EC1 m\u1EB7c \u0111\u1ECBnh." : "Reset Beeknoee API model routing to defaults.");
       break;
     case "toggleAddon": {
       const addonId = typeof args.addonId === "string" ? args.addonId : "";

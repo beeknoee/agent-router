@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'preact/hooks'
 import { SpinnerIcon } from '../icons'
-import type { PostMessageFn, RecentSession, RunningTask, WebviewStrings } from '../types'
+import type { CodexAccountSlot, PostMessageFn, RecentSession, RunningTask, WebviewStrings } from '../types'
 
 interface RunningCardProps {
   running: RunningTask[]
   sessions: RecentSession[]
+  codexAccounts?: CodexAccountSlot[]
   t: WebviewStrings
   isPending: (key: string) => boolean
   onPost: PostMessageFn
 }
 
-export function RunningCard({ running, sessions, t, isPending, onPost }: RunningCardProps) {
+export function RunningCard({ running, sessions, codexAccounts = [], t, isPending, onPost }: RunningCardProps) {
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -46,11 +47,23 @@ export function RunningCard({ running, sessions, t, isPending, onPost }: Running
           const taskName = r.task || 'codex_delegate'
           const sessName = r.session ? sessionTitleById.get(r.session) || r.session.slice(0, 8) : ''
           const modelInfo = `${r.model || ''}${r.tier ? ` (${r.tier})` : ''}`
-          const mainLabel = `${taskName} (${r.tier} · ${r.model})`
+          const acctInfo = r.account || ''
+          let acctTipValue = acctInfo
+          const numMatch = /^#(\d+)$/.exec(acctInfo)
+          if (numMatch) {
+            const slot = codexAccounts[Number(numMatch[1]) - 1]
+            const identity = slot?.account?.email || slot?.account?.name || ''
+            if (identity) acctTipValue = `${acctInfo} - ${identity}`
+          }
+          const mainParts = [acctInfo, r.tier, r.model].filter(Boolean).join(' · ')
+          const mainLabel = mainParts ? `${taskName} (${mainParts})` : taskName
           const tipLines = [
             `${t.runningTaskLabel}${taskName}`,
             `Model: ${modelInfo || '—'}`,
           ]
+          if (acctTipValue) {
+            tipLines.push(`${t.accountLabel}${acctTipValue}`)
+          }
           if (sessName) {
             tipLines.push(`${t.runningSessionLabel}${sessName}`)
           }

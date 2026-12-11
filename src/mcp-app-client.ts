@@ -145,6 +145,7 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.show !== undefined) args.show = msg.show
   if (msg.addonId !== undefined) args.addonId = msg.addonId
   if (msg.enable !== undefined) args.enable = msg.enable
+  if (msg.routing !== undefined) args.routing = msg.routing
   await callAction(args, false)
 }
 

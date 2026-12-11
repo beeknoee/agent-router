@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { HOST_STRINGS, isSupportedLang } from './i18n.ts'
 import { readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons.ts'
 import {
+  readCodexModelCatalog, readCodexModelRouting, resetCodexModelRouting, saveCodexModelRouting,
+} from './routing.ts'
+import {
   addBeeModel, clearBeeApiKey, fetchBeeAccountInfo, fetchBeeCatalogModels,
-  readBeeApiConfig, removeBeeModel, selectBeeModel, setBeeApiMode, setBeeShowCard,
+  readBeeApiConfig, removeBeeModel, resetBeeModelRouting, saveBeeModelRouting, selectBeeModel, setBeeApiMode, setBeeShowCard,
   testBeeApiConnection, toPublicBeeState, updateBeeApiSettings,
 } from './bee-api.ts'
 import { logActivity, shortId } from './logger.ts'
@@ -16,10 +19,10 @@ import {
   readCodexLedger, readCodexLedgerByAccount, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
-  CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, cancelRunningTaskById, readCodexAccountsStore,
+  CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, cancelRunningTaskById, pinSessionAccount, readAccountStrategy, readCodexAccountsStore,
   readGuardOn, readPriorityDefault, readPriorityMode, readPriorityOverride,
-  readRecentSessions, readRunningTasks, readWriteDefault, readWriteMode,
-  readWriteOverride, removeCodexAccount, setActiveCodexAccount, setReservePercentConfig, toggleCodexAccountLock, toggleGuard,
+  readRecentSessions, readReservePercent, readRunningTasks, readSessionAccountId, readWriteDefault, readWriteMode,
+  readWriteOverride, removeCodexAccount, setActiveCodexAccount, setReservePercentConfig, toggleAccountStrategy, toggleCodexAccountLock, toggleGuard,
   toggleOff, togglePriority, togglePriorityDefault, toggleWrite, toggleWriteDefault,
 } from './state.ts'
 
@@ -66,8 +69,7 @@ function savePreference(key, value) {
 }
 
 function reservePercent() {
-  const value = readObject(CONFIG_PATH).reserve_percent
-  return Number.isFinite(value) && value >= 0 ? Math.min(100, Math.round(value)) : 20
+  return readReservePercent()
 }
 
 function sessionsAndSelection(requestedSessionId = '') {
@@ -126,10 +128,15 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   const reserve = reservePercent()
   const beeCfg = readBeeApiConfig()
   const liveStore = readCodexAccountsStore()
+  const accountStrategy = readAccountStrategy()
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]))
+  const sessionPinnedId = accountStrategy === 'smart' && activeId ? readSessionAccountId(activeId) : ''
+  const effectiveActiveAccountId = (sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId))
+    ? sessionPinnedId
+    : liveStore.activeId
   const codexAccounts = (accountsProbe?.slots || []).map((s) => {
     const locked = lockMap.get(s.id) ?? Boolean(s.locked)
-    return { ...s, locked, isActive: s.id === liveStore.activeId && !locked }
+    return { ...s, locked, isActive: s.id === effectiveActiveAccountId && !locked }
   })
   const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0]
   const signedInLimits = codexAccounts.filter((s) => s.status === 'ok' && !s.locked).map((s) => s.limits)
@@ -141,12 +148,15 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   return {
     ...prefs, sessions, selectedSessionId: activeId, tokenScope,
     codexStatus, codexLimits, agyLimits, codexAccount,
-    codexAccounts, activeAccountId: liveStore.activeId,
+    codexAccounts, activeAccountId: effectiveActiveAccountId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
+    codexRouting: readCodexModelRouting(),
+    codexModels: readCodexModelCatalog(activeSlot?.codexHome || undefined),
     addons: Array.isArray(addons) ? addons : [],
     reservePercent: reserve,
     offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
+    accountStrategy,
     guardOn: readGuardOn(),
     priorityOn: readPriorityMode(activeId), priorityDefault: readPriorityDefault(),
     priorityInherited: readPriorityOverride(activeId) === null,
@@ -196,6 +206,9 @@ export async function handleAppAction(args) {
       showNotice(toggle(limits, reservePercent(), lang).message)
       break
     }
+    case 'toggleAccountStrategy':
+      showNotice(toggleAccountStrategy(lang).message)
+      break
     case 'togglePriorityDefault':
       showNotice(togglePriorityDefault(lang).message)
       break
@@ -284,6 +297,10 @@ export async function handleAppAction(args) {
       if (targetId) {
         const res = setActiveCodexAccount(targetId)
         if (res.ok) {
+          const sid = reqSessionId || selectedSessionId
+          if (readAccountStrategy() === 'smart' && sid) {
+            pinSessionAccount(sid, targetId)
+          }
           const picked = res.store.accounts.find((a) => a.id === targetId)
           showNotice(lang === 'vi' ? `Đang dùng ${picked?.label || targetId} cho request Codex tiếp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`)
         } else if (res.reason === 'locked') {
@@ -404,6 +421,26 @@ export async function handleAppAction(args) {
     }
     case 'setBeeShowCard':
       setBeeShowCard(Boolean(args.show))
+      break
+    case 'saveCodexRouting':
+      if (args.routing && typeof args.routing === 'object') {
+        saveCodexModelRouting(args.routing)
+        showNotice(lang === 'vi' ? 'Đã lưu cấu hình điều phối model Codex.' : 'Saved Codex model routing.')
+      }
+      break
+    case 'resetCodexRouting':
+      resetCodexModelRouting()
+      showNotice(lang === 'vi' ? 'Đã đặt lại model Codex về mặc định.' : 'Reset Codex model routing to defaults.')
+      break
+    case 'saveBeeRouting':
+      if (args.routing && typeof args.routing === 'object') {
+        saveBeeModelRouting(args.routing)
+        showNotice(lang === 'vi' ? 'Đã lưu cấu hình điều phối model Beeknoee API.' : 'Saved Beeknoee API model routing.')
+      }
+      break
+    case 'resetBeeRouting':
+      resetBeeModelRouting()
+      showNotice(lang === 'vi' ? 'Đã đặt lại điều phối model Beeknoee API về mặc định.' : 'Reset Beeknoee API model routing to defaults.')
       break
     case 'toggleAddon': {
       const addonId = typeof args.addonId === 'string' ? args.addonId : ''

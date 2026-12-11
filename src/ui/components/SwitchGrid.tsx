@@ -42,49 +42,50 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
     : 'Warning: Write mode is ON for this conversation.\n• Codex is allowed to directly create and edit files inside the open project folder.\n• Codex is still blocked from deleting files, installing packages, or running git push/reset.\n• After Codex finishes, the main agent reviews git diff and verifies build/test before reporting done.'
 
   const writeWarnActive = !routerOff && data.writeOn
+  const smartOn = data.accountStrategy !== 'sticky'
   const offPending = isPending('toggleOff')
+  const smartPending = isPending('toggleAccountStrategy')
   const guardPending = isPending('toggleGuard')
   const priorityDefaultPending = isPending('togglePriorityDefault')
   const priorityPending = isPending('togglePriority')
   const writeDefaultPending = isPending('toggleWriteDefault')
   const writePending = isPending('toggleWrite')
 
-  let codexBadgeClass = 'badge ok'
-  let codexBadgeText: string = t.badgeOn
-  if (data.codexStatus === 'missing') {
-    codexBadgeClass = 'badge err'
-    codexBadgeText = t.badgeMissing
-  } else if (data.codexStatus === 'login') {
-    codexBadgeClass = 'badge warn'
-    codexBadgeText = t.badgeLogin
-  } else if (data.offState === 'disabled') {
-    codexBadgeClass = 'badge warn'
-    codexBadgeText = t.badgeOff
-  } else if (data.offState === 'auto') {
-    codexBadgeClass = 'badge warn'
-    codexBadgeText = t.badgeAuto
-  }
+  const codexToggleText = isOff ? (isAuto ? t.badgeAuto : t.badgeOff) : t.badgeOn
+  const codexToggleCls = isOff ? ' is-off' : ' is-on'
+  const codexToggleTip = `${isVi ? 'Bấm để ' + (isOff ? 'bật' : 'tắt') + ' Codex CLI' : 'Click to turn Codex CLI ' + (isOff ? 'ON' : 'OFF')}\n${swOffInfo}`
 
   return (
     <div class="section">
       <div class="section-title">
         <span class="title-left">
           <span>{t.sectionSwitches}</span>
-          <span class={codexBadgeClass}>{codexBadgeText}</span>
+        </span>
+        <span class="title-right">
+          <button
+            type="button"
+            class={`bee-mode-text codex-off-text${codexToggleCls}${offPending ? ' is-pending' : ''}`}
+            disabled={offPending}
+            data-tip={codexToggleTip}
+            aria-label={codexToggleTip}
+            onClick={() => onPost({ type: 'toggleOff' })}
+          >
+            {offPending ? <SpinnerIcon /> : codexToggleText}
+          </button>
         </span>
       </div>
       <div class="switch-grid">
         <div class="switch-row">
           <div class="switch-label">
-            <span class="switch-name">{t.swOffName}</span>
-            <span class="info-dot" data-tip={swOffInfo} aria-label={swOffInfo}>!</span>
+            <span class="switch-name">{t.swSmartName}</span>
+            <span class="info-dot" data-tip={t.swSmartInfo} aria-label={t.swSmartInfo}>!</span>
           </div>
           <button
             type="button"
-            class={`toggle${!isOff ? ' on' : ''}${offPending ? ' is-pending' : ''}`}
-            disabled={offPending}
-            data-tip={t.swOffTip}
-            onClick={() => onPost({ type: 'toggleOff' })}
+            class={`toggle${smartOn ? ' on' : ''}${smartPending ? ' is-pending' : ''}`}
+            disabled={isOff || smartPending}
+            data-tip={t.swSmartTip}
+            onClick={() => onPost({ type: 'toggleAccountStrategy' })}
           />
         </div>
 

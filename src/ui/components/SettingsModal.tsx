@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { BeeknoeeLogo, CheckIcon, EyeIcon, EyeOffIcon, FlagIcon, SpinnerIcon, TrashIcon } from '../icons'
-import type { BeeApiMode, BeeApiPublicState, BeeTestResult, Lang, PostMessageFn, WebviewStrings } from '../types'
+import type {
+  BeeApiMode, BeeApiPublicState, BeeModelRouting, BeeTestResult, CodexModelOption,
+  CodexModelRouting, Lang, PostMessageFn, WebviewStrings,
+} from '../types'
+
+const SETTINGS_TABS = ['general', 'codex', 'bee'] as const
+export type SettingsTab = typeof SETTINGS_TABS[number]
 
 interface SettingsModalProps {
+  initialTab?: SettingsTab
+  codexRouting?: CodexModelRouting
+  codexModels?: CodexModelOption[]
+  codexRoutingPending?: boolean
+  beeRoutingPending?: boolean
   bee: BeeApiPublicState
   lang: Lang
   t: WebviewStrings
@@ -27,15 +38,20 @@ const LANG_ITEMS: Array<{ code: Lang; label: string }> = [
   { code: 'fr', label: 'Français' },
 ]
 
-const GENERAL_TITLES: Record<Lang, string> = {
-  en: 'General',
-  vi: 'Chung',
-  zh: '常规',
-  es: 'General',
-  fr: 'Général',
+const TIER_HEADER: Record<Lang, string> = {
+  en: 'Tier', vi: 'Độ khó', zh: '难度', es: 'Nivel', fr: 'Niveau',
+}
+const ACTIVE_BEE_ROUTING: BeeModelRouting = {
+  read: { easy: '', medium: '', hard: '' },
+  write: { easy: '', medium: '', hard: '' },
 }
 
 export function SettingsModal({
+  initialTab = 'general',
+  codexRouting,
+  codexModels = [],
+  codexRoutingPending = false,
+  beeRoutingPending = false,
   bee,
   lang,
   t,
@@ -51,6 +67,14 @@ export function SettingsModal({
   onClose,
   onPost,
 }: SettingsModalProps) {
+  const [tab, setTab] = useState(initialTab)
+  const [codexMode, setCodexMode] = useState<keyof CodexModelRouting>('read')
+  const [beeMode, setBeeMode] = useState<keyof BeeModelRouting>('read')
+  const [codexEdit, setCodexEdit] = useState<CodexModelRouting>()
+  const [beeEdit, setBeeEdit] = useState<BeeModelRouting>()
+  const codexDraft = codexEdit ?? codexRouting
+  const beeDraft = beeEdit ?? bee.routing ?? ACTIVE_BEE_ROUTING
+  const tabLabels = { general: t.tabGeneral, codex: t.tabCodexModels, bee: t.tabBeeApi }
   const initialVerified = Boolean(bee.hasApiKey && bee.account && !bee.account.error)
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
@@ -62,6 +86,15 @@ export function SettingsModal({
   const awaitingTestAt = useRef<number | null>(null)
   const awaitingSaveRef = useRef(false)
   const langWrapRef = useRef<HTMLDivElement>(null)
+
+  // Keep edits across panel refreshes until the host reflects the saved routing.
+  useEffect(() => {
+    if (codexEdit && JSON.stringify(codexEdit) === JSON.stringify(codexRouting)) setCodexEdit(undefined)
+  }, [codexEdit, codexRouting])
+
+  useEffect(() => {
+    if (beeEdit && JSON.stringify(beeEdit) === JSON.stringify(bee.routing)) setBeeEdit(undefined)
+  }, [beeEdit, bee.routing])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -179,6 +212,44 @@ export function SettingsModal({
     : undefined
 
   const clearTip = isVi ? 'Xoá API Key' : 'Delete API Key'
+  const isCodex = tab === 'codex'
+  const routeMode = isCodex ? codexMode : beeMode
+  const routingPending = isCodex ? codexRoutingPending : beeRoutingPending
+  const tierLabels = { easy: t.tierEasyLabel, medium: t.tierMediumLabel, hard: t.tierHardLabel }
+
+  function selectTab(next: SettingsTab) {
+    setLangMenuOpen(false)
+    setTab(next)
+  }
+
+  function resetRouting() {
+    if (isCodex) {
+      setCodexEdit(undefined)
+      onPost({ type: 'resetCodexRouting' })
+    } else {
+      setBeeEdit(undefined)
+      onPost({ type: 'resetBeeRouting' })
+    }
+  }
+
+  const routingActions = (
+    <div class="routing-subactions">
+      <button type="button" class="btn" disabled={routingPending} onClick={resetRouting}>
+        {t.routingResetBtn}
+      </button>
+      <button
+        type="button"
+        class="btn primary btn-inline"
+        aria-label={t.beeSave}
+        disabled={routingPending || (isCodex && !codexDraft)}
+        onClick={() => isCodex
+          ? onPost({ type: 'saveCodexRouting', routing: codexDraft })
+          : onPost({ type: 'saveBeeRouting', routing: beeDraft })}
+      >
+        {routingPending ? <SpinnerIcon /> : t.beeSave}
+      </button>
+    </div>
+  )
 
   return (
     <div
@@ -193,235 +264,349 @@ export function SettingsModal({
         aria-modal="true"
         aria-labelledby="bee-settings-title"
       >
-        <form onSubmit={handleSave}>
-          <div class="modal-head">
-            <div class="modal-title" id="bee-settings-title">
-              {t.settingsTitle}
-            </div>
-            <button
-              type="button"
-              class="modal-close-x"
-              aria-label={t.beeClose}
-              onClick={onClose}
-            >
-              ×
-            </button>
+        <div class="modal-head">
+          <div class="modal-title" id="bee-settings-title">
+            {t.settingsTitle}
           </div>
-
-          <div class="modal-section">
-            <div class="section-title">
-              <span class="title-left"><span>{GENERAL_TITLES[lang]}</span></span>
-            </div>
-
-            <div class="field-group">
-              <div class="field-label field-label-row">
-                <span>{t.languageLabel}</span>
-                {langPending && <SpinnerIcon />}
+          <button
+            type="button"
+            class="modal-close-x"
+            aria-label={t.beeClose}
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <div class="settings-tabs" role="tablist" aria-label={t.settingsTitle}>
+          {SETTINGS_TABS.map((item, index) => (
+            <button
+              key={item}
+              id={`settings-tab-${item}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === item}
+              aria-controls={tab === item ? 'settings-panel' : undefined}
+              tabIndex={tab === item ? 0 : -1}
+              class={`settings-tab${tab === item ? ' active' : ''}`}
+              onClick={() => selectTab(item)}
+              onKeyDown={(event) => {
+                const last = SETTINGS_TABS.length - 1
+                const positions: Record<string, number> = {
+                  ArrowLeft: index === 0 ? last : index - 1,
+                  ArrowRight: index === last ? 0 : index + 1,
+                  Home: 0, End: last,
+                }
+                const next = SETTINGS_TABS[positions[event.key]]
+                if (!next) return
+                event.preventDefault()
+                selectTab(next)
+                document.getElementById(`settings-tab-${next}`)?.focus()
+              }}
+            >
+              {tabLabels[item]}
+            </button>
+          ))}
+        </div>
+        <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
+          {tab === 'general' && (
+            <div class="modal-section">
+              <div class="field-group">
+                <div class="field-label field-label-row">
+                  <span>{t.languageLabel}</span>
+                  {langPending && <SpinnerIcon />}
+                </div>
+                <div class="lang-select-wrap" ref={langWrapRef}>
+                  <button
+                    type="button"
+                    class="lang-select-btn"
+                    disabled={langPending}
+                    aria-haspopup="listbox"
+                    aria-expanded={langMenuOpen}
+                    onClick={() => setLangMenuOpen((open) => !open)}
+                  >
+                    <span class="lang-opt-left">
+                      <FlagIcon code={currentLangItem.code} />
+                      <span>{currentLangItem.label}</span>
+                    </span>
+                    <span class="lang-caret">▾</span>
+                  </button>
+                  {langMenuOpen && (
+                    <div class="lang-select-menu" role="listbox">
+                      {LANG_ITEMS.map((item) => (
+                        <button
+                          key={item.code}
+                          type="button"
+                          role="option"
+                          class={`lang-select-opt${item.code === lang ? ' active' : ''}`}
+                          onClick={() => {
+                            setLangMenuOpen(false)
+                            if (item.code !== lang) {
+                              onPost({ type: 'setLanguage', lang: item.code })
+                            }
+                          }}
+                        >
+                          <span class="lang-opt-left">
+                            <FlagIcon code={item.code} />
+                            <span>{item.label}</span>
+                          </span>
+                          {item.code === lang && <span class="bee-suggest-tag">✓</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div class="lang-select-wrap" ref={langWrapRef}>
+
+              <div class="field-group">
+                <label class="field-label field-label-row" for="settings-reserve">
+                  <span class="title-left">
+                    <span>{t.reserveLabel}</span>
+                    <span class="info-dot" data-tip={t.reserveTip} aria-label={t.reserveTip}>!</span>
+                  </span>
+                  <span class="reserve-val">
+                    {reservePending ? <SpinnerIcon /> : `${reserveDraft}%`}
+                  </span>
+                </label>
+                <input
+                  id="settings-reserve"
+                  type="range"
+                  class="reserve-slider"
+                  min={0}
+                  max={90}
+                  step={5}
+                  disabled={reservePending}
+                  value={reserveDraft}
+                  onInput={(e) => setReserveDraft(Number((e.currentTarget as HTMLInputElement).value))}
+                  onChange={(e) => {
+                    const next = Number((e.currentTarget as HTMLInputElement).value)
+                    setReserveDraft(next)
+                    onPost({ type: 'setReservePercent', reservePercent: next })
+                  }}
+                />
+              </div>
+
+              <div class="switch-row switch-row-modal">
+                <div class="switch-label">
+                  <span class="switch-name">{t.showBeeCardLabel}</span>
+                </div>
                 <button
                   type="button"
-                  class="lang-select-btn"
-                  disabled={langPending}
-                  aria-haspopup="listbox"
-                  aria-expanded={langMenuOpen}
-                  onClick={() => setLangMenuOpen((open) => !open)}
+                  class={`toggle${bee.showCard ? ' on' : ''}${showCardPending ? ' is-pending' : ''}`}
+                  disabled={showCardPending}
+                  aria-label={t.showBeeCardLabel}
+                  aria-pressed={bee.showCard}
+                  onClick={() => onPost({ type: 'setBeeShowCard', show: !bee.showCard })}
+                />
+              </div>
+            </div>
+          )}
+          {tab === 'bee' && (
+            <form class="modal-section" onSubmit={handleSave}>
+              <div class="section-title">
+                <span class="title-left">
+                  <BeeknoeeLogo />
+                  <span>Beeknoee API</span>
+                  <span class="info-dot" data-tip={t.beeSectionHint} aria-label={t.beeSectionHint}>!</span>
+                </span>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="bee-api-key">API Key</label>
+                {bee.hasApiKey ? (
+                  <div class="saved-key-box">
+                    <span class="saved-key-left">
+                      <span
+                        class={`key-status-dot${verified ? ' ok' : ' err'}`}
+                        data-tip={verified
+                          ? (isVi ? 'API Key hợp lệ' : 'API Key verified')
+                          : (isVi ? 'API Key chưa được kiểm tra hoặc lỗi' : 'API Key unverified or invalid')}
+                      />
+                      <span class="saved-key-text">{bee.maskedKey}</span>
+                    </span>
+                    <button
+                      type="button"
+                      class={`trash-btn${clearing ? ' is-pending' : ''}`}
+                      disabled={clearing || testing || saving}
+                      data-tip={clearTip}
+                      aria-label={clearTip}
+                      onClick={() => {
+                        invalidateTest()
+                        setApiKey('')
+                        onPost({ type: 'clearBeeApiKey' })
+                      }}
+                    >
+                      {clearing ? <SpinnerIcon /> : <TrashIcon />}
+                    </button>
+                  </div>
+                ) : (
+                  <div class="input-row">
+                    <input
+                      id="bee-api-key"
+                      type={(showKey ? 'text' : 'password') as 'text'}
+                      class="text-input"
+                      value={apiKey}
+                      onInput={(event) => {
+                        setApiKey(event.currentTarget.value)
+                        invalidateTest()
+                      }}
+                      placeholder="sk-bee-..."
+                      autocomplete="off"
+                      spellcheck={false}
+                    />
+                    <button
+                      type="button"
+                      class="btn icon-btn"
+                      data-tip={showKey ? (isVi ? 'Ẩn API Key' : 'Hide API Key') : (isVi ? 'Hiện API Key' : 'Show API Key')}
+                      aria-label={showKey ? (isVi ? 'Ẩn API Key' : 'Hide API Key') : (isVi ? 'Hiện API Key' : 'Show API Key')}
+                      onClick={() => setShowKey((v) => !v)}
+                    >
+                      {showKey ? <EyeIcon /> : <EyeOffIcon />}
+                    </button>
+                  </div>
+                )}
+                {testError && <div class="modal-feedback err">{testError}</div>}
+              </div>
+
+              <div class="field-group field-group-last">
+                <span id="bee-mode-label" class="field-label">
+                  {t.beeModeLabel}
+                </span>
+                <div class="seg-group" role="group" aria-labelledby="bee-mode-label">
+                  {modes.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      class={mode === option.value ? 'seg-btn active' : 'seg-btn'}
+                      aria-pressed={mode === option.value}
+                      data-tip={option.tip}
+                      onClick={() => setMode(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div class="routing-subactions">
+                <button
+                  type="button"
+                  class={`btn btn-inline ${verified ? 'test-verified' : 'test-unverified'}${testing ? ' is-pending' : ''}`}
+                  disabled={testing || saving || clearing}
+                  data-tip={verified
+                    ? (isVi ? 'API Key hợp lệ — bấm để kiểm tra lại' : 'API Key verified — click to re-test')
+                    : (isVi ? 'Kiểm tra kết nối & API Key trước khi lưu' : 'Verify connection & API Key before saving')}
+                  onClick={handleTest}
                 >
-                  <span class="lang-opt-left">
-                    <FlagIcon code={currentLangItem.code} />
-                    <span>{currentLangItem.label}</span>
-                  </span>
-                  <span class="lang-caret">▾</span>
+                  {testing ? (
+                    <SpinnerIcon />
+                  ) : verified ? (
+                    <>
+                      <CheckIcon />
+                      <span>{t.beeRetest}</span>
+                    </>
+                  ) : (
+                    <span>{t.beeTest}</span>
+                  )}
                 </button>
-                {langMenuOpen && (
-                  <div class="lang-select-menu" role="listbox">
-                    {LANG_ITEMS.map((item) => (
+                <button
+                  type="submit"
+                  class={`btn primary btn-inline${saving ? ' is-pending' : ''}`}
+                  disabled={saveDisabled}
+                  data-tip={saveTip}
+                >
+                  {saving ? <SpinnerIcon /> : t.beeSave}
+                </button>
+              </div>
+            </form>
+          )}
+          {tab !== 'general' && (
+            <section class={isCodex ? 'modal-section' : 'bee-routing-section'}>
+              <div class="section-title">{isCodex ? t.routingSectionTitle : t.beeRoutingTitle}</div>
+              <p class="modal-body">{isCodex ? t.codexRoutingHint : t.beeRoutingHint}</p>
+              {!isCodex && !bee.models.length ? (
+                <p class="muted">{t.beeRoutingNoModelsHint}</p>
+              ) : (
+                <>
+                  <div class="seg-group routing-modes" role="group" aria-label={isCodex ? t.routingSectionTitle : t.beeRoutingTitle}>
+                    {(['read', 'write'] as const).map((value) => (
                       <button
-                        key={item.code}
+                        key={value}
                         type="button"
-                        role="option"
-                        class={`lang-select-opt${item.code === lang ? ' active' : ''}`}
-                        onClick={() => {
-                          setLangMenuOpen(false)
-                          if (item.code !== lang) {
-                            onPost({ type: 'setLanguage', lang: item.code })
-                          }
-                        }}
+                        class={`seg-btn${routeMode === value ? ' active' : ''}`}
+                        aria-pressed={routeMode === value}
+                        onClick={() => isCodex ? setCodexMode(value) : setBeeMode(value)}
                       >
-                        <span class="lang-opt-left">
-                          <FlagIcon code={item.code} />
-                          <span>{item.label}</span>
-                        </span>
-                        {item.code === lang && <span class="bee-suggest-tag">✓</span>}
+                        {value === 'read' ? t.routingReadTab : t.routingWriteTab}
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
-            </div>
-
-            <div class="field-group">
-              <label class="field-label field-label-row" for="settings-reserve">
-                <span class="title-left">
-                  <span>{t.reserveLabel}</span>
-                  <span class="info-dot" data-tip={t.reserveTip} aria-label={t.reserveTip}>!</span>
-                </span>
-                <span class="reserve-val">
-                  {reservePending ? <SpinnerIcon /> : `${reserveDraft}%`}
-                </span>
-              </label>
-              <input
-                id="settings-reserve"
-                type="range"
-                class="reserve-slider"
-                min={0}
-                max={90}
-                step={5}
-                disabled={reservePending}
-                value={reserveDraft}
-                onInput={(e) => setReserveDraft(Number((e.currentTarget as HTMLInputElement).value))}
-                onChange={(e) => {
-                  const next = Number((e.currentTarget as HTMLInputElement).value)
-                  setReserveDraft(next)
-                  onPost({ type: 'setReservePercent', reservePercent: next })
-                }}
-              />
-            </div>
-
-            <div class="switch-row switch-row-modal">
-              <div class="switch-label">
-                <span class="switch-name">{t.showBeeCardLabel}</span>
-              </div>
-              <button
-                type="button"
-                class={`toggle${bee.showCard ? ' on' : ''}${showCardPending ? ' is-pending' : ''}`}
-                disabled={showCardPending}
-                onClick={() => onPost({ type: 'setBeeShowCard', show: !bee.showCard })}
-              />
-            </div>
-          </div>
-
-          <div class="modal-section">
-            <div class="section-title">
-              <span class="title-left">
-                <BeeknoeeLogo />
-                <span>Beeknoee API</span>
-                <span class="info-dot" data-tip={t.beeSectionHint} aria-label={t.beeSectionHint}>!</span>
-              </span>
-            </div>
-
-            <div class="field-group">
-              <label class="field-label" for="bee-api-key">API Key</label>
-              {bee.hasApiKey ? (
-                <div class="saved-key-box">
-                  <span class="saved-key-left">
-                    <span
-                      class={`key-status-dot${verified ? ' ok' : ' err'}`}
-                      data-tip={verified
-                        ? (isVi ? 'API Key hợp lệ' : 'API Key verified')
-                        : (isVi ? 'API Key chưa được kiểm tra hoặc lỗi' : 'API Key unverified or invalid')}
-                    />
-                    <span class="saved-key-text">{bee.maskedKey}</span>
-                  </span>
-                  <button
-                    type="button"
-                    class={`trash-btn${clearing ? ' is-pending' : ''}`}
-                    disabled={clearing || testing || saving}
-                    data-tip={clearTip}
-                    aria-label={clearTip}
-                    onClick={() => {
-                      invalidateTest()
-                      setApiKey('')
-                      onPost({ type: 'clearBeeApiKey' })
-                    }}
-                  >
-                    {clearing ? <SpinnerIcon /> : <TrashIcon />}
-                  </button>
-                </div>
-              ) : (
-                <div class="input-row">
-                  <input
-                    id="bee-api-key"
-                    type={(showKey ? 'text' : 'password') as 'text'}
-                    class="text-input"
-                    value={apiKey}
-                    onInput={(event) => {
-                      setApiKey(event.currentTarget.value)
-                      invalidateTest()
-                    }}
-                    placeholder="sk-bee-..."
-                    autocomplete="off"
-                    spellcheck={false}
-                  />
-                  <button
-                    type="button"
-                    class="btn icon-btn"
-                    data-tip={showKey ? (isVi ? 'Ẩn API Key' : 'Hide API Key') : (isVi ? 'Hiện API Key' : 'Show API Key')}
-                    aria-label={showKey ? (isVi ? 'Ẩn API Key' : 'Hide API Key') : (isVi ? 'Hiện API Key' : 'Show API Key')}
-                    onClick={() => setShowKey((v) => !v)}
-                  >
-                    {showKey ? <EyeIcon /> : <EyeOffIcon />}
-                  </button>
-                </div>
-              )}
-              {testError && <div class="modal-feedback err">{testError}</div>}
-            </div>
-
-            <div class="field-group field-group-last">
-              <span id="bee-mode-label" class="field-label">
-                {t.beeModeLabel}
-              </span>
-              <div class="seg-group" role="group" aria-labelledby="bee-mode-label">
-                {modes.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    class={mode === option.value ? 'seg-btn active' : 'seg-btn'}
-                    aria-pressed={mode === option.value}
-                    data-tip={option.tip}
-                    onClick={() => setMode(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-actions">
-            <button
-              type="button"
-              class={`btn btn-inline ${verified ? 'test-verified' : 'test-unverified'}${testing ? ' is-pending' : ''}`}
-              disabled={testing || saving || clearing}
-              data-tip={verified
-                ? (isVi ? 'API Key hợp lệ — bấm để kiểm tra lại' : 'API Key verified — click to re-test')
-                : (isVi ? 'Kiểm tra kết nối & API Key trước khi lưu' : 'Verify connection & API Key before saving')}
-              onClick={handleTest}
-            >
-              {testing ? (
-                <SpinnerIcon />
-              ) : verified ? (
-                <>
-                  <CheckIcon />
-                  <span>{t.beeRetest}</span>
+                  <div class={`routing-grid${isCodex ? ' codex' : ''}`}>
+                    <div class="routing-head">
+                      <span>{TIER_HEADER[lang]}</span>
+                      <span>{t.routingModelCol}</span>
+                      {isCodex && <span>{t.routingEffortCol}</span>}
+                    </div>
+                    {(['easy', 'medium', 'hard'] as const).map((tier) => {
+                      const target = codexDraft?.[codexMode][tier]
+                      const model = target?.model ?? ''
+                      const selected = codexModels.find((option) => option.slug === model)
+                      const efforts = selected?.efforts.length ? selected.efforts : target ? [target.effort] : []
+                      function updateCodex(model: string, effort: string) {
+                        if (!codexDraft) return
+                        setCodexEdit({
+                          ...codexDraft,
+                          [codexMode]: { ...codexDraft[codexMode], [tier]: { model, effort } },
+                        })
+                      }
+                      return (
+                        <div class="routing-row" key={tier}>
+                          <span class="routing-tier">{tierLabels[tier]}</span>
+                          {isCodex ? (
+                            <>
+                              <select class="routing-select" aria-label={`${tierLabels[tier]} · ${t.routingModelCol}`}
+                                disabled={routingPending || !target} value={model}
+                                onChange={(event) => {
+                                  const next = event.currentTarget.value
+                                  const levels = codexModels.find((option) => option.slug === next)?.efforts
+                                  const effort = target?.effort ?? ''
+                                  updateCodex(next, levels?.length && !levels.includes(effort) ? levels[0] : effort)
+                                }}
+                              >
+                                {!selected && <option value={model}>{model}</option>}
+                                {codexModels.map(({ slug }) => <option key={slug} value={slug}>{slug}</option>)}
+                              </select>
+                              <select class="routing-select routing-effort" aria-label={`${tierLabels[tier]} · ${t.routingEffortCol}`}
+                                disabled={routingPending || !target} value={target?.effort ?? ''}
+                                onChange={(event) => updateCodex(model, event.currentTarget.value)}
+                              >
+                                {efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+                              </select>
+                            </>
+                          ) : (
+                            <select class="routing-select" aria-label={`${tierLabels[tier]} · ${t.routingModelCol}`}
+                              disabled={routingPending} value={beeDraft[beeMode][tier]}
+                              onChange={(event) => setBeeEdit({
+                                ...beeDraft,
+                                [beeMode]: { ...beeDraft[beeMode], [tier]: event.currentTarget.value },
+                              })}
+                            >
+                              <option value="">{t.beeRoutingUseActive}</option>
+                              {bee.models.map((id) => <option key={id} value={id}>{id}</option>)}
+                            </select>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {!isCodex && routingActions}
                 </>
-              ) : (
-                <span>{t.beeTest}</span>
               )}
-            </button>
-            <button
-              type="submit"
-              class={`btn primary btn-inline${saving ? ' is-pending' : ''}`}
-              disabled={saveDisabled}
-              data-tip={saveTip}
-            >
-              {saving ? <SpinnerIcon /> : t.beeSave}
-            </button>
-            <button type="button" class="btn" onClick={onClose}>
-              {t.beeClose}
-            </button>
+            </section>
+          )}
+          <div class="modal-actions">
+            {isCodex && routingActions}
+            <button type="button" class="btn" onClick={onClose}>{t.beeClose}</button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   )

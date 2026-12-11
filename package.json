@@ -2,7 +2,7 @@
   "name": "codex-router",
   "displayName": "Agent Router",
   "description": "%ext.description%",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "publisher": "beeknoee",
   "author": "beeknoee",
   "license": "MIT",
@@ -95,7 +95,7 @@
         },
         "codexRouter.reservePercent": {
           "type": "number",
-          "default": 20,
+          "default": 30,
           "minimum": 0,
           "maximum": 100,
           "description": "%cfg.reservePercent%"

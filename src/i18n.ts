@@ -1,4 +1,4 @@
-import { EXTRA_HOST_STRINGS, EXTRA_WEBVIEW_STRINGS, UI_NEW_STRINGS, UPGRADE4_STRINGS, UPGRADE5_STRINGS, UPGRADE6_STRINGS } from './i18n-locales'
+import { EXTRA_HOST_STRINGS, EXTRA_WEBVIEW_STRINGS, UI_NEW_STRINGS, UPGRADE4_STRINGS, UPGRADE5_STRINGS, UPGRADE6_STRINGS, UPGRADE7_STRINGS, UPGRADE8_STRINGS } from './i18n-locales'
 
 export type Lang = 'en' | 'vi' | 'zh' | 'es' | 'fr'
 
@@ -282,6 +282,8 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.en,
     ...UPGRADE5_STRINGS.en,
     ...UPGRADE6_STRINGS.en,
+    ...UPGRADE7_STRINGS.en,
+    ...UPGRADE8_STRINGS.en,
   },
   vi: {
     loading: 'Đang tải dữ liệu Agent Router...',
@@ -398,6 +400,8 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.vi,
     ...UPGRADE5_STRINGS.vi,
     ...UPGRADE6_STRINGS.vi,
+    ...UPGRADE7_STRINGS.vi,
+    ...UPGRADE8_STRINGS.vi,
   },
   zh: {
     ...EXTRA_WEBVIEW_STRINGS.zh,
@@ -405,6 +409,8 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.zh,
     ...UPGRADE5_STRINGS.zh,
     ...UPGRADE6_STRINGS.zh,
+    ...UPGRADE7_STRINGS.zh,
+    ...UPGRADE8_STRINGS.zh,
   },
   es: {
     ...EXTRA_WEBVIEW_STRINGS.es,
@@ -412,6 +418,8 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.es,
     ...UPGRADE5_STRINGS.es,
     ...UPGRADE6_STRINGS.es,
+    ...UPGRADE7_STRINGS.es,
+    ...UPGRADE8_STRINGS.es,
   },
   fr: {
     ...EXTRA_WEBVIEW_STRINGS.fr,
@@ -419,5 +427,7 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.fr,
     ...UPGRADE5_STRINGS.fr,
     ...UPGRADE6_STRINGS.fr,
+    ...UPGRADE7_STRINGS.fr,
+    ...UPGRADE8_STRINGS.fr,
   },
 } as const

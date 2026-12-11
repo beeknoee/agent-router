@@ -97,8 +97,8 @@ export function BeePlatformCard({
       ? 'Beeknoee API · Chưa có API Key'
       : 'Beeknoee API · No API key'
   const modeTip = isVi
-    ? `Đang ở chế độ: ${mode.label} (bấm để chuyển sang ${modes[mode.next].label})\n• Tắt: không gọi Beeknoee API.\n• Dự phòng: chỉ gọi khi toàn bộ Codex ≤ 20% / bị khoá / hết quota.\n• Ưu tiên: gọi thẳng model Beeknoee API thay vì Codex.`
-    : `Current mode: ${mode.label} (click to switch to ${modes[mode.next].label})\n• Off: never call Beeknoee API.\n• Fallback: auto-switch only when all Codex accounts are ≤ 20% / locked / exhausted.\n• Primary: always use the selected Beeknoee API model instead of Codex.`
+    ? `Đang ở chế độ: ${mode.label} (bấm để chuyển sang ${modes[mode.next].label})\n• Tắt: không gọi Beeknoee API.\n• Dự phòng: chỉ gọi khi toàn bộ Codex ≤ ngưỡng giữ lại / bị khoá / hết quota.\n• Ưu tiên: gọi thẳng model Beeknoee API thay vì Codex.`
+    : `Current mode: ${mode.label} (click to switch to ${modes[mode.next].label})\n• Off: never call Beeknoee API.\n• Fallback: auto-switch only when all Codex accounts are ≤ reserve / locked / exhausted.\n• Primary: always use the selected Beeknoee API model instead of Codex.`
   const settingsTip = isVi ? 'Cài đặt API Key Beeknoee' : 'Beeknoee API settings'
   const catalogTip = isVi
     ? 'Tải lại danh sách model gợi ý từ Beeknoee'

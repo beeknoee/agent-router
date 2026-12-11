@@ -2,7 +2,8 @@ import * as vscode from 'vscode'
 import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { HOST_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
+import { HOST_STRINGS, WEBVIEW_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
+import { readCodexModelCatalog, readCodexModelRouting, readRouterConfig, resetCodexModelRouting, saveCodexModelRouting } from './routing'
 import { AddonId, AddonState, readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons'
 import {
   BeeAccountInfo,
@@ -13,6 +14,8 @@ import {
   fetchBeeCatalogModels,
   readBeeApiConfig,
   removeBeeModel,
+  resetBeeModelRouting,
+  saveBeeModelRouting,
   selectBeeModel,
   setBeeApiMode,
   setBeeShowCard,
@@ -45,6 +48,8 @@ import {
   applyGuardMulti,
   cancelRunningTaskById,
   leftPct,
+  pinSessionAccount,
+  readAccountStrategy,
   readCodexAccountsStore,
   readGuardOn,
   readOffState,
@@ -53,6 +58,7 @@ import {
   readPriorityOverride,
   readRecentSessions,
   readRunningTasks,
+  readSessionAccountId,
   readWriteDefault,
   readWriteMode,
   readWriteOverride,
@@ -60,6 +66,7 @@ import {
   saveRouterConfig,
   setActiveCodexAccount,
   setReservePercentConfig,
+  toggleAccountStrategy,
   toggleCodexAccountLock,
   toggleGuard,
   toggleOff,
@@ -141,19 +148,24 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
 
   private getReservePercent(): number {
     const cfg = vscode.workspace.getConfiguration('codexRouter')
-    const raw = cfg.get<number>('reservePercent', 20)
-    return Number.isFinite(raw) && raw >= 0 ? Math.min(100, Math.round(raw)) : 20
+    const raw = cfg.get<number>('reservePercent', 30)
+    return Number.isFinite(raw) && raw >= 0 ? Math.min(100, Math.round(raw)) : 30
   }
 
-  public syncConfig(): void {
+  public syncConfig(change?: vscode.ConfigurationChangeEvent): void {
     const cfg = vscode.workspace.getConfiguration('codexRouter')
+    const stored = readRouterConfig()
+    for (const tier of ['easy', 'medium', 'hard']) {
+      for (const field of ['Model', 'Effort']) {
+        const setting = tier + field
+        const key = tier + '_' + field.toLowerCase()
+        const value = cfg.get<string>(setting)?.trim()
+        if (value) stored[key] = value
+        else if (change?.affectsConfiguration('codexRouter.' + setting)) delete stored[key]
+      }
+    }
     saveRouterConfig({
-      easy_model: (cfg.get<string>('easyModel', '') || '').trim() || undefined,
-      easy_effort: (cfg.get<string>('easyEffort', '') || '').trim() || undefined,
-      medium_model: (cfg.get<string>('mediumModel', '') || '').trim() || undefined,
-      medium_effort: (cfg.get<string>('mediumEffort', '') || '').trim() || undefined,
-      hard_model: (cfg.get<string>('hardModel', '') || '').trim() || undefined,
-      hard_effort: (cfg.get<string>('hardEffort', '') || '').trim() || undefined,
+      ...stored,
       reserve_percent: this.getReservePercent(),
     })
   }
@@ -328,12 +340,21 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     const guardOn = readGuardOn()
     const sessionId = this.selectedSessionId
     const filter = this.tokenScope === 'session' && sessionId ? sessionId : undefined
+    const live = readCodexAccountsStore()
+    const activeCodexHome = live.accounts.find(a => a.id === live.activeId)?.codexHome
+    const accountStrategy = readAccountStrategy()
+    const lockMap = new Map(live.accounts.map((a) => [a.id, Boolean(a.locked)]))
+    const sessionPinnedId = accountStrategy === 'smart' && sessionId ? readSessionAccountId(sessionId) : ''
+    const effectiveActiveAccountId = (sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId))
+      ? sessionPinnedId
+      : live.activeId
     return {
       lang: this.getLang(),
       codexStatus: this.codexStatus,
       codexAccount: this.codexAccount,
       refreshing: this.refreshing,
       offState,
+      accountStrategy,
       guardOn,
       reservePercent: this.getReservePercent(),
       selectedSessionId: sessionId,
@@ -345,15 +366,13 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       writeDefault: readWriteDefault(),
       writeInherited: readWriteOverride(sessionId) === null,
       codexLimits: this.codexLimits,
-      codexAccounts: (() => {
-        const live = readCodexAccountsStore()
-        const lockMap = new Map(live.accounts.map((a) => [a.id, Boolean(a.locked)]))
-        return this.codexAccounts.map((s) => {
-          const locked = lockMap.get(s.id) ?? Boolean(s.locked)
-          return { ...s, locked, isActive: s.id === live.activeId && !locked }
-        })
-      })(),
-      activeAccountId: readCodexAccountsStore().activeId,
+      codexAccounts: this.codexAccounts.map((s) => {
+        const locked = lockMap.get(s.id) ?? Boolean(s.locked)
+        return { ...s, locked, isActive: s.id === effectiveActiveAccountId && !locked }
+      }),
+      activeAccountId: effectiveActiveAccountId,
+      codexRouting: readCodexModelRouting(),
+      codexModels: readCodexModelCatalog(activeCodexHome),
       agyLimits: this.agyLimits,
       beeApi: toPublicBeeState(readBeeApiConfig(), this.beeAccount, this.beeCatalog),
       beeTestResult: this.beeTestResult,
@@ -374,6 +393,16 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private pushState(): void {
     if (!this.view) return
     void this.view.webview.postMessage({ type: 'state', payload: this.buildSnapshot() })
+  }
+
+  private updateRouting(update: () => void, lang: Lang): void {
+    try {
+      update()
+      this.showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+    } catch (err) {
+      this.showNotice(err instanceof Error ? err.message : String(err))
+    }
+    this.pushState()
   }
 
   public resolveWebviewView(webviewView: vscode.WebviewView): void {
@@ -511,6 +540,12 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.pushState()
           break
         }
+        case 'toggleAccountStrategy': {
+          const r = toggleAccountStrategy(lang)
+          this.showNotice(r.message)
+          this.pushState()
+          break
+        }
         case 'togglePriorityDefault': {
           const r = togglePriorityDefault(lang)
           this.showNotice(r.message)
@@ -584,6 +619,9 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           if (!targetId) break
           const res = setActiveCodexAccount(targetId)
           if (res.ok) {
+            if (readAccountStrategy() === 'smart' && this.selectedSessionId) {
+              pinSessionAccount(this.selectedSessionId, targetId)
+            }
             const picked = res.store.accounts.find((a) => a.id === targetId)
             this.activeAccountId = targetId
             this.showNotice(lang === 'vi' ? `Đang dùng ${picked?.label || targetId} cho request Codex tiếp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`)
@@ -748,6 +786,18 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           }
           break
         }
+        case 'saveCodexRouting':
+          this.updateRouting(() => saveCodexModelRouting(msg.routing), lang)
+          break
+        case 'resetCodexRouting':
+          this.updateRouting(resetCodexModelRouting, lang)
+          break
+        case 'saveBeeRouting':
+          this.updateRouting(() => saveBeeModelRouting(msg.routing), lang)
+          break
+        case 'resetBeeRouting':
+          this.updateRouting(resetBeeModelRouting, lang)
+          break
         case 'addBeeModel': {
           const modelId = typeof msg.modelId === 'string' ? msg.modelId : ''
           const res = addBeeModel(modelId)
@@ -865,7 +915,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('codexRouter')) {
-        controller.syncConfig()
+        controller.syncConfig(e)
         void controller.refreshFast()
       }
     }),

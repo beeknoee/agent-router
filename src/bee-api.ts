@@ -3,6 +3,7 @@ import {
   closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { type BeeModelRouting, DEFAULT_BEE_ROUTING, mapRouting } from './routing'
 import { DATA_DIR } from './state'
 
 export const DEFAULT_BEE_BASE_URL = 'https://platform.beeknoee.com/api/v1'
@@ -11,6 +12,7 @@ export const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
 export type BeeApiMode = 'off' | 'fallback' | 'primary'
 
 export interface BeeApiConfig {
+  routing?: BeeModelRouting
   mode: BeeApiMode
   baseUrl: string
   apiKey: string
@@ -35,6 +37,7 @@ export interface BeeAccountInfo {
 }
 
 export interface BeeApiPublicState {
+  routing: BeeModelRouting
   mode: BeeApiMode
   baseUrl: string
   hasApiKey: boolean
@@ -82,6 +85,16 @@ export function maskApiKey(key: string): string {
   return `${key.slice(0, 6)}********************`
 }
 
+function normalizeBeeRouting(value: unknown, fallback = DEFAULT_BEE_ROUTING): BeeModelRouting {
+  const routing = isRecord(value) ? value : {}
+  return mapRouting((mode, tier) => {
+    const tiers = routing[mode]
+    const model = isRecord(tiers) ? tiers[tier] : undefined
+    if (model === undefined) return fallback[mode][tier]
+    return typeof model === 'string' ? model.trim() : ''
+  })
+}
+
 function normalizeConfig(value: unknown): BeeApiConfig {
   const raw = isRecord(value) ? value : {}
   const ids = new Set<string>()
@@ -99,6 +112,7 @@ function normalizeConfig(value: unknown): BeeApiConfig {
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '',
     models,
     activeModel: ids.has(active) ? active : models[0] ?? '',
+    routing: normalizeBeeRouting(raw.routing),
     showCard: raw.showCard !== false,
   }
 }
@@ -145,6 +159,7 @@ export function toPublicBeeState(
     maskedKey: maskApiKey(cfg.apiKey),
     models: [...cfg.models],
     activeModel: cfg.activeModel,
+    routing: normalizeBeeRouting(cfg.routing),
     showCard: cfg.showCard !== false,
     ...(account && { account }),
     ...(catalogModels && { catalogModels: [...catalogModels] }),
@@ -229,8 +244,11 @@ export function addBeeModel(modelId: string): UpdateResult {
 export function removeBeeModel(modelId: string): BeeApiConfig {
   const config = readBeeApiConfig()
   const id = modelId.trim()
-  if (config.models.includes(id)) {
+  const routing = config.routing ?? DEFAULT_BEE_ROUTING
+  const isRouted = Object.values(routing).some(tiers => Object.values(tiers).includes(id))
+  if (id && (config.models.includes(id) || isRouted)) {
     config.models = config.models.filter((model) => model !== id)
+    config.routing = mapRouting((mode, tier) => routing[mode][tier] === id ? '' : routing[mode][tier])
     if (config.activeModel === id) config.activeModel = config.models[0] ?? ''
     writeBeeApiConfig(config)
   }
@@ -245,6 +263,17 @@ export function selectBeeModel(modelId: string): BeeApiConfig {
     writeBeeApiConfig(config)
   }
   return config
+}
+
+export function saveBeeModelRouting(routing: Partial<BeeModelRouting>): BeeApiPublicState {
+  const config = readBeeApiConfig()
+  config.routing = normalizeBeeRouting(routing, config.routing)
+  writeBeeApiConfig(config)
+  return toPublicBeeState(config)
+}
+
+export function resetBeeModelRouting(): BeeApiPublicState {
+  return saveBeeModelRouting(DEFAULT_BEE_ROUTING)
 }
 
 async function beeGet(

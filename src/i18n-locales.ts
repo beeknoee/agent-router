@@ -610,3 +610,149 @@ export const UPGRADE6_STRINGS = {
       "Anthropic Frontend Design charge dans Antigravity la compétence officielle de conception UI/UX d’Anthropic. L’IA peut ainsi créer des mises en page originales, soigner la typographie et affiner les détails visuels sans ajouter de dépendances.",
   },
 } as const;
+
+export const UPGRADE7_STRINGS = {
+  en: {
+    tabGeneral: "General",
+    tabCodexModels: "Codex models",
+    tabBeeApi: "Beeknoee API",
+    routingSectionTitle: "Codex CLI model routing",
+    routingReadTab: "Read-only",
+    routingWriteTab: "Write",
+    tierEasyLabel: "Easy",
+    tierMediumLabel: "Medium",
+    tierHardLabel: "Hard",
+    routingModelCol: "Model",
+    routingEffortCol: "Reasoning effort",
+    routingResetBtn: "Reset to defaults",
+    routingSavedMsg: "Model routing saved.",
+    beeRoutingTitle: "Beeknoee API model routing",
+    beeRoutingUseActive: "Use active model on card",
+    beeRoutingNoModelsHint: "Add a Beeknoee API model to choose it for a tier.",
+    codexRoutingHint: "Choose a Codex model and reasoning effort for each tier in each mode.",
+    beeRoutingHint: "Choose a model for each tier and mode, or use the active model on the Beeknoee API card.",
+  },
+  vi: {
+    tabGeneral: "Chung",
+    tabCodexModels: "Mô hình Codex",
+    tabBeeApi: "Beeknoee API",
+    routingSectionTitle: "Định tuyến mô hình Codex CLI",
+    routingReadTab: "Chỉ đọc",
+    routingWriteTab: "Ghi",
+    tierEasyLabel: "Dễ",
+    tierMediumLabel: "Trung bình",
+    tierHardLabel: "Khó",
+    routingModelCol: "Mô hình",
+    routingEffortCol: "Mức suy luận",
+    routingResetBtn: "Khôi phục mặc định",
+    routingSavedMsg: "Đã lưu cấu hình định tuyến mô hình.",
+    beeRoutingTitle: "Định tuyến mô hình Beeknoee API",
+    beeRoutingUseActive: "Dùng mô hình đang chọn trên thẻ",
+    beeRoutingNoModelsHint: "Thêm mô hình Beeknoee API để có thể chọn mô hình đó cho từng mức độ khó.",
+    codexRoutingHint: "Chọn mô hình Codex và mức suy luận cho từng mức độ khó trong mỗi chế độ.",
+    beeRoutingHint: "Chọn mô hình cho từng mức độ khó và chế độ, hoặc dùng mô hình đang chọn trên thẻ Beeknoee API.",
+  },
+  zh: {
+    tabGeneral: "常规",
+    tabCodexModels: "Codex 模型",
+    tabBeeApi: "Beeknoee API",
+    routingSectionTitle: "Codex CLI 模型路由",
+    routingReadTab: "只读",
+    routingWriteTab: "写入",
+    tierEasyLabel: "简单",
+    tierMediumLabel: "中等",
+    tierHardLabel: "困难",
+    routingModelCol: "模型",
+    routingEffortCol: "推理强度",
+    routingResetBtn: "恢复默认设置",
+    routingSavedMsg: "已保存模型路由设置。",
+    beeRoutingTitle: "Beeknoee API 模型路由",
+    beeRoutingUseActive: "使用卡片中当前选定的模型",
+    beeRoutingNoModelsHint: "添加 Beeknoee API 模型后，即可为各个难度选择模型。",
+    codexRoutingHint: "为每种模式下的各个难度选择 Codex 模型和推理强度。",
+    beeRoutingHint: "为每种模式和难度选择模型，或使用 Beeknoee API 卡片中当前选定的模型。",
+  },
+  es: {
+    tabGeneral: "General",
+    tabCodexModels: "Modelos de Codex",
+    tabBeeApi: "API de Beeknoee",
+    routingSectionTitle: "Asignación de modelos de Codex CLI",
+    routingReadTab: "Solo lectura",
+    routingWriteTab: "Escritura",
+    tierEasyLabel: "Fácil",
+    tierMediumLabel: "Intermedio",
+    tierHardLabel: "Difícil",
+    routingModelCol: "Modelo",
+    routingEffortCol: "Esfuerzo de razonamiento",
+    routingResetBtn: "Restablecer valores predeterminados",
+    routingSavedMsg: "Se ha guardado la asignación de modelos.",
+    beeRoutingTitle: "Asignación de modelos de la API de Beeknoee",
+    beeRoutingUseActive: "Usar el modelo activo de la tarjeta",
+    beeRoutingNoModelsHint: "Añade un modelo de la API de Beeknoee para poder asignarlo a un nivel.",
+    codexRoutingHint: "Elige un modelo de Codex y su esfuerzo de razonamiento para cada nivel y modo.",
+    beeRoutingHint: "Elige un modelo para cada nivel y modo, o usa el modelo activo de la tarjeta de la API de Beeknoee.",
+  },
+  fr: {
+    tabGeneral: "Général",
+    tabCodexModels: "Modèles Codex",
+    tabBeeApi: "API Beeknoee",
+    routingSectionTitle: "Affectation des modèles Codex CLI",
+    routingReadTab: "Lecture seule",
+    routingWriteTab: "Écriture",
+    tierEasyLabel: "Facile",
+    tierMediumLabel: "Intermédiaire",
+    tierHardLabel: "Difficile",
+    routingModelCol: "Modèle",
+    routingEffortCol: "Effort de raisonnement",
+    routingResetBtn: "Rétablir les valeurs par défaut",
+    routingSavedMsg: "L’affectation des modèles a été enregistrée.",
+    beeRoutingTitle: "Affectation des modèles de l’API Beeknoee",
+    beeRoutingUseActive: "Utiliser le modèle actif de la carte",
+    beeRoutingNoModelsHint: "Ajoutez un modèle de l’API Beeknoee pour pouvoir l’affecter à un niveau.",
+    codexRoutingHint: "Choisissez un modèle Codex et son effort de raisonnement pour chaque niveau et chaque mode.",
+    beeRoutingHint: "Choisissez un modèle pour chaque niveau et chaque mode, ou utilisez le modèle actif de la carte de l’API Beeknoee.",
+  },
+} as const;
+
+export const UPGRADE8_STRINGS = {
+  en: {
+    swSmartName: 'Smart',
+    swSmartTip: 'Toggle Smart Session-Sticky multi-account routing',
+    swSmartInfo:
+      'Smart multi-account routing.\n' +
+      '• ON: Keeps each conversation pinned to its account for maximum prompt cache, while routing new/parallel chats to the account with the highest remaining quota (protecting weekly limits, using expiring 5h windows, and auto-cooling 429s).\n' +
+      '• OFF: Sticky mode — all chats use the single selected account until failover.',
+  },
+  vi: {
+    swSmartName: 'Thông minh',
+    swSmartTip: 'Bật / tắt điều phối tài khoản Codex thông minh theo phiên',
+    swSmartInfo:
+      'Điều phối nhiều tài khoản Codex thông minh theo phiên.\n' +
+      '• BẬT: Giữ nguyên tài khoản đã ghim trong từng hội thoại để ăn tối đa prompt cache, đồng thời tự chia các phiên mới / chạy song song sang tài khoản còn nhiều quota nhất (bảo vệ hạn mức Tuần, tận dụng cửa sổ 5h sắp hồi, tự tránh tài khoản vừa dính 429).\n' +
+      '• TẮT: Chế độ cố định — dồn mọi hội thoại vào 1 tài khoản đang chọn cho đến khi tự dự phòng.',
+  },
+  zh: {
+    swSmartName: '智能分配',
+    swSmartTip: '开启 / 关闭按会话智能多账号分配',
+    swSmartInfo:
+      '按会话智能多账号路由。\n' +
+      '• 开启：同一会话固定使用已绑定账号以最大化提示词缓存，新会话或并发任务自动分配到剩余配额最多的账号（保护周配额、优先利用即将重置的 5h 窗口，并自动冷却 429 限流账号）。\n' +
+      '• 关闭：固定模式 — 所有会话集中在当前选中的单个账号，直到触发故障转移。',
+  },
+  es: {
+    swSmartName: 'Inteligente',
+    swSmartTip: 'Activar / desactivar el enrutamiento inteligente multicuenta por sesión',
+    swSmartInfo:
+      'Enrutamiento multicuenta inteligente por sesión.\n' +
+      '• ACTIVADO: Mantiene cada conversación fija en su cuenta para aprovechar al máximo la caché de prompts, mientras envía chats nuevos o en paralelo a la cuenta con más cuota disponible (protege el límite semanal y enfría cuentas con 429).\n' +
+      '• DESACTIVADO: Modo fijo — todas las conversaciones usan una sola cuenta seleccionada hasta el cambio automático.',
+  },
+  fr: {
+    swSmartName: 'Intelligent',
+    swSmartTip: 'Activer / désactiver le routage multi-comptes intelligent par session',
+    swSmartInfo:
+      'Routage multi-comptes intelligent par session.\n' +
+      '• ACTIVÉ : Garde chaque conversation épinglée à son compte pour maximiser le cache de prompts, tout en dirigeant les nouveaux chats ou tâches parallèles vers le compte ayant le plus de quota restant (protège la limite hebdomadaire et met en pause les 429).\n' +
+      '• DÉSACTIVÉ : Mode fixe — toutes les conversations utilisent un seul compte sélectionné jusqu’au basculement automatique.',
+  },
+} as const;

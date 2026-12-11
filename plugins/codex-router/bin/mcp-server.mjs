@@ -268,12 +268,27 @@ async function handleCodexDelegate(args) {
     }
   }
 
+  let writeOn = false
+  let hasSessionWriteFlag = false
+  if (sessionInfo.source === 'overwrite' && sessionInfo.id !== 'unknown') {
+    try {
+      writeOn = readFileSync(join(DATA_DIR, 'write-mode', `${sessionInfo.id}.txt`), 'utf8').trim() === 'on'
+      hasSessionWriteFlag = true
+    } catch {}
+  }
+  if (!hasSessionWriteFlag) {
+    try {
+      writeOn = readFileSync(join(DATA_DIR, 'write-mode-default.txt'), 'utf8').trim() === 'on'
+    } catch {}
+  }
+  const modeKey = writeOn ? 'write' : 'read'
   const cfg = readJsonSafe(CONFIG_PATH) || {}
   const beeCfg = readJsonSafe(BEE_API_PATH) || {}
   const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
-  const beeModel = typeof beeCfg.activeModel === 'string' && beeCfg.activeModel.trim()
-    ? beeCfg.activeModel.trim()
-    : (Array.isArray(beeCfg.models) && typeof beeCfg.models[0] === 'string' ? beeCfg.models[0].trim() : '')
+  const routedBeeModel = beeCfg.routing?.[modeKey]?.[tier]
+  const firstModel = Array.isArray(beeCfg.models) ? beeCfg.models[0] : undefined
+  const beeModel = [routedBeeModel, beeCfg.activeModel, firstModel]
+    .find(value => typeof value === 'string' && value.trim())?.trim()
   const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
 
   // The Codex switch only disables Codex CLI; Beeknoee API Primary keeps working independently.
@@ -288,6 +303,7 @@ async function handleCodexDelegate(args) {
     }
   }
 
+  const runId = randomUUID()
   const argv = useBeePrimary
     ? [
         join(HERE, 'bee-delegate.mjs'),
@@ -305,52 +321,36 @@ async function handleCodexDelegate(args) {
         '--task', task,
         '--cd', targetCwd,
         '--ledger', LEDGER_PATH,
+        '--run-id', runId,
       ]
 
-  const model = useBeePrimary
-    ? beeModel
-    : ((typeof cfg[`${tier}_model`] === 'string' && cfg[`${tier}_model`].trim())
-        ? cfg[`${tier}_model`].trim()
-        : '')
+  const target = cfg.routing?.[modeKey]?.[tier]
+  const configured = (field) => [target?.[field], cfg[`${tier}_${field}`]]
+    .find(value => typeof value === 'string' && value.trim() && !/["%&|<>^`\r\n\0]/.test(value))?.trim()
+  const model = useBeePrimary ? beeModel : configured('model') || (writeOn ? DEFAULT_WRITE_MODELS : DEFAULT_MODELS)[tier]
   if (!useBeePrimary) {
-    const effort = cfg[`${tier}_effort`]
-    if (model) argv.push('--model', model)
-    if (typeof effort === 'string' && effort.trim()) argv.push('--effort', effort.trim())
+    const effort = configured('effort') || (writeOn ? 'high' : { easy: 'low', medium: 'medium', hard: 'high' }[tier])
+    argv.push('--model', model, '--effort', effort)
     if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
       argv.push('--reserve', String(cfg.reserve_percent))
     }
   }
 
-  const runId = randomUUID()
-  let writeOn = false
-  let hasSessionWriteFlag = false
-  if (sessionInfo.source === 'overwrite' && /^[\w-]+$/.test(sessionInfo.id)) {
-    try {
-      writeOn = readFileSync(join(DATA_DIR, 'write-mode', `${sessionInfo.id}.txt`), 'utf8').trim() === 'on'
-      hasSessionWriteFlag = true
-    } catch {}
-  }
-  if (!hasSessionWriteFlag) {
-    try {
-      writeOn = readFileSync(join(DATA_DIR, 'write-mode-default.txt'), 'utf8').trim() === 'on'
-    } catch {}
-  }
-  const fallbackModel = (writeOn ? DEFAULT_WRITE_MODELS[tier] : DEFAULT_MODELS[tier]) || 'codex'
-  const displayModel = model || fallbackModel
   updateRunningTasks((list) => [
     ...list,
     {
       id: runId,
       session: sessionInfo.id,
       tier,
-      model: displayModel,
+      model,
       task: task || 'codex_delegate',
+      ...(useBeePrimary ? { account: 'Beeknoee API' } : {}),
       startedAt: Date.now(),
     },
   ])
 
   const t0 = Date.now()
-  logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model: displayModel, writeOn })
+  logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model, writeOn })
   let res
   try {
     res = await runDelegate(argv, prompt, (pid) => {
@@ -364,7 +364,7 @@ async function handleCodexDelegate(args) {
   logActivity('mcp', 'delegate_end', {
     session: shortId(sessionInfo.id),
     tier,
-    model: displayModel,
+    model,
     code: res.code,
     ms: Date.now() - t0,
   })
@@ -445,6 +445,7 @@ const APP_ACTION_TOOL_DEF = {
       apiKey: { type: 'string' },
       mode: { type: 'string' },
       modelId: { type: 'string' },
+      routing: { type: 'object' },
       reservePercent: { type: 'number' },
       runId: { type: 'string' },
       show: { type: 'boolean' },

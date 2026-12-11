@@ -1,6 +1,7 @@
 import type { Lang, WEBVIEW_STRINGS } from '../i18n'
 import type { AddonId, AddonKind, AddonState } from '../addons'
-import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState, BeeTestResult } from '../bee-api'
+import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState as BackendBeeState, BeeTestResult } from '../bee-api'
+import type { BeeModelRouting, CodexModelOption, CodexModelRouting } from '../routing'
 import type {
   AgyBucket,
   AgyLimits,
@@ -25,7 +26,9 @@ export type {
   AgyLimits,
   BeeAccountInfo,
   BeeApiMode,
-  BeeApiPublicState,
+  BeeModelRouting,
+  CodexModelOption,
+  CodexModelRouting,
   BeeTestResult,
   CodexAccountInfo,
   CodexAccountSlot,
@@ -42,15 +45,19 @@ export type {
 export type WebviewStrings = Record<keyof (typeof WEBVIEW_STRINGS)['en'], string>
 export type I18nBundle = Record<Lang, WebviewStrings>
 export type PostMessageFn = (msg: Record<string, unknown>) => void
+export type BeeApiPublicState = Omit<BackendBeeState, 'routing'> & { routing?: BeeModelRouting }
 
 export interface PanelData {
   lang: Lang
   codexStatus: CodexCliStatus
   codexAccount?: CodexAccountInfo
+  codexRouting?: CodexModelRouting
+  codexModels?: CodexModelOption[]
   codexAccounts?: CodexAccountSlot[]
   activeAccountId?: string
   refreshing?: boolean
   offState: OffState
+  accountStrategy?: 'smart' | 'sticky'
   guardOn: boolean
   reservePercent: number
   selectedSessionId: string

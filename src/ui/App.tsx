@@ -6,7 +6,7 @@ import { Header } from './components/Header'
 import { ResetModal } from './components/ResetModal'
 import { RunningCard } from './components/RunningCard'
 import { SessionCard } from './components/SessionCard'
-import { SettingsModal } from './components/SettingsModal'
+import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { SkillsModal } from './components/SkillsModal'
 import { SwitchGrid } from './components/SwitchGrid'
 import { TokenTable } from './components/TokenTable'
@@ -52,6 +52,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
   const [resetConfirmAccountId, setResetConfirmAccountId] = useState('')
   const [optimisticResetAccountId, setOptimisticResetAccountId] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [pendingKey, setPendingKey] = useState('')
   const pendingTimerRef = useRef<number | null>(null)
@@ -158,6 +159,11 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     showCard: true,
   }
 
+  function openSettings(tab: SettingsTab) {
+    setSettingsTab(tab)
+    setSettingsOpen(true)
+  }
+
   return (
     <>
       <TooltipLayer />
@@ -169,7 +175,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         accountCount={rawAccounts.length}
         isPending={isPending}
         onOpenSkills={() => setSkillsOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => openSettings('general')}
         onPost={handlePost}
       />
       {effectiveData.notice && <div class="notice">{effectiveData.notice}</div>}
@@ -216,7 +222,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
           t={t}
           isVi={isVi}
           isPending={isPending}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => openSettings('bee')}
           onPost={handlePost}
         />
       )}
@@ -226,6 +232,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
       <RunningCard
         running={Array.isArray(effectiveData.running) ? effectiveData.running : []}
         sessions={Array.isArray(effectiveData.sessions) ? effectiveData.sessions : []}
+        codexAccounts={rawAccounts}
         t={t}
         isPending={isPending}
         onPost={handlePost}
@@ -243,6 +250,11 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
 
       {settingsOpen && (
         <SettingsModal
+          initialTab={settingsTab}
+          codexRouting={effectiveData.codexRouting}
+          codexModels={effectiveData.codexModels}
+          codexRoutingPending={isPending('saveCodexRouting') || isPending('resetCodexRouting')}
+          beeRoutingPending={isPending('saveBeeRouting') || isPending('resetBeeRouting')}
           bee={beeState}
           lang={lang}
           t={t}
