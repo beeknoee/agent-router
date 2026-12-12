@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'preact/hooks'
 import { SpinnerIcon } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { fmtNum } from '../utils'
@@ -6,11 +7,21 @@ interface TokenTableProps {
   data: PanelData
   t: WebviewStrings
   isVi: boolean
+  minimalMode?: boolean
   isPending: (key: string) => boolean
   onPost: PostMessageFn
 }
 
-export function TokenTable({ data, t, isVi, isPending, onPost }: TokenTableProps) {
+export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: TokenTableProps) {
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (minimalMode) setExpanded(false)
+  }, [minimalMode])
+
+  const toggleTip = isVi
+    ? (expanded ? 'Bấm để thu gọn' : 'Bấm để xem chi tiết từng model')
+    : (expanded ? 'Click to collapse' : 'Click to show per-model breakdown')
+  const toggleExpanded = () => setExpanded(v => !v)
   const tokenFormulaTip = isVi
     ? 'Vào: tổng token đầu vào (gồm cache)\nCache: token đọc từ bộ nhớ đệm\nRa: token đầu ra\nSuy: token suy luận (reasoning)'
     : 'In: total input tokens (including cached)\nCache: cached input tokens\nOut: output tokens\nReas.: reasoning tokens'
@@ -39,7 +50,7 @@ export function TokenTable({ data, t, isVi, isPending, onPost }: TokenTableProps
   const allTabPending = isPending('setScope:all')
 
   return (
-    <div class="section">
+    <div class={minimalMode ? 'section is-minimal-token' : 'section'}>
       <div class="section-title">
         <span class="title-left">
           <span>{t.sectionTokens}</span>
@@ -91,7 +102,7 @@ export function TokenTable({ data, t, isVi, isPending, onPost }: TokenTableProps
             </tr>
           </thead>
           <tbody>
-            {data.ledger.rows.map((r) => {
+            {(!minimalMode || expanded) && data.ledger.rows.map((r) => {
               const vIn = typeof r.input === 'number' ? r.input : r.fresh || 0
               const vOut = typeof r.output === 'number' ? r.output : 0
               const vReas = typeof r.reasoning === 'number' ? r.reasoning : 0
@@ -106,8 +117,24 @@ export function TokenTable({ data, t, isVi, isPending, onPost }: TokenTableProps
                 </tr>
               )
             })}
-            <tr class="total">
-              <td>{t.rowTotal}</td>
+            <tr
+              class={minimalMode ? 'total-row token-total-toggle' : 'total'}
+              role={minimalMode ? 'button' : undefined}
+              tabIndex={minimalMode ? 0 : undefined}
+              aria-expanded={minimalMode ? expanded : undefined}
+              data-tip={minimalMode ? toggleTip : undefined}
+              onClick={minimalMode ? toggleExpanded : undefined}
+              onKeyDown={minimalMode ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  if (!event.repeat) toggleExpanded()
+                }
+              } : undefined}
+            >
+              <td>
+                {t.rowTotal}
+                {minimalMode && <> ({data.ledger.rows.length}) <span class="token-total-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span></>}
+              </td>
               <td>{fmtNum(totIn)}</td>
               <td>{fmtNum(data.ledger.totalCached)}</td>
               <td>{fmtNum(totOut)}</td>

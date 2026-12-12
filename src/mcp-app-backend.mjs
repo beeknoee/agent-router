@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { HOST_STRINGS, isSupportedLang } from './i18n.ts'
+import { HOST_STRINGS, WEBVIEW_STRINGS, isSupportedLang } from './i18n.ts'
+import {
+  addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
+  readClaudeSessionAccountId, removeClaudeAccount, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
+  setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
+} from './claude-cli.ts'
 import { readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons.ts'
 import {
   readCodexModelCatalog, readCodexModelRouting, resetCodexModelRouting, saveCodexModelRouting,
@@ -55,7 +60,9 @@ function preferences() {
     : {}
   return {
     lang: isSupportedLang(prefs.lang) ? prefs.lang : 'en',
+    minimalMode: prefs.minimalMode === true,
     codexCompact: prefs.codexCompact === true,
+    claudeCompact: prefs.claudeCompact === true,
     codexCompactMap,
     agyCompact: prefs.agyCompact === true,
   }
@@ -110,6 +117,7 @@ function metrics(lang, refresh) {
       checkAntigravityLimits(lang),
       fetchBeeAccountInfo(beeCfg),
       readAllAddonsStatus(),
+      probeAllClaudeAccounts(),
     ]).finally(() => { probing = false })
   }
   return probe
@@ -121,14 +129,27 @@ function findAccountHome(accountId) {
   return { id: found?.id || 'default', label: found?.label || 'TK 1', codexHome: found?.codexHome || undefined }
 }
 
+function activeClaudeAccountId(store, strategy, sessionId) {
+  const pin = strategy === 'smart' && sessionId ? readClaudeSessionAccountId(sessionId) : ''
+  return store.accounts.find(account => account.id === pin && !account.locked)?.id ?? store.activeId
+}
+
 export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {}) {
-  const [accountsProbe, agyLimits, beeAccount, addons] = await metrics(preferences().lang, refresh)
+  const [accountsProbe, agyLimits, beeAccount, addons, claudeProbe] = await metrics(preferences().lang, refresh)
   const prefs = preferences()
   const { sessions, activeId } = sessionsAndSelection(sessionId)
   const reserve = reservePercent()
   const beeCfg = readBeeApiConfig()
   const liveStore = readCodexAccountsStore()
   const accountStrategy = readAccountStrategy()
+  const claudeStore = readClaudeAccountsStore()
+  const claudeId = activeClaudeAccountId(claudeStore, accountStrategy, activeId)
+  const slots = claudeStore.accounts.map(account => {
+    const probe = claudeProbe.slots.find(slot => slot.id === account.id)
+    return { ...account, status: probe?.status ?? 'unknown', account: probe?.account, limits: probe?.limits,
+      isDefault: account.id === 'default', isActive: account.id === claudeId && !account.locked, locked: !!account.locked }
+  })
+  const activeProbe = slots.find(slot => slot.id === claudeId)
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]))
   const sessionPinnedId = accountStrategy === 'smart' && activeId ? readSessionAccountId(activeId) : ''
   const effectiveActiveAccountId = (sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId))
@@ -148,6 +169,7 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   return {
     ...prefs, sessions, selectedSessionId: activeId, tokenScope,
     codexStatus, codexLimits, agyLimits, codexAccount,
+    claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
     codexAccounts, activeAccountId: effectiveActiveAccountId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
@@ -255,8 +277,11 @@ export async function handleAppAction(args) {
       }
       break
     }
+    case 'setMinimalMode':
+      savePreference('minimalMode', Boolean(args.enabled))
+      break
     case 'setCompact':
-      if (!['codex', 'agy'].includes(args.card) || typeof args.compact !== 'boolean') throw new Error('Invalid card preference')
+      if (!['codex', 'agy', 'claude'].includes(args.card) || typeof args.compact !== 'boolean') throw new Error('Invalid card preference')
       if (args.card === 'codex' && typeof args.accountId === 'string' && args.accountId) {
         const curMap = { ...preferences().codexCompactMap, [args.accountId]: args.compact }
         savePreference('codexCompactMap', curMap)
@@ -297,9 +322,11 @@ export async function handleAppAction(args) {
       if (targetId) {
         const res = setActiveCodexAccount(targetId)
         if (res.ok) {
+          setActiveCliProvider('codex')
           const sid = reqSessionId || selectedSessionId
           if (readAccountStrategy() === 'smart' && sid) {
             pinSessionAccount(sid, targetId)
+            pinSessionProvider(sid, 'codex')
           }
           const picked = res.store.accounts.find((a) => a.id === targetId)
           showNotice(lang === 'vi' ? `Đang dùng ${picked?.label || targetId} cho request Codex tiếp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`)
@@ -421,6 +448,65 @@ export async function handleAppAction(args) {
     }
     case 'setBeeShowCard':
       setBeeShowCard(Boolean(args.show))
+      break
+    case 'addClaudeAccount': {
+      if (addClaudeAccount().ok) {
+        if (probing) await probe
+        expiresAt = 0
+      } else showNotice('Maximum number of Claude accounts reached.')
+      break
+    }
+    case 'removeClaudeAccount':
+      removeClaudeAccount(args.accountId)
+      break
+    case 'selectClaudeAccount': {
+      const result = setActiveClaudeAccount(args.accountId)
+      if (result.ok) {
+        setActiveCliProvider('claude')
+        const sid = reqSessionId || selectedSessionId
+        if (readAccountStrategy() === 'smart' && sid) {
+          pinClaudeSessionAccount(sid, args.accountId)
+          pinSessionProvider(sid, 'claude')
+        }
+      }
+      break
+    }
+    case 'toggleClaudeAccountLock':
+      toggleClaudeAccountLock(args.accountId)
+      break
+    case 'claudeLogin':
+    case 'claudeLogout': {
+      const store = readClaudeAccountsStore()
+      const id = args.accountId ?? activeClaudeAccountId(store, readAccountStrategy(), sessionsAndSelection(reqSessionId).activeId)
+      const account = store.accounts.find(a => a.id === id)
+      if (!account) {
+        showNotice('Claude account not found.')
+        break
+      }
+      const result = await (action === 'claudeLogin' ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir))
+      if (action === 'claudeLogout' && result.ok) {
+        if (probing) await probe
+        expiresAt = 0
+      }
+      const snapshot = await buildPanelSnapshot({ sessionId: reqSessionId })
+      showNotice(result.message)
+      return { ...snapshot, notice: result.message }
+    }
+    case 'setClaudeCliMode':
+      if (args.mode === 'off' || args.mode === 'on' || args.mode === 'fallback' || args.mode === 'primary') setClaudeCliMode(args.mode)
+      break
+    case 'setClaudeShowCard':
+      if (typeof args.show === 'boolean') setClaudeShowCard(args.show)
+      break
+    case 'saveClaudeRouting':
+      if (args.routing && typeof args.routing === 'object' && !Array.isArray(args.routing)) {
+        saveClaudeModelRouting(args.routing)
+        showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+      }
+      break
+    case 'resetClaudeRouting':
+      resetClaudeModelRouting()
+      showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
       break
     case 'saveCodexRouting':
       if (args.routing && typeof args.routing === 'object') {

@@ -1,15 +1,21 @@
-import { PinIcon, SpinnerIcon } from '../icons'
+import { ClaudeLogo, CodexLogoIcon, PinIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
 
 interface SwitchGridProps {
   data: PanelData
   t: WebviewStrings
   isVi: boolean
+  codexAccountCount: number
+  claudeAccountCount: number
+  onOpenSettings: () => void
   isPending: (key: string) => boolean
   onPost: PostMessageFn
+  onOpenInstallGuide?: () => void
 }
 
-export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps) {
+export function SwitchGrid({
+  data, t, isVi, codexAccountCount, claudeAccountCount, onOpenSettings, isPending, onPost, onOpenInstallGuide,
+}: SwitchGridProps) {
   const isOff = data.offState !== 'enabled'
   const isAuto = data.offState === 'auto'
   const beePrimary = Boolean(
@@ -22,8 +28,8 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
   const hasSession = Boolean(data.selectedSessionId)
 
   const swOffInfo = isVi
-    ? 'Công tắc riêng cho Codex CLI.\n• BẬT: Cho phép giao việc đọc, phân tích, viết/sửa code sang Codex CLI để tiết kiệm quota Antigravity.\n• TẮT: Chặn Codex CLI ở mọi hội thoại. Nếu Beeknoee API đang ở chế độ Ưu tiên thì vẫn chạy bình thường.'
-    : 'Toggle for Codex CLI only.\n• ON: Allows delegating reading, analysis, and coding tasks to Codex CLI to save Antigravity quota.\n• OFF: Disables Codex CLI across all conversations. Beeknoee API in Primary mode still runs normally.'
+    ? 'Áp dụng cho Codex CLI và Claude CLI trong mọi hội thoại. Beeknoee API ở chế độ Ưu tiên vẫn hoạt động khi tắt.'
+    : 'Controls Codex CLI and Claude CLI across all conversations. Beeknoee API in Primary mode stays available when switched off.'
 
   const swPriorityInfo = isVi
     ? `Áp dụng riêng cho hội thoại đang chọn (${hasSession ? (data.priorityInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• BẬT: Agent sẽ chủ động đẩy hầu hết việc tốn token (kể cả việc khó) sang Codex làm trước.\n• Nút "Mặc định": Tự động bật sẵn cho mọi hội thoại mới mở.`
@@ -50,10 +56,16 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
   const priorityPending = isPending('togglePriority')
   const writeDefaultPending = isPending('toggleWriteDefault')
   const writePending = isPending('toggleWrite')
+  const addCodexPending = isPending('addCodexAccount')
+  const addClaudePending = isPending('addClaudeAccount')
+  const addCodexTip = isVi
+    ? 'Thêm tài khoản / workspace Codex mới (tự chuyển khi hết quota)'
+    : 'Add another Codex account / workspace (auto-failover)'
+  const addClaudeTip = isVi ? 'Thêm tài khoản Claude' : 'Add Claude account'
 
   const codexToggleText = isOff ? (isAuto ? t.badgeAuto : t.badgeOff) : t.badgeOn
   const codexToggleCls = isOff ? ' is-off' : ' is-on'
-  const codexToggleTip = `${isVi ? 'Bấm để ' + (isOff ? 'bật' : 'tắt') + ' Codex CLI' : 'Click to turn Codex CLI ' + (isOff ? 'ON' : 'OFF')}\n${swOffInfo}`
+  const codexToggleTip = `${codexToggleText} → ${isOff ? t.badgeOn : t.badgeOff}\n${swOffInfo}`
 
   return (
     <div class="section">
@@ -61,7 +73,30 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
         <span class="title-left">
           <span>{t.sectionSwitches}</span>
         </span>
-        <span class="title-right">
+        <span class="title-right ctrl-title-actions">
+          {data.codexStatus !== 'missing' && codexAccountCount < 10 && (
+            <button type="button" class="ctrl-add-btn"
+              disabled={data.authBusy !== 'idle' || addCodexPending}
+              data-tip={addCodexTip} aria-label={addCodexTip}
+              onClick={() => onPost({ type: 'addCodexAccount' })}>
+              {addCodexPending ? <SpinnerIcon /> : (
+                <><CodexLogoIcon /><span class="ctrl-add-plus" aria-hidden="true">+</span></>
+              )}
+            </button>
+          )}
+          {data.claudeCli?.status !== 'missing' && claudeAccountCount < 10 && (
+            <button type="button" class="ctrl-add-btn is-claude" disabled={addClaudePending}
+              data-tip={addClaudeTip} aria-label={addClaudeTip}
+              onClick={() => onPost({ type: 'addClaudeAccount' })}>
+              {addClaudePending ? <SpinnerIcon /> : (
+                <><ClaudeLogo /><span class="ctrl-add-plus" aria-hidden="true">+</span></>
+              )}
+            </button>
+          )}
+          <button type="button" class="ctrl-icon-btn" data-tip={t.settingsTip}
+            aria-label={t.settingsTip} onClick={onOpenSettings}>
+            <SettingsIcon />
+          </button>
           <button
             type="button"
             class={`bee-mode-text codex-off-text${codexToggleCls}${offPending ? ' is-pending' : ''}`}
@@ -164,7 +199,12 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
       </div>
 
       {data.codexStatus === 'missing' && (
-        <div class="alert err" dangerouslySetInnerHTML={{ __html: t.alertMissingHtml }} />
+        <div class="alert err alert-action-row">
+          <span dangerouslySetInnerHTML={{ __html: t.alertMissingHtml }} />
+          <button type="button" class="btn alert-guide-btn" onClick={() => onOpenInstallGuide?.()}>
+            {t.installGuideBtn}
+          </button>
+        </div>
       )}
       {data.codexStatus === 'login' && (
         <div class="alert" dangerouslySetInnerHTML={{ __html: t.alertLoginHtml }} />

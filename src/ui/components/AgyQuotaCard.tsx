@@ -18,11 +18,24 @@ interface AgyQuotaCardProps {
   agyLogo: string
   now: number
   isCompact: boolean
+  minimalMode?: boolean
   isPending: (key: string) => boolean
   onPost: PostMessageFn
 }
 
-export function AgyQuotaCard({ data, t, agyLogo, now, isCompact, isPending, onPost }: AgyQuotaCardProps) {
+export function QuotaRingItem({ pct, label, tip }: { pct: number; label: string; tip: string }) {
+  return (
+    <span class="agy-ring-item" data-tip={tip}>
+      <QuotaRing pct={pct} tone={barClass(pct)} size={15} />
+      <span class="agy-ring-meta">
+        <span class="agy-ring-pct">{pct}%</span>
+        <span class="agy-ring-lbl">{label}</span>
+      </span>
+    </span>
+  )
+}
+
+export function AgyQuotaCard({ data, t, agyLogo, now, isCompact, minimalMode, isPending, onPost }: AgyQuotaCardProps) {
   const buckets = data.agyLimits && Array.isArray(data.agyLimits.buckets) ? data.agyLimits.buckets : []
   const agyMinPct = buckets.length > 0 ? Math.min(...buckets.map((b) => b.remainingPct)) : null
   const agyQuotaCls =
@@ -33,6 +46,7 @@ export function AgyQuotaCard({ data, t, agyLogo, now, isCompact, isPending, onPo
       : t.agyQuotaTip
   const agyTimeStr = data.agyLimits && data.agyLimits.at ? hhmm(data.agyLimits.at) : ''
   const compactPending = isPending('setCompact:agy')
+  const updatedTip = minimalMode && agyTimeStr ? `\n${t.updatedAtTip}${agyTimeStr}` : ''
 
   const grouped: Array<[string, AgyBucket[]]> = []
   const groupIndex = new Map<string, number>()
@@ -48,60 +62,62 @@ export function AgyQuotaCard({ data, t, agyLogo, now, isCompact, isPending, onPo
     }
   }
 
-  return (
-    <div class="section">
-      <div class="section-title">
-        <span class="title-left">
-          <span class={`quota-label${agyQuotaCls}`} data-tip={agyQuotaTip}>Quota</span>{' '}
-          <img class="brand-logo" src={agyLogo} alt="Antigravity" data-tip="Antigravity" />
-        </span>
-        <span class="title-right">
-          {agyTimeStr && (
-            <span class="title-meta" data-tip={`${t.updatedAtTip}${agyTimeStr}`}>
-              <ClockIcon />
-              {agyTimeStr}
+  const compactRings = (minimalMode || isCompact) && buckets.length > 0 && (
+    <div class={minimalMode ? 'agy-compact-line minimal-rings' : 'agy-compact-line'}>
+      {grouped.map(([groupName, list], idx) => (
+        <Fragment key={groupName}>
+          {idx > 0 && <span class="agy-compact-divider" aria-hidden="true" />}
+          <div class="agy-compact-group">
+            <span class="agy-compact-name" data-tip={groupName}>
+              {shortGroupLabel(groupName)}
             </span>
-          )}
-          <button
-            type="button"
-            class={`collapse-btn${compactPending ? ' is-pending' : ''}`}
-            disabled={compactPending}
-            data-tip={isCompact ? t.expandTip : t.compactTip}
-            onClick={() => onPost({ type: 'setCompact', card: 'agy', compact: !isCompact })}
-          >
-            {compactPending ? <SpinnerIcon /> : isCompact ? '▾' : '▴'}
-          </button>
+            {list.map((b) => {
+              const tip = `${groupName} · ${b.label}: ${leftText(b.remainingPct, t)} · ${resetLabel(b.resetsAt, now, t)}`
+              return (
+                <QuotaRingItem
+                  key={b.id || b.label}
+                  pct={b.remainingPct}
+                  label={shortWinLabel(b.label, t)}
+                  tip={tip + updatedTip}
+                />
+              )
+            })}
+          </div>
+        </Fragment>
+      ))}
+    </div>
+  )
+
+  return (
+    <div class={minimalMode ? 'section is-minimal' : 'section'}>
+      <div class={minimalMode ? 'section-title minimal-quota-row' : 'section-title'}>
+        <span class="title-left">
+          {!minimalMode && <span class={`quota-label${agyQuotaCls}`} data-tip={agyQuotaTip}>Antigravity</span>}
+          <img class="brand-logo" src={agyLogo} alt="Antigravity" data-tip={minimalMode ? agyQuotaTip : 'Antigravity'} />
         </span>
+        {minimalMode ? compactRings : (
+          <span class="title-right">
+            {agyTimeStr && (
+              <span class="title-meta" data-tip={`${t.updatedAtTip}${agyTimeStr}`}>
+                <ClockIcon />
+              </span>
+            )}
+            <button
+              type="button"
+              class={`collapse-btn${compactPending ? ' is-pending' : ''}`}
+              disabled={compactPending}
+              data-tip={isCompact ? t.expandTip : t.compactTip}
+              onClick={() => onPost({ type: 'setCompact', card: 'agy', compact: !isCompact })}
+            >
+              {compactPending ? <SpinnerIcon /> : isCompact ? '▾' : '▴'}
+            </button>
+          </span>
+        )}
       </div>
 
       {buckets.length === 0 ? (
         <div class="muted">{data.agyLimits?.error || t.agyNoData}</div>
-      ) : isCompact ? (
-        <div class="agy-compact-line">
-          {grouped.map(([groupName, list], idx) => (
-            <Fragment key={groupName}>
-              {idx > 0 && <span class="agy-compact-divider" aria-hidden="true" />}
-              <div class="agy-compact-group">
-                <span class="agy-compact-name" data-tip={groupName}>
-                  {shortGroupLabel(groupName)}
-                </span>
-                {list.map((b) => {
-                  const tip = `${groupName} · ${b.label}: ${leftText(b.remainingPct, t)} · ${resetLabel(b.resetsAt, now, t)}`
-                  return (
-                    <span key={b.id || b.label} class="agy-ring-chip" data-tip={tip}>
-                      <QuotaRing pct={b.remainingPct} tone={barClass(b.remainingPct)} size={15} />
-                      <span class="agy-ring-meta">
-                        <span class="agy-ring-pct">{b.remainingPct}%</span>
-                        <span class="agy-ring-win">{shortWinLabel(b.label, t)}</span>
-                      </span>
-                    </span>
-                  )
-                })}
-              </div>
-            </Fragment>
-          ))}
-        </div>
-      ) : (
+      ) : minimalMode ? null : isCompact ? compactRings : (
         grouped.map(([groupName, list]) => (
           <div key={groupName}>
             <div class="group-label">{groupName}</div>

@@ -14,6 +14,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runCliFallback, updateRouterJson } from './claude-delegate.mjs'
 
 const TIERS = {
   easy: { model: 'gpt-6.1-terra', effort: 'low' },
@@ -30,8 +31,9 @@ const WRITE_TIERS = {
 }
 
 const args = {}
-for (let i = 2; i < process.argv.length; i += 2) {
-  args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1] ?? ''
+for (let i = 2; i < process.argv.length; i++) {
+  const key = process.argv[i].replace(/^--/, '')
+  args[key] = key === 'no-cross-fallback' ? true : process.argv[++i] ?? ''
 }
 const tier = Object.hasOwn(TIERS, args.tier) ? args.tier : 'medium'
 const cd = args.cd || process.cwd()
@@ -225,77 +227,21 @@ function updateSessionAccounts(update, fallbackValue) {
 }
 
 const here = dirname(fileURLToPath(import.meta.url))
-const beeApiPath = join(dirname(ledger), 'bee-api.json')
 const runningPath = join(dirname(ledger), 'running.json')
 const runId = args['run-id'] || ''
 
 function setRunningAccount(label) {
   if (!runId || !label) return
   try {
-    const list = JSON.parse(readFileSync(runningPath, 'utf8'))
-    if (!Array.isArray(list)) return
-    let changed = false
-    const next = list.map((item) => {
-      if (item && item.id === runId && item.account !== label) {
-        changed = true
-        return { ...item, account: label }
-      }
-      return item
-    })
-    if (changed) writeFileSync(runningPath, JSON.stringify(next), 'utf8')
+    updateRouterJson(runningPath, [], list =>
+      list.map(item => item?.id === runId ? { ...item, startingProvider: undefined, account: label } : item))
   } catch {
     // non-fatal
   }
 }
 
-function readBeeFallbackConfig(writeOn, tier) {
-  try {
-    const parsed = JSON.parse(readFileSync(beeApiPath, 'utf8'))
-    if (parsed?.mode !== 'fallback') return null
-    const apiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : ''
-    const routed = parsed.routing?.[writeOn ? 'write' : 'read']?.[tier]
-    const firstModel = Array.isArray(parsed.models) ? parsed.models[0] : undefined
-    const modelId = [routed, parsed.activeModel, firstModel]
-      .find(value => typeof value === 'string' && value.trim())?.trim()
-    if (!apiKey || !modelId) return null
-    return { modelId }
-  } catch {
-    return null
-  }
-}
-
-function runBeeFallback(reasonLabel) {
-  const bee = readBeeFallbackConfig(writeOn, tier)
-  if (!bee) return null
-  const beeScript = join(here, 'bee-delegate.mjs')
-  if (!existsSync(beeScript)) return null
-  setRunningAccount('Beeknoee API')
-  return new Promise((resolve) => {
-    const beeArgv = [
-      beeScript,
-      '--tier', tier,
-      '--session', session,
-      '--task', args.task || '',
-      '--cd', cd,
-      '--ledger', ledger,
-      '--model', bee.modelId,
-    ]
-    const child = spawn(process.execPath, beeArgv, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
-    let out = ''
-    let errText = ''
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdin.on('error', () => {})
-    child.stdout.on('data', (c) => { out += c })
-    child.stderr.on('data', (c) => { errText += c })
-    child.stdin.end(prompt)
-    child.on('error', (e) => resolve({ code: 1, out: '', errText: e.message }))
-    child.on('close', (code) => {
-      if (out) process.stdout.write(`[fallback -> Bee Platform API (${reasonLabel})]\n${out}`)
-      if (errText) process.stderr.write(errText)
-      resolve({ code: code ?? 1 })
-    })
-  })
+function runFallback(reason) {
+  return runCliFallback('codex', { ...args, tier, session, cd, ledger }, prompt, writeOn, reason)
 }
 
 const accountsStore = readAccountsStore()
@@ -305,8 +251,8 @@ const orderedAccounts = [
 ]
 const unlockedAccounts = orderedAccounts.filter((a) => !a.locked)
 if (unlockedAccounts.length === 0) {
-  const fb = await runBeeFallback('all Codex accounts locked')
-  if (fb) process.exit(fb.code)
+  const fb = await runFallback('all Codex accounts locked')
+  if (fb !== null) process.exit(fb)
   console.log('[codex is paused: all Codex accounts are currently locked by the user. Nothing was sent to Codex. Unlock an account in Codex Router to resume.]')
   process.exit(0)
 }
@@ -316,7 +262,8 @@ const candidatePool = signedInAccounts.length > 0 ? signedInAccounts : [unlocked
 // Keep a reserve of the 5 hour limit for the user's own use: when an account's 5h window
 // has this many percent or less left, automatically failover to the next signed-in account.
 // Only pause if EVERY signed-in account is at or below the reserve.
-const reserve = args.reserve !== undefined && args.reserve !== '' && Number.isFinite(Number(args.reserve)) ? Number(args.reserve) : 30
+const configuredReserve = args.reserve ?? ledgerConfig.reserve_percent
+const reserve = configuredReserve != null && configuredReserve !== '' && Number.isFinite(Number(configuredReserve)) ? Number(configuredReserve) : 30
 let guardOff = false
 try { guardOff = readFileSync(join(dirname(ledger), 'codex-guard.txt'), 'utf8').trim() === 'off' } catch {}
 const limitsById = new Map()
@@ -347,8 +294,8 @@ if (reserve > 0 && !guardOff) {
     return true
   })
   if (eligibleAccounts.length === 0) {
-    const fb = await runBeeFallback(`Codex 5h quota <= ${reserve}%`)
-    if (fb) process.exit(fb.code)
+    const fb = await runFallback(`Codex 5h quota <= ${reserve}%`)
+    if (fb !== null) process.exit(fb)
     const m = Math.max(1, Math.round((earliestReset - Date.now()) / 60000))
     const accMsg = candidatePool.length > 1 ? `all ${candidatePool.length} Codex accounts have` : 'its 5-hour limit has'
     const resume = earliestReset ? `It starts again in about ${Math.floor(m / 60)}h ${m % 60}m.` : 'The reset time is unknown.'
@@ -387,13 +334,13 @@ const isWin = process.platform === 'win32'
 // those characters in the values that reach the command line; spaces are quoted.
 if (isWin) {
   for (const v of [model, effort, cd, sandbox]) {
-    if (/["%&|<>^`]/.test(v)) {
+    if (/["%&|<>^`!\r\n\0]/.test(v)) {
       console.error(`codex-delegate: refusing an argument with shell metacharacters on Windows: ${v}`)
       process.exit(2)
     }
   }
 }
-const q = a => (isWin && /\s/.test(a) ? `"${a}"` : a)
+const q = a => (isWin && /[\s()]/.test(a) ? `"${a}"` : a)
 const argv = [
   'exec', '-m', model, '-c', `model_reasoning_effort=${effort}`,
   '-s', sandbox, '-C', cd, '--skip-git-repo-check', '--json', '-',
@@ -458,6 +405,10 @@ function runOnceOnAccount(acc) {
       parseEvent(carry)
       failed ||= code !== 0
       const errText = err.toString('utf8').trim()
+      if (isWin && failed && (code === 9009 || /'codex' is not recognized/i.test(errText))) {
+        resolve({ spawnErr: errText || 'command not found', failed: true })
+        return
+      }
       resolve({ acc, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText, failed })
     })
   })
@@ -490,8 +441,8 @@ for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
     })
   }
   if (res.spawnErr) {
-    const fb = await runBeeFallback('Codex CLI unavailable')
-    if (fb) process.exit(fb.code)
+    const fb = await runFallback('Codex CLI unavailable')
+    if (fb !== null) process.exit(fb)
     console.error(`codex-delegate: cannot start codex (${res.spawnErr}). Install it and sign in first.`)
     process.exit(127)
   }
@@ -500,8 +451,8 @@ for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
   // Failover automatically to the next eligible account if this account hit a rate/quota limit
   if (rateLimited) {
     if (idx + 1 < eligibleAccounts.length) continue
-    const fb = await runBeeFallback('Codex rate/quota limit reached')
-    if (fb) process.exit(fb.code)
+    const fb = await runFallback('Codex rate/quota limit reached')
+    if (fb !== null) process.exit(fb)
   }
   break
 }

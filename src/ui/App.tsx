@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import type { ClaudeAccountSlot, ClaudeCliPublicState } from '../claude-cli'
 import { AgyQuotaCard } from './components/AgyQuotaCard'
 import { BeePlatformCard } from './components/BeePlatformCard'
+import { ClaudeQuotaCard } from './components/ClaudeQuotaCard'
 import { CodexQuotaCard } from './components/CodexQuotaCard'
 import { Header } from './components/Header'
+import { InstallGuideModal } from './components/InstallGuideModal'
 import { ResetModal } from './components/ResetModal'
 import { RunningCard } from './components/RunningCard'
 import { SessionCard } from './components/SessionCard'
@@ -53,6 +56,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
   const [optimisticResetAccountId, setOptimisticResetAccountId] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+  const [installGuideTab, setInstallGuideTab] = useState<'codex' | 'claude' | null>(null)
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [pendingKey, setPendingKey] = useState('')
   const pendingTimerRef = useRef<number | null>(null)
@@ -159,29 +163,38 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     showCard: true,
   }
 
+  const claudeState: ClaudeCliPublicState = effectiveData.claudeCli ?? {
+    mode: 'off',
+    status: 'unknown',
+    showCard: true,
+    routing: {
+      read: {
+        easy: { model: 'haiku', effort: 'low' },
+        medium: { model: 'claude-sonnet-5', effort: 'medium' },
+        hard: { model: 'claude-opus-5', effort: 'high' },
+      },
+      write: {
+        easy: { model: 'claude-sonnet-5', effort: 'high' },
+        medium: { model: 'claude-sonnet-5', effort: 'high' },
+        hard: { model: 'claude-opus-5', effort: 'high' },
+      },
+    },
+  }
+
+  const claudeAccounts: ClaudeAccountSlot[] = Array.isArray(claudeState.accounts) && claudeState.accounts.length
+    ? claudeState.accounts
+    : [{
+        id: 'default', label: '#1', configDir: '', isDefault: true, isActive: true, locked: false,
+        status: claudeState.status, account: claudeState.account, limits: claudeState.limits,
+      }]
+
   function openSettings(tab: SettingsTab) {
     setSettingsTab(tab)
     setSettingsOpen(true)
   }
 
-  return (
+  const quotaCards = (
     <>
-      <TooltipLayer />
-      <Header
-        data={effectiveData}
-        lang={lang}
-        t={t}
-        isVi={isVi}
-        accountCount={rawAccounts.length}
-        isPending={isPending}
-        onOpenSkills={() => setSkillsOpen(true)}
-        onOpenSettings={() => openSettings('general')}
-        onPost={handlePost}
-      />
-      {effectiveData.notice && <div class="notice">{effectiveData.notice}</div>}
-      <SessionCard data={effectiveData} t={t} isPending={isPending} onPost={handlePost} />
-      <SwitchGrid data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost} />
-
       {rawAccounts.map((slot, slotIdx) => {
         const slotCompact = Object.prototype.hasOwnProperty.call(codexCompactMap, slot.id)
           ? Boolean(codexCompactMap[slot.id])
@@ -198,6 +211,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
             codexLogo={codexLogo}
             now={now}
             isCompact={slotCompact}
+            minimalMode={Boolean(effectiveData.minimalMode)}
             warnThreshold={codexWarnThreshold}
             isPending={isPending}
             onPost={handlePost}
@@ -206,12 +220,52 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         )
       })}
 
+      {claudeState.showCard !== false && claudeAccounts.map((slot, slotIdx) => (
+        <ClaudeQuotaCard
+          key={slot.id}
+          slot={slot}
+          slotIdx={slotIdx}
+          hasMulti={claudeAccounts.length > 1}
+          t={t}
+          isVi={isVi}
+          now={now}
+          isCompact={Boolean(effectiveData.claudeCompact)}
+          minimalMode={Boolean(effectiveData.minimalMode)}
+          warnThreshold={codexWarnThreshold}
+          isPending={isPending}
+          onOpenSettings={() => openSettings('claude')}
+          onOpenInstallGuide={() => setInstallGuideTab('claude')}
+          onPost={handlePost}
+        />
+      ))}
+    </>
+  )
+
+  return (
+    <>
+      <TooltipLayer />
+      <Header
+        data={effectiveData}
+        t={t}
+        onOpenSkills={() => setSkillsOpen(true)}
+        onPost={handlePost}
+      />
+      {effectiveData.notice && <div class="notice">{effectiveData.notice}</div>}
+      <SessionCard data={effectiveData} t={t} isPending={isPending} onPost={handlePost} />
+      <SwitchGrid data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost}
+        codexAccountCount={rawAccounts.length} claudeAccountCount={claudeAccounts.length}
+        onOpenSettings={() => openSettings('general')}
+        onOpenInstallGuide={() => setInstallGuideTab('codex')} />
+
+      {effectiveData.minimalMode ? <div class="minimal-quota-grid">{quotaCards}</div> : quotaCards}
+
       <AgyQuotaCard
         data={effectiveData}
         t={t}
         agyLogo={agyLogo}
         now={now}
         isCompact={Boolean(effectiveData.agyCompact)}
+        minimalMode={Boolean(effectiveData.minimalMode)}
         isPending={isPending}
         onPost={handlePost}
       />
@@ -227,7 +281,14 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         />
       )}
 
-      <TokenTable data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost} />
+      <TokenTable
+        data={effectiveData}
+        t={t}
+        isVi={isVi}
+        minimalMode={Boolean(effectiveData.minimalMode)}
+        isPending={isPending}
+        onPost={handlePost}
+      />
 
       <RunningCard
         running={Array.isArray(effectiveData.running) ? effectiveData.running : []}
@@ -257,6 +318,9 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
           beeRoutingPending={isPending('saveBeeRouting') || isPending('resetBeeRouting')}
           bee={beeState}
           lang={lang}
+          claude={claudeState}
+          showClaudeCardPending={isPending('setClaudeShowCard')}
+          claudeRoutingPending={isPending('saveClaudeRouting') || isPending('resetClaudeRouting')}
           t={t}
           reservePercent={effectiveData.reservePercent}
           testResult={effectiveData.beeTestResult}
@@ -270,6 +334,11 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
           onClose={() => setSettingsOpen(false)}
           onPost={handlePost}
         />
+      )}
+
+      {installGuideTab !== null && (
+        <InstallGuideModal initialTab={installGuideTab} t={t}
+          onClose={() => setInstallGuideTab(null)} onPost={handlePost} />
       )}
 
       {resetTargetSlot && resetAvailCount > 0 && (

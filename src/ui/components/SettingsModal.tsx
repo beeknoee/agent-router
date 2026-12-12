@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { BeeknoeeLogo, CheckIcon, EyeIcon, EyeOffIcon, FlagIcon, SpinnerIcon, TrashIcon } from '../icons'
+import type { CLAUDE_EFFORT_OPTIONS, CLAUDE_MODEL_OPTIONS, ClaudeCliPublicState, ClaudeModelRouting } from '../../claude-cli'
+import { BeeknoeeLogo, CheckIcon, ClaudeLogo, CodexLogoIcon, EyeIcon, EyeOffIcon, FlagIcon, SpinnerIcon, TrashIcon } from '../icons'
 import type {
   BeeApiMode, BeeApiPublicState, BeeModelRouting, BeeTestResult, CodexModelOption,
   CodexModelRouting, Lang, PostMessageFn, WebviewStrings,
 } from '../types'
 
-const SETTINGS_TABS = ['general', 'codex', 'bee'] as const
+const SETTINGS_TABS = ['general', 'codex', 'claude', 'bee'] as const
+// Keep the webview fallbacks in sync without loading the Node-only CLI module.
+const claudeModelOptions: typeof CLAUDE_MODEL_OPTIONS = [
+  'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2',
+]
+const claudeEfforts: typeof CLAUDE_EFFORT_OPTIONS = ['low', 'medium', 'high', 'xhigh', 'max']
 export type SettingsTab = typeof SETTINGS_TABS[number]
 
 interface SettingsModalProps {
@@ -15,6 +21,9 @@ interface SettingsModalProps {
   codexRoutingPending?: boolean
   beeRoutingPending?: boolean
   bee: BeeApiPublicState
+  claude: ClaudeCliPublicState
+  showClaudeCardPending: boolean
+  claudeRoutingPending: boolean
   lang: Lang
   t: WebviewStrings
   reservePercent: number
@@ -53,6 +62,9 @@ export function SettingsModal({
   codexRoutingPending = false,
   beeRoutingPending = false,
   bee,
+  claude,
+  showClaudeCardPending,
+  claudeRoutingPending,
   lang,
   t,
   reservePercent,
@@ -68,13 +80,16 @@ export function SettingsModal({
   onPost,
 }: SettingsModalProps) {
   const [tab, setTab] = useState(initialTab)
-  const [codexMode, setCodexMode] = useState<keyof CodexModelRouting>('read')
-  const [beeMode, setBeeMode] = useState<keyof BeeModelRouting>('read')
+  const [routeModes, setRouteModes] = useState<Record<Exclude<SettingsTab, 'general'>, 'read' | 'write'>>({
+    codex: 'read', claude: 'read', bee: 'read',
+  })
   const [codexEdit, setCodexEdit] = useState<CodexModelRouting>()
   const [beeEdit, setBeeEdit] = useState<BeeModelRouting>()
+  const [claudeEdit, setClaudeEdit] = useState<ClaudeModelRouting>()
   const codexDraft = codexEdit ?? codexRouting
   const beeDraft = beeEdit ?? bee.routing ?? ACTIVE_BEE_ROUTING
-  const tabLabels = { general: t.tabGeneral, codex: t.tabCodexModels, bee: t.tabBeeApi }
+  const claudeDraft = claudeEdit ?? claude.routing
+  const tabLabels = { general: t.tabGeneral, codex: t.tabCodexModels, claude: t.tabClaudeModels, bee: t.tabBeeApi }
   const initialVerified = Boolean(bee.hasApiKey && bee.account && !bee.account.error)
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
@@ -95,6 +110,10 @@ export function SettingsModal({
   useEffect(() => {
     if (beeEdit && JSON.stringify(beeEdit) === JSON.stringify(bee.routing)) setBeeEdit(undefined)
   }, [beeEdit, bee.routing])
+
+  useEffect(() => {
+    if (claudeEdit && JSON.stringify(claudeEdit) === JSON.stringify(claude.routing)) setClaudeEdit(undefined)
+  }, [claudeEdit, claude.routing])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -213,8 +232,16 @@ export function SettingsModal({
 
   const clearTip = isVi ? 'Xoá API Key' : 'Delete API Key'
   const isCodex = tab === 'codex'
-  const routeMode = isCodex ? codexMode : beeMode
-  const routingPending = isCodex ? codexRoutingPending : beeRoutingPending
+  const isClaude = tab === 'claude'
+  const isBee = tab === 'bee'
+  const routeMode = tab === 'general' ? 'read' : routeModes[tab]
+  const routingPending = isClaude ? claudeRoutingPending : isCodex ? codexRoutingPending : beeRoutingPending
+  const routingTitle = isBee ? t.beeRoutingTitle : t.routingSectionTitle
+  const routingHint = isClaude ? t.claudeRoutingHint : isCodex ? t.codexRoutingHint : t.beeRoutingHint
+  const targetDraft = isClaude ? claudeDraft : codexDraft
+  const setTargetEdit = isClaude ? setClaudeEdit : setCodexEdit
+  const claudeModels = claude.catalogModels?.length ? claude.catalogModels : claudeModelOptions
+  const models: readonly string[] = isClaude ? claudeModels : codexModels.map(option => option.slug)
   const tierLabels = { easy: t.tierEasyLabel, medium: t.tierMediumLabel, hard: t.tierHardLabel }
 
   function selectTab(next: SettingsTab) {
@@ -226,6 +253,9 @@ export function SettingsModal({
     if (isCodex) {
       setCodexEdit(undefined)
       onPost({ type: 'resetCodexRouting' })
+    } else if (isClaude) {
+      setClaudeEdit(undefined)
+      onPost({ type: 'resetClaudeRouting' })
     } else {
       setBeeEdit(undefined)
       onPost({ type: 'resetBeeRouting' })
@@ -244,6 +274,7 @@ export function SettingsModal({
         disabled={routingPending || (isCodex && !codexDraft)}
         onClick={() => isCodex
           ? onPost({ type: 'saveCodexRouting', routing: codexDraft })
+          : isClaude ? onPost({ type: 'saveClaudeRouting', routing: claudeDraft })
           : onPost({ type: 'saveBeeRouting', routing: beeDraft })}
       >
         {routingPending ? <SpinnerIcon /> : t.beeSave}
@@ -303,7 +334,13 @@ export function SettingsModal({
                 document.getElementById(`settings-tab-${next}`)?.focus()
               }}
             >
-              {tabLabels[item]}
+              {item === 'codex' ? (
+                <span class="settings-tab-inner"><CodexLogoIcon /><span>Codex</span></span>
+              ) : item === 'claude' ? (
+                <span class="settings-tab-inner"><ClaudeLogo /><span>Claude</span></span>
+              ) : (
+                tabLabels[item]
+              )}
             </button>
           ))}
         </div>
@@ -396,6 +433,19 @@ export function SettingsModal({
                   aria-label={t.showBeeCardLabel}
                   aria-pressed={bee.showCard}
                   onClick={() => onPost({ type: 'setBeeShowCard', show: !bee.showCard })}
+                />
+              </div>
+              <div class="switch-row switch-row-modal">
+                <div class="switch-label">
+                  <span class="switch-name">{t.showClaudeCardLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  class={`toggle${claude.showCard ? ' on' : ''}${showClaudeCardPending ? ' is-pending' : ''}`}
+                  disabled={showClaudeCardPending}
+                  aria-label={t.showClaudeCardLabel}
+                  aria-pressed={claude.showCard}
+                  onClick={() => onPost({ type: 'setClaudeShowCard', show: !claude.showCard })}
                 />
               </div>
             </div>
@@ -519,74 +569,76 @@ export function SettingsModal({
             </form>
           )}
           {tab !== 'general' && (
-            <section class={isCodex ? 'modal-section' : 'bee-routing-section'}>
-              <div class="section-title">{isCodex ? t.routingSectionTitle : t.beeRoutingTitle}</div>
-              <p class="modal-body">{isCodex ? t.codexRoutingHint : t.beeRoutingHint}</p>
-              {!isCodex && !bee.models.length ? (
+            <section class={isBee ? 'bee-routing-section' : 'modal-section'}>
+              <div class="section-title">{routingTitle}</div>
+              <p class="modal-body">{routingHint}</p>
+              {isBee && !bee.models.length ? (
                 <p class="muted">{t.beeRoutingNoModelsHint}</p>
               ) : (
                 <>
-                  <div class="seg-group routing-modes" role="group" aria-label={isCodex ? t.routingSectionTitle : t.beeRoutingTitle}>
+                  <div class="seg-group routing-modes" role="group" aria-label={routingTitle}>
                     {(['read', 'write'] as const).map((value) => (
                       <button
                         key={value}
                         type="button"
                         class={`seg-btn${routeMode === value ? ' active' : ''}`}
                         aria-pressed={routeMode === value}
-                        onClick={() => isCodex ? setCodexMode(value) : setBeeMode(value)}
+                        onClick={() => setRouteModes(previous => ({ ...previous, [tab]: value }))}
                       >
                         {value === 'read' ? t.routingReadTab : t.routingWriteTab}
                       </button>
                     ))}
                   </div>
-                  <div class={`routing-grid${isCodex ? ' codex' : ''}`}>
+                  <div class={`routing-grid${isBee ? '' : ' with-effort'}`}>
                     <div class="routing-head">
                       <span>{TIER_HEADER[lang]}</span>
                       <span>{t.routingModelCol}</span>
-                      {isCodex && <span>{t.routingEffortCol}</span>}
+                      {!isBee && <span>{t.routingEffortCol}</span>}
                     </div>
                     {(['easy', 'medium', 'hard'] as const).map((tier) => {
-                      const target = codexDraft?.[codexMode][tier]
+                      const target = targetDraft?.[routeMode][tier]
                       const model = target?.model ?? ''
+                      const savedModel = isClaude ? claude.routing[routeMode][tier].model : model
                       const selected = codexModels.find((option) => option.slug === model)
-                      const efforts = selected?.efforts.length ? selected.efforts : target ? [target.effort] : []
-                      function updateCodex(model: string, effort: string) {
-                        if (!codexDraft) return
-                        setCodexEdit({
-                          ...codexDraft,
-                          [codexMode]: { ...codexDraft[codexMode], [tier]: { model, effort } },
+                      const efforts = isClaude ? claudeEfforts : selected?.efforts.length ? selected.efforts : target ? [target.effort] : []
+                      function updateTarget(model: string, effort: string) {
+                        if (!targetDraft) return
+                        setTargetEdit({
+                          ...targetDraft,
+                          [routeMode]: { ...targetDraft[routeMode], [tier]: { model, effort } },
                         })
                       }
                       return (
                         <div class="routing-row" key={tier}>
                           <span class="routing-tier">{tierLabels[tier]}</span>
-                          {isCodex ? (
+                          {!isBee ? (
                             <>
                               <select class="routing-select" aria-label={`${tierLabels[tier]} · ${t.routingModelCol}`}
                                 disabled={routingPending || !target} value={model}
                                 onChange={(event) => {
                                   const next = event.currentTarget.value
-                                  const levels = codexModels.find((option) => option.slug === next)?.efforts
+                                  const levels = isClaude ? undefined : codexModels.find((option) => option.slug === next)?.efforts
                                   const effort = target?.effort ?? ''
-                                  updateCodex(next, levels?.length && !levels.includes(effort) ? levels[0] : effort)
+                                  updateTarget(next, levels?.length && !levels.includes(effort) ? levels[0] : effort)
                                 }}
                               >
-                                {!selected && <option value={model}>{model}</option>}
-                                {codexModels.map(({ slug }) => <option key={slug} value={slug}>{slug}</option>)}
+                                {!models.includes(savedModel) && <option value={savedModel}>{savedModel}</option>}
+                                {model !== savedModel && !models.includes(model) && <option value={model}>{model}</option>}
+                                {models.map(id => <option key={id} value={id}>{id}</option>)}
                               </select>
                               <select class="routing-select routing-effort" aria-label={`${tierLabels[tier]} · ${t.routingEffortCol}`}
                                 disabled={routingPending || !target} value={target?.effort ?? ''}
-                                onChange={(event) => updateCodex(model, event.currentTarget.value)}
+                                onChange={(event) => updateTarget(model, event.currentTarget.value)}
                               >
                                 {efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
                               </select>
                             </>
                           ) : (
                             <select class="routing-select" aria-label={`${tierLabels[tier]} · ${t.routingModelCol}`}
-                              disabled={routingPending} value={beeDraft[beeMode][tier]}
+                              disabled={routingPending} value={beeDraft[routeMode][tier]}
                               onChange={(event) => setBeeEdit({
                                 ...beeDraft,
-                                [beeMode]: { ...beeDraft[beeMode], [tier]: event.currentTarget.value },
+                                [routeMode]: { ...beeDraft[routeMode], [tier]: event.currentTarget.value },
                               })}
                             >
                               <option value="">{t.beeRoutingUseActive}</option>
@@ -597,13 +649,13 @@ export function SettingsModal({
                       )
                     })}
                   </div>
-                  {!isCodex && routingActions}
+                  {isBee && routingActions}
                 </>
               )}
             </section>
           )}
           <div class="modal-actions">
-            {isCodex && routingActions}
+            {(isCodex || isClaude) && routingActions}
             <button type="button" class="btn" onClick={onClose}>{t.beeClose}</button>
           </div>
         </div>

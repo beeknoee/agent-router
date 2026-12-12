@@ -1,6 +1,7 @@
 import type { Lang, WEBVIEW_STRINGS } from '../i18n'
 import type { AddonId, AddonKind, AddonState } from '../addons'
 import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState as BackendBeeState, BeeTestResult } from '../bee-api'
+import type { ClaudeCliPublicState } from '../claude-cli'
 import type { BeeModelRouting, CodexModelOption, CodexModelRouting } from '../routing'
 import type {
   AgyBucket,
@@ -45,11 +46,30 @@ export type {
 export type WebviewStrings = Record<keyof (typeof WEBVIEW_STRINGS)['en'], string>
 export type I18nBundle = Record<Lang, WebviewStrings>
 export type PostMessageFn = (msg: Record<string, unknown>) => void
+
+export function allowedExternalUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  try {
+    const url = new URL(value)
+    if (url.username || url.password || url.protocol !== 'https:') return
+    if (['https://platform.beeknoee.com', 'https://nodejs.org', 'https://docs.anthropic.com'].includes(url.origin)) {
+      return url.href
+    }
+    const repos = ['/beeknoee/agent-router', '/upstash/context7', '/colbymchenry/codegraph', '/obra/superpowers', '/anthropics/skills', '/openai/codex']
+    if (url.origin === 'https://github.com' && repos.some(repo => url.pathname === repo || url.pathname.startsWith(repo + '/'))) {
+      return url.href
+    }
+  } catch {
+    return
+  }
+}
+
 export type BeeApiPublicState = Omit<BackendBeeState, 'routing'> & { routing?: BeeModelRouting }
 
 export interface PanelData {
   lang: Lang
   codexStatus: CodexCliStatus
+  claudeCli?: ClaudeCliPublicState
   codexAccount?: CodexAccountInfo
   codexRouting?: CodexModelRouting
   codexModels?: CodexModelOption[]
@@ -91,7 +111,9 @@ export interface PanelData {
   }
   notice?: string
   updatedAt: number
+  minimalMode?: boolean
   codexCompact?: boolean
+  claudeCompact?: boolean
   agyCompact?: boolean
   codexCompactMap?: Record<string, boolean>
 }

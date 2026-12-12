@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { ClockIcon, CodexLogoIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../icons'
+import { ClockIcon, CodexLogoIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, QuotaRing, SpinnerIcon } from '../icons'
 import type { CodexAccountSlot, CodexWin, PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { barClass, cap, codexLeftPct, hhmm, leftText, resetLabel, shortWinLabel, winName } from '../utils'
 
@@ -13,10 +13,23 @@ interface CodexQuotaCardProps {
   codexLogo: string
   now: number
   isCompact: boolean
+  minimalMode?: boolean
   warnThreshold: number
   isPending: (key: string) => boolean
   onPost: PostMessageFn
   onRequestReset: (accountId: string) => void
+}
+
+export function MinimalQuotaRing({ pct, label, tip }: { pct: number; label: string; tip: string }) {
+  return (
+    <span class="agy-ring-item agy-ring-chip" data-tip={tip} style={{ textTransform: 'none' }}>
+      <QuotaRing pct={pct} tone={barClass(pct)} size={15} />
+      <span class="agy-ring-meta">
+        <span class="agy-ring-pct">{pct}%</span>
+        <span class="agy-ring-lbl agy-ring-win">{label}</span>
+      </span>
+    </span>
+  )
 }
 
 export function CodexQuotaCard({
@@ -29,6 +42,7 @@ export function CodexQuotaCard({
   codexLogo: _codexLogo,
   now,
   isCompact,
+  minimalMode,
   warnThreshold,
   isPending,
   onPost,
@@ -38,7 +52,7 @@ export function CodexQuotaCard({
   const actionsWrapRef = useRef<HTMLSpanElement>(null)
 
   const displayNum = slotIdx + 1
-  const displayTitle = hasMulti ? `${displayNum}. Quota` : 'Quota'
+  const displayTitle = hasMulti ? `${displayNum}. Codex` : 'Codex'
   const displayTag = `#${displayNum}`
   const slotLimits = slot.limits || { at: 0, plan: '' }
   const slotWins = [slotLimits.p, slotLimits.s].filter((w): w is CodexWin => Boolean(w))
@@ -90,11 +104,12 @@ export function CodexQuotaCard({
   const isSlotActive = slot.isActive && !slot.locked
 
   const timeStr = slotLimits.at ? hhmm(slotLimits.at) : ''
-  const planMeta = slotLimits.plan ? cap(slotLimits.plan) : ''
+  const updatedTip = timeStr ? `\n${t.updatedAtTip}${timeStr}` : ''
 
   const isThisAuth = data.authBusy !== 'idle' && (data.authAccountId || 'default') === slot.id
+  const isLoggingIn = isThisAuth && data.authBusy === 'login'
   const isThisReset = Boolean(data.resetBusy && (data.resetAccountId || 'default') === slot.id)
-  const loginPending = isPending(`codexLogin:${slot.id}`) || (isThisAuth && data.authBusy === 'login')
+  const loginPending = isPending(`codexLogin:${slot.id}`) || isLoggingIn
   const logoutPending = isPending(`codexLogout:${slot.id}`) || (isThisAuth && data.authBusy === 'logout')
   const lockPending = isPending(`toggleCodexAccountLock:${slot.id}`)
   const removePending = isPending(`removeCodexAccount:${slot.id}`)
@@ -118,7 +133,7 @@ export function CodexQuotaCard({
       ? `Khoá ${displayTag} (tạm không cho plugin dùng)`
       : `Lock ${displayTag} (prevent plugin from using this account)`
 
-  const actionBusy = loginPending || logoutPending || lockPending || removePending
+  const actionBusy = loginPending || logoutPending || removePending
   const showActions = actionsOpen || actionBusy
   const moreActionsTip = showActions
     ? (isVi ? 'Thu gọn' : 'Collapse')
@@ -135,40 +150,46 @@ export function CodexQuotaCard({
     return () => document.removeEventListener('mousedown', onDocMouseDown)
   }, [actionsOpen])
 
+  const logo = (
+    <span
+      class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}`}
+      data-tip={logoTip}
+      role={canSelect ? 'button' : undefined}
+      tabIndex={canSelect ? 0 : undefined}
+      aria-label={logoTip}
+      onClick={canSelect && !selectPending ? () => onPost({ type: 'selectCodexAccount', accountId: slot.id }) : undefined}
+      onKeyDown={
+        canSelect && !selectPending
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onPost({ type: 'selectCodexAccount', accountId: slot.id })
+              }
+            }
+          : undefined
+      }
+    >
+      <CodexLogoIcon />
+    </span>
+  )
+
   return (
-    <div class="section">
-      <div class="section-title">
+    <div class={minimalMode ? `section is-minimal${isLoggingIn ? ' span-full' : ''}` : 'section'}>
+      <div class={minimalMode ? 'section-title minimal-quota-row' : 'section-title'}>
         <span class="title-left">
-          <span
-            class={`quota-label${slotQuotaCls}${canSelect ? ' clickable' : ''}`}
-            data-tip={slotQuotaTip}
-            onClick={canSelect && !selectPending ? () => onPost({ type: 'selectCodexAccount', accountId: slot.id }) : undefined}
-          >
-            {displayTitle}
-          </span>
+          {(!minimalMode || hasMulti) && (
+            <span
+              class={`quota-label${slotQuotaCls}${canSelect ? ' clickable' : ''}`}
+              data-tip={slotQuotaTip}
+              onClick={canSelect && !selectPending ? () => onPost({ type: 'selectCodexAccount', accountId: slot.id }) : undefined}
+            >
+              {minimalMode ? `${displayNum}.` : displayTitle}
+            </span>
+          )}
           {selectPending && <SpinnerIcon />}
           {' '}
-          <span
-            class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}`}
-            data-tip={logoTip}
-            role={canSelect ? 'button' : undefined}
-            tabIndex={canSelect ? 0 : undefined}
-            aria-label={logoTip}
-            onClick={canSelect && !selectPending ? () => onPost({ type: 'selectCodexAccount', accountId: slot.id }) : undefined}
-            onKeyDown={
-              canSelect && !selectPending
-                ? (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      onPost({ type: 'selectCodexAccount', accountId: slot.id })
-                    }
-                  }
-                : undefined
-            }
-          >
-            <CodexLogoIcon />
-          </span>{' '}
-          {slot.status === 'ok' && (
+          {logo}{' '}
+          {!minimalMode && slot.status === 'ok' && (
             isThisReset ? (
               <button type="button" class="mini-btn reset-count-btn is-pending" disabled data-tip={t.resetBusy}>
                 <SpinnerIcon />
@@ -189,58 +210,39 @@ export function CodexQuotaCard({
           )}
         </span>
         <span class="title-right">
-          {(planMeta || timeStr) && (
+          {!minimalMode && timeStr && (
             <span class="title-meta" data-tip={timeStr ? `${t.updatedAtTip}${timeStr}` : undefined}>
-              {planMeta}
-              {planMeta && timeStr ? ' · ' : ''}
-              {timeStr && (
-                <>
-                  <ClockIcon />
-                  {timeStr}
-                </>
-              )}
+              <ClockIcon />
             </span>
           )}
-          <span class="acct-actions-wrap" ref={actionsWrapRef}>
-            <span class={`acct-actions-tray${showActions ? ' open' : ''}`} aria-hidden={!showActions}>
-              <button
-                type="button"
-                class={`lock-btn${slot.locked ? ' locked' : ''}${lockPending ? ' is-pending' : ''}`}
-                disabled={lockPending}
-                tabIndex={showActions ? 0 : -1}
-                data-tip={lockTip}
-                aria-label={lockTip}
-                onClick={() => onPost({ type: 'toggleCodexAccountLock', accountId: slot.id })}
-              >
-                {lockPending ? <SpinnerIcon /> : slot.locked ? <LockClosedIcon /> : <LockOpenIcon />}
-              </button>
-              {!slot.isDefault && (
-                <button
-                  type="button"
-                  class={`remove-acct-btn${removePending ? ' is-pending' : ''}`}
-                  disabled={data.authBusy !== 'idle' || removePending}
-                  tabIndex={showActions ? 0 : -1}
-                  data-tip={rmTip}
-                  aria-label={rmTip}
-                  onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
-                >
-                  {removePending ? <SpinnerIcon /> : '×'}
-                </button>
-              )}
+          {slot.status === 'ok' && (
+            <button
+              type="button"
+              class={`lock-btn${minimalMode && !slot.locked && !lockPending ? ' hover-reveal-btn' : ''}${slot.locked ? ' locked' : ''}${lockPending ? ' is-pending' : ''}`}
+              disabled={lockPending}
+              data-tip={lockTip}
+              aria-label={lockTip}
+              aria-pressed={slot.locked}
+              onClick={() => onPost({ type: 'toggleCodexAccountLock', accountId: slot.id })}
+            >
+              {lockPending ? <SpinnerIcon /> : slot.locked ? <LockClosedIcon /> : <LockOpenIcon />}
+            </button>
+          )}
+          {minimalMode ? (
+            <>
               {slot.status !== 'missing' && (
                 loginPending ? (
-                  <button type="button" class="mini-btn mini-icon is-pending" disabled tabIndex={showActions ? 0 : -1} data-tip={t.authSigningIn}>
+                  <button type="button" class="mini-btn mini-icon is-pending" disabled data-tip={t.authSigningIn}>
                     <SpinnerIcon />
                   </button>
                 ) : logoutPending ? (
-                  <button type="button" class="mini-btn mini-icon danger is-pending" disabled tabIndex={showActions ? 0 : -1} data-tip={t.authSigningOut}>
+                  <button type="button" class="mini-btn mini-icon danger hover-reveal-btn is-pending" disabled data-tip={t.authSigningOut}>
                     <SpinnerIcon />
                   </button>
                 ) : slot.status === 'ok' ? (
                   <button
                     type="button"
-                    class="mini-btn mini-icon danger"
-                    tabIndex={showActions ? 0 : -1}
+                    class="mini-btn mini-icon danger hover-reveal-btn"
                     data-tip={t.logoutTip}
                     aria-label={t.logoutTip}
                     onClick={() => onPost({ type: 'codexLogout', accountId: slot.id })}
@@ -251,7 +253,6 @@ export function CodexQuotaCard({
                   <button
                     type="button"
                     class="mini-btn mini-icon"
-                    tabIndex={showActions ? 0 : -1}
                     data-tip={t.loginTip}
                     aria-label={t.loginTip}
                     onClick={() => onPost({ type: 'codexLogin', accountId: slot.id })}
@@ -260,31 +261,128 @@ export function CodexQuotaCard({
                   </button>
                 )
               )}
+              {!slot.isDefault && (
+                <button
+                  type="button"
+                  class={`remove-acct-btn hover-reveal-btn${removePending ? ' is-pending' : ''}`}
+                  disabled={data.authBusy !== 'idle' || removePending}
+                  data-tip={rmTip}
+                  aria-label={rmTip}
+                  onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
+                >
+                  {removePending ? <SpinnerIcon /> : '×'}
+                </button>
+              )}
+            </>
+          ) : (
+            <span class="acct-actions-wrap" ref={actionsWrapRef}>
+              <span class={`acct-actions-tray${showActions ? ' open' : ''}`} aria-hidden={!showActions}>
+                {slot.status !== 'missing' && (
+                  loginPending ? (
+                    <button type="button" class="mini-btn mini-icon is-pending" disabled tabIndex={showActions ? 0 : -1} data-tip={t.authSigningIn}>
+                      <SpinnerIcon />
+                    </button>
+                  ) : logoutPending ? (
+                    <button type="button" class="mini-btn mini-icon danger is-pending" disabled tabIndex={showActions ? 0 : -1} data-tip={t.authSigningOut}>
+                      <SpinnerIcon />
+                    </button>
+                  ) : slot.status === 'ok' ? (
+                    <button
+                      type="button"
+                      class="mini-btn mini-icon danger"
+                      tabIndex={showActions ? 0 : -1}
+                      data-tip={t.logoutTip}
+                      aria-label={t.logoutTip}
+                      onClick={() => onPost({ type: 'codexLogout', accountId: slot.id })}
+                    >
+                      <LogoutIcon />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      class="mini-btn mini-icon"
+                      tabIndex={showActions ? 0 : -1}
+                      data-tip={t.loginTip}
+                      aria-label={t.loginTip}
+                      onClick={() => onPost({ type: 'codexLogin', accountId: slot.id })}
+                    >
+                      <LoginIcon />
+                    </button>
+                  )
+                )}
+                {!slot.isDefault && (
+                  <button
+                    type="button"
+                    class={`remove-acct-btn${removePending ? ' is-pending' : ''}`}
+                    disabled={data.authBusy !== 'idle' || removePending}
+                    tabIndex={showActions ? 0 : -1}
+                    data-tip={rmTip}
+                    aria-label={rmTip}
+                    onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
+                  >
+                    {removePending ? <SpinnerIcon /> : '×'}
+                  </button>
+                )}
+              </span>
+              <button
+                type="button"
+                class={`acct-more-btn${showActions ? ' open' : ''}`}
+                data-tip={moreActionsTip}
+                aria-label={moreActionsTip}
+                aria-expanded={showActions}
+                onClick={() => setActionsOpen((v) => !v)}
+              >
+                <PlusIcon />
+              </button>
             </span>
+          )}
+          {!minimalMode && (
             <button
               type="button"
-              class={`acct-more-btn${showActions ? ' open' : ''}${slot.locked && !showActions ? ' is-locked' : ''}`}
-              data-tip={moreActionsTip}
-              aria-label={moreActionsTip}
-              aria-expanded={showActions}
-              onClick={() => setActionsOpen((v) => !v)}
+              class={`collapse-btn${compactPending ? ' is-pending' : ''}`}
+              disabled={compactPending}
+              data-tip={isCompact ? t.expandTip : t.compactTip}
+              onClick={() => onPost({ type: 'setCompact', card: 'codex', accountId: slot.id, compact: !isCompact })}
             >
-              <PlusIcon />
+              {compactPending ? <SpinnerIcon /> : isCompact ? '▾' : '▴'}
             </button>
-          </span>
-          <button
-            type="button"
-            class={`collapse-btn${compactPending ? ' is-pending' : ''}`}
-            disabled={compactPending}
-            data-tip={isCompact ? t.expandTip : t.compactTip}
-            onClick={() => onPost({ type: 'setCompact', card: 'codex', accountId: slot.id, compact: !isCompact })}
-          >
-            {compactPending ? <SpinnerIcon /> : isCompact ? '▾' : '▴'}
-          </button>
+          )}
         </span>
       </div>
 
-      {isThisAuth && data.authBusy === 'login' && (
+      {minimalMode && slot.status === 'ok' && slotWins.length > 0 && (
+        <div class="minimal-rings">
+          {isThisReset ? (
+            <button type="button" class="mini-btn reset-count-btn minimal-reset-pill is-pending" disabled data-tip={t.resetBusy}>
+              <SpinnerIcon />
+            </button>
+          ) : (
+            <button
+              type="button"
+              class={`mini-btn reset-count-btn minimal-reset-pill${hasReset ? ' has-credit' : ''}`}
+              disabled={!hasReset}
+              data-tip={resetTip}
+              aria-label={resetTip}
+              onClick={() => {
+                if (!data.resetBusy && hasReset) onRequestReset(slot.id)
+              }}
+            >
+              {resetCount}
+            </button>
+          )}
+          <span class="minimal-rings-sep" aria-hidden="true" />
+          <div class="minimal-rings-pair">
+            {slotWins.map((w, idx) => {
+              const pct = codexLeftPct(w, now)
+              const name = winName(w.minutes, t)
+              const tip = `${name}: ${leftText(pct, t)} · ${resetLabel(w.resetsAt, now, t)}${updatedTip}`
+              return <MinimalQuotaRing key={`${w.minutes}-${idx}`} pct={pct} label={shortWinLabel(name, t)} tip={tip} />
+            })}
+          </div>
+        </div>
+      )}
+
+      {isLoggingIn && (
         <div class="auth-box">
           <div>{t.authWaiting} ({slot.label})</div>
           <div class="auth-actions">
@@ -312,9 +410,11 @@ export function CodexQuotaCard({
         </div>
       )}
 
-      {slotWins.length === 0 ? (
+      {minimalMode && slot.status === 'missing' ? (
+        <div class="muted">{t.accountMissing}</div>
+      ) : slotWins.length === 0 || (minimalMode && slot.status !== 'ok') ? (
         <div class="muted">{slot.status === 'login' ? t.accountNotSignedIn : t.codexNoData}</div>
-      ) : isCompact ? (
+      ) : minimalMode ? null : isCompact ? (
         <div class="short-row">
           <div class="short-items">
             {slotWins.map((w, idx) => {

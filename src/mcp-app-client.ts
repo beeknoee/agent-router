@@ -1,5 +1,6 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps'
 import { WEBVIEW_STRINGS } from './i18n'
+import { allowedExternalUrl } from './ui/types'
 
 declare global {
   interface Window {
@@ -109,15 +110,8 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
     return
   }
   if (type === 'openExternalUrl') {
-    const url = typeof msg.url === 'string' ? msg.url : ''
-    if (
-      url.startsWith('https://platform.beeknoee.com') ||
-      url.startsWith('https://github.com/beeknoee/agent-router') ||
-      url.startsWith('https://github.com/upstash/context7') ||
-      url.startsWith('https://github.com/colbymchenry/codegraph') ||
-      url.startsWith('https://github.com/obra/superpowers') ||
-      url.startsWith('https://github.com/anthropics/skills')
-    ) {
+    const url = allowedExternalUrl(msg.url)
+    if (url) {
       try {
         await app.openLink({ url })
       } catch {
@@ -135,6 +129,7 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.lang !== undefined) args.lang = msg.lang
   if (msg.card !== undefined) args.card = msg.card
   if (msg.compact !== undefined) args.compact = msg.compact
+  if (msg.enabled !== undefined) args.enabled = msg.enabled
   if (msg.accountId !== undefined) args.accountId = msg.accountId
   if (msg.baseUrl !== undefined) args.baseUrl = msg.baseUrl
   if (msg.apiKey !== undefined) args.apiKey = msg.apiKey

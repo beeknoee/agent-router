@@ -262,6 +262,39 @@ export function QuotaRing({ pct, tone, size = 14 }: { pct: number; tone: 'green'
   )
 }
 
+export function ClaudeLogo() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="#D97757" aria-hidden="true">
+      <path d="m11 1 1 7.2L15.7 2l1.5.8-3.1 6.8L21 5.5l.9 1.5-6.3 4.5 7.2-.8.2 1.8-7.3 1 6 4.1-1 1.4-6.6-3.7 3.1 6.7-1.7.7-3.7-6.8-.8 7.3-1.8-.2.4-7.6-4.3 5.9-1.4-1.1 3.9-6.3-6.8 2.9-.7-1.6 6.8-3.5-7-.8.2-1.8 7.3.3-5.6-4.6L3.1 4l6.3 4.5L7.5 1.7l1.7-.5 2.1 6.7L9.3 1.3Z" />
+    </svg>
+  )
+}
+
+export function CompactOffIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 3l-7 7m0-6v6h6M3 21l7-7m-6 0h6v6" />
+    </svg>
+  )
+}
+
+export function CompactOnIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14 10l7-7m-6 0h6v6M10 14l-7 7m0-6v6h6" />
+    </svg>
+  )
+}
+
+export function CopyIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+      <rect x="5.5" y="5.5" width="8" height="9" rx="1.5" />
+      <path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5" />
+    </svg>
+  )
+}
+
 export function CodexLogoIcon() {
   return (
     <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
