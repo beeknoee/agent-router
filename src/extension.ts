@@ -565,7 +565,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'updateCliTool': {
           if (msg.tool !== 'codex' && msg.tool !== 'claude') break
           const result = await updateCliTool(msg.tool)
-          if (result.ok) await this.refreshUpdates(true)
+          if (result.ok) await Promise.all([this.refreshUpdates(true), this.refreshAll()])
           this.showNotice(result.message)
           this.pushState()
           break

@@ -9,7 +9,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.9.0",
+  version: "0.9.1",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -1092,6 +1092,10 @@ var UPGRADE9_STRINGS = {
     noHistoryYet: "No calls yet.",
     updateAvailableTip: "A plugin update is available",
     cliVersionLabel: "CLI version",
+    cliNotInstalled: "Not installed",
+    cliInstallBtn: "Install",
+    cliInstallNowBtn: "Install now",
+    cliNeedNodeBtn: "Install Node.js",
     cliUpToDate: "Up to date",
     cliUpdateBtn: "Update",
     cliUpdatingBtn: "Updating\u2026",
@@ -1123,6 +1127,10 @@ var UPGRADE9_STRINGS = {
     noHistoryYet: "Ch\u01B0a c\xF3 l\u01B0\u1EE3t g\u1ECDi n\xE0o.",
     updateAvailableTip: "\u0110\xE3 c\xF3 b\u1EA3n c\u1EADp nh\u1EADt cho plugin",
     cliVersionLabel: "Phi\xEAn b\u1EA3n CLI",
+    cliNotInstalled: "Ch\u01B0a c\xE0i \u0111\u1EB7t",
+    cliInstallBtn: "C\xE0i \u0111\u1EB7t",
+    cliInstallNowBtn: "C\xE0i \u0111\u1EB7t ngay",
+    cliNeedNodeBtn: "C\u1EA7n Node.js",
     cliUpToDate: "\u0110\xE3 c\u1EADp nh\u1EADt",
     cliUpdateBtn: "C\u1EADp nh\u1EADt",
     cliUpdatingBtn: "\u0110ang c\u1EADp nh\u1EADt\u2026",
@@ -1154,6 +1162,10 @@ var UPGRADE9_STRINGS = {
     noHistoryYet: "\u6682\u65E0\u8C03\u7528\u8BB0\u5F55\u3002",
     updateAvailableTip: "\u63D2\u4EF6\u6709\u53EF\u7528\u66F4\u65B0",
     cliVersionLabel: "CLI \u7248\u672C",
+    cliNotInstalled: "\u672A\u5B89\u88C5",
+    cliInstallBtn: "\u5B89\u88C5",
+    cliInstallNowBtn: "\u7ACB\u5373\u5B89\u88C5",
+    cliNeedNodeBtn: "\u9700\u8981 Node.js",
     cliUpToDate: "\u5DF2\u662F\u6700\u65B0\u7248\u672C",
     cliUpdateBtn: "\u66F4\u65B0",
     cliUpdatingBtn: "\u6B63\u5728\u66F4\u65B0\u2026",
@@ -1185,6 +1197,10 @@ var UPGRADE9_STRINGS = {
     noHistoryYet: "A\xFAn no hay llamadas.",
     updateAvailableTip: "Hay una actualizaci\xF3n del complemento disponible",
     cliVersionLabel: "Versi\xF3n de la CLI",
+    cliNotInstalled: "No instalado",
+    cliInstallBtn: "Instalar",
+    cliInstallNowBtn: "Instalar ahora",
+    cliNeedNodeBtn: "Requiere Node.js",
     cliUpToDate: "Al d\xEDa",
     cliUpdateBtn: "Actualizar",
     cliUpdatingBtn: "Actualizando\u2026",
@@ -1216,6 +1232,10 @@ var UPGRADE9_STRINGS = {
     noHistoryYet: "Aucun appel pour le moment.",
     updateAvailableTip: "Une mise \xE0 jour de l\u2019extension est disponible",
     cliVersionLabel: "Version de la CLI",
+    cliNotInstalled: "Non install\xE9",
+    cliInstallBtn: "Installer",
+    cliInstallNowBtn: "Installer",
+    cliNeedNodeBtn: "Node.js requis",
     cliUpToDate: "\xC0 jour",
     cliUpdateBtn: "Mettre \xE0 jour",
     cliUpdatingBtn: "Mise \xE0 jour en cours\u2026",
@@ -2256,9 +2276,18 @@ function compareSemver(a, b) {
 function versionFrom(value) {
   return typeof value === "string" ? value.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?)\b/i)?.[1] : void 0;
 }
-async function installedVersion(tool) {
-  const { stdout, stderr } = await exec(tool, ["--version"], { ...execOptions, timeout: probeTimeout });
-  return versionFrom(stdout) ?? versionFrom(stderr);
+async function probeInstalledVersion(tool) {
+  try {
+    const { stdout, stderr } = await exec(tool, ["--version"], { ...execOptions, timeout: probeTimeout });
+    return { version: versionFrom(stdout) ?? versionFrom(stderr), missing: false };
+  } catch (error) {
+    const e = error;
+    const text = `${e?.stderr || ""}
+${e?.stdout || ""}
+${e?.message || ""}`;
+    const missing = e?.code === "ENOENT" || e?.code === "127" || Number(e?.code) === 127 || Number(e?.code) === 9009 || /is not recognized as an internal or external command|command not found|not found/i.test(text);
+    return { version: void 0, missing };
+  }
 }
 async function fetchJson(url, headers) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(probeTimeout) });
@@ -2266,15 +2295,13 @@ async function fetchJson(url, headers) {
   return response.json();
 }
 async function checkCli(tool) {
-  try {
-    const [installed, metadata] = await Promise.all([
-      installedVersion(tool),
-      fetchJson(`https://registry.npmjs.org/${packages[tool]}/latest`)
-    ]);
-    const latest = versionFrom(metadata.version);
-    if (installed && latest) return { installed, latest, hasUpdate: compareSemver(installed, latest) < 0, checkedAt: Date.now() };
-  } catch {
-  }
+  const [probe2, latest] = await Promise.all([
+    probeInstalledVersion(tool),
+    fetchJson(`https://registry.npmjs.org/${packages[tool]}/latest`).then((metadata) => versionFrom(metadata.version)).catch(() => void 0)
+  ]);
+  if (probe2.missing) return { installed: "", latest: latest || "", hasUpdate: false, missing: true, checkedAt: Date.now() };
+  if (!probe2.version) return latest ? { installed: "", latest, hasUpdate: false, checkedAt: Date.now() } : void 0;
+  return { installed: probe2.version, latest: latest || "", hasUpdate: !!latest && compareSemver(probe2.version, latest) < 0, checkedAt: Date.now() };
 }
 async function checkPlugin(current) {
   try {
@@ -2287,8 +2314,13 @@ async function checkPlugin(current) {
   }
 }
 async function refreshUpdates(currentPluginVersion) {
-  const [codex, claude, plugin] = await Promise.all([checkCli("codex"), checkCli("claude"), checkPlugin(currentPluginVersion)]);
-  const snapshot = { codex, claude, plugin };
+  const [codex, claude, plugin, npmAvailable] = await Promise.all([
+    checkCli("codex"),
+    checkCli("claude"),
+    checkPlugin(currentPluginVersion),
+    exec("npm", ["--version"], { ...execOptions, timeout: 4e3 }).then(() => true, () => false)
+  ]);
+  const snapshot = { codex, claude, plugin, npmAvailable };
   const temp = cachePath + "." + randomUUID2();
   try {
     mkdirSync2(DATA_DIR, { recursive: true });
@@ -2309,7 +2341,8 @@ async function checkAllUpdates(currentPluginVersion, force = false) {
     try {
       const cache = JSON.parse(readFileSync2(cachePath, "utf8"));
       const age = Date.now() - cache.checkedAt;
-      if (cache.currentPluginVersion === currentPluginVersion && age >= 0 && age < ttl && cache.snapshot && typeof cache.snapshot === "object" && !Array.isArray(cache.snapshot)) return cache.snapshot;
+      const effectiveTtl = cache.snapshot?.npmAvailable === false ? 60 * 1e3 : ttl;
+      if (cache.currentPluginVersion === currentPluginVersion && age >= 0 && age < effectiveTtl && typeof cache.snapshot?.npmAvailable === "boolean") return cache.snapshot;
     } catch {
     }
   }
@@ -2317,20 +2350,31 @@ async function checkAllUpdates(currentPluginVersion, force = false) {
   pending.set(currentPluginVersion, request);
   return request;
 }
+var inFlightInstalls = /* @__PURE__ */ new Map();
 async function updateCliTool(tool) {
   if (tool !== "codex" && tool !== "claude") return { ok: false, message: "Unknown CLI tool." };
-  try {
-    await exec("npm", ["install", "-g", packages[tool] + "@latest"], { ...execOptions, timeout: 12e4 });
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
-  }
-  await Promise.all(pending.values());
-  try {
-    rmSync2(cachePath, { force: true });
-  } catch {
-  }
-  const version = await installedVersion(tool).catch(() => void 0);
-  return { ok: true, version, message: version ? `Updated ${tool} to ${version}.` : `Updated ${tool}. Could not verify the installed version.` };
+  const existing = inFlightInstalls.get(tool);
+  if (existing) return existing;
+  const job = (async () => {
+    try {
+      await exec("npm", ["install", "-g", packages[tool] + "@latest"], { ...execOptions, timeout: 12e4 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (error?.code === "ENOENT" || /'npm' is not recognized/i.test(message)) {
+        return { ok: false, message: "Node.js / npm is not installed. Please install Node.js from https://nodejs.org first." };
+      }
+      return { ok: false, message };
+    }
+    await Promise.all(pending.values());
+    try {
+      rmSync2(cachePath, { force: true });
+    } catch {
+    }
+    const { version } = await probeInstalledVersion(tool);
+    return { ok: true, version, message: version ? `Updated ${tool} to ${version}.` : `Updated ${tool}. Could not verify the installed version.` };
+  })().finally(() => inFlightInstalls.delete(tool));
+  inFlightInstalls.set(tool, job);
+  return job;
 }
 
 // src/claude-cli.ts
@@ -4271,7 +4315,11 @@ async function handleAppAction(args) {
     case "updateCliTool": {
       if (args.tool !== "codex" && args.tool !== "claude") throw new Error("Unknown CLI tool");
       const result = await updateCliTool(args.tool);
-      if (result.ok) updates = await checkAllUpdates(CURRENT_VERSION, true);
+      if (result.ok) {
+        updates = await checkAllUpdates(CURRENT_VERSION, true);
+        if (probing) await probe;
+        expiresAt = 0;
+      }
       showNotice(result.message);
       break;
     }

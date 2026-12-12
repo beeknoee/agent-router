@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { DATA_DIR } from './state'
 
-export type CliVersionInfo = { installed: string; latest: string; hasUpdate: boolean; checkedAt: number }
+export type CliVersionInfo = { installed: string; latest: string; hasUpdate: boolean; missing?: boolean; checkedAt: number }
 export type PluginUpdateInfo = { current: string; latest: string; hasUpdate: boolean; releaseUrl: string; checkedAt: number }
-export type UpdatesSnapshot = { codex?: CliVersionInfo; claude?: CliVersionInfo; plugin?: PluginUpdateInfo }
+export type UpdatesSnapshot = { codex?: CliVersionInfo; claude?: CliVersionInfo; plugin?: PluginUpdateInfo; npmAvailable?: boolean }
 
 const packages = { codex: '@openai/codex', claude: '@anthropic-ai/claude-code' } as const
 type Tool = keyof typeof packages
@@ -40,9 +40,17 @@ function versionFrom(value: unknown): string | undefined {
   return typeof value === 'string' ? value.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?)\b/i)?.[1] : undefined
 }
 
-async function installedVersion(tool: Tool) {
-  const { stdout, stderr } = await exec(tool, ['--version'], { ...execOptions, timeout: probeTimeout })
-  return versionFrom(stdout) ?? versionFrom(stderr)
+async function probeInstalledVersion(tool: Tool): Promise<{ version?: string; missing: boolean }> {
+  try {
+    const { stdout, stderr } = await exec(tool, ['--version'], { ...execOptions, timeout: probeTimeout })
+    return { version: versionFrom(stdout) ?? versionFrom(stderr), missing: false }
+  } catch (error) {
+    const e = error as NodeJS.ErrnoException & { stderr?: string; stdout?: string }
+    const text = `${e?.stderr || ''}\n${e?.stdout || ''}\n${e?.message || ''}`
+    const missing = e?.code === 'ENOENT' || e?.code === '127' || Number(e?.code) === 127 || Number(e?.code) === 9009 ||
+      /is not recognized as an internal or external command|command not found|not found/i.test(text)
+    return { version: undefined, missing }
+  }
 }
 
 async function fetchJson(url: string, headers?: Record<string, string>) {
@@ -52,13 +60,14 @@ async function fetchJson(url: string, headers?: Record<string, string>) {
 }
 
 async function checkCli(tool: Tool): Promise<CliVersionInfo | undefined> {
-  try {
-    const [installed, metadata] = await Promise.all([
-      installedVersion(tool), fetchJson(`https://registry.npmjs.org/${packages[tool]}/latest`),
-    ])
-    const latest = versionFrom(metadata.version)
-    if (installed && latest) return { installed, latest, hasUpdate: compareSemver(installed, latest) < 0, checkedAt: Date.now() }
-  } catch { /* The CLI or registry may be unavailable. */ }
+  const [probe, latest] = await Promise.all([
+    probeInstalledVersion(tool),
+    fetchJson(`https://registry.npmjs.org/${packages[tool]}/latest`)
+      .then(metadata => versionFrom(metadata.version)).catch(() => undefined),
+  ])
+  if (probe.missing) return { installed: '', latest: latest || '', hasUpdate: false, missing: true, checkedAt: Date.now() }
+  if (!probe.version) return latest ? { installed: '', latest, hasUpdate: false, checkedAt: Date.now() } : undefined
+  return { installed: probe.version, latest: latest || '', hasUpdate: !!latest && compareSemver(probe.version, latest) < 0, checkedAt: Date.now() }
 }
 
 async function checkPlugin(current: string): Promise<PluginUpdateInfo | undefined> {
@@ -72,8 +81,11 @@ async function checkPlugin(current: string): Promise<PluginUpdateInfo | undefine
 }
 
 async function refreshUpdates(currentPluginVersion: string): Promise<UpdatesSnapshot> {
-  const [codex, claude, plugin] = await Promise.all([checkCli('codex'), checkCli('claude'), checkPlugin(currentPluginVersion)])
-  const snapshot = { codex, claude, plugin }
+  const [codex, claude, plugin, npmAvailable] = await Promise.all([
+    checkCli('codex'), checkCli('claude'), checkPlugin(currentPluginVersion),
+    exec('npm', ['--version'], { ...execOptions, timeout: 4000 }).then(() => true, () => false),
+  ])
+  const snapshot = { codex, claude, plugin, npmAvailable }
   const temp = cachePath + '.' + randomUUID()
   try {
     mkdirSync(DATA_DIR, { recursive: true })
@@ -92,8 +104,9 @@ export async function checkAllUpdates(currentPluginVersion: string, force = fals
     try {
       const cache = JSON.parse(readFileSync(cachePath, 'utf8'))
       const age = Date.now() - cache.checkedAt
-      if (cache.currentPluginVersion === currentPluginVersion && age >= 0 && age < ttl &&
-          cache.snapshot && typeof cache.snapshot === 'object' && !Array.isArray(cache.snapshot)) return cache.snapshot
+      const effectiveTtl = cache.snapshot?.npmAvailable === false ? 60 * 1000 : ttl
+      if (cache.currentPluginVersion === currentPluginVersion && age >= 0 && age < effectiveTtl &&
+          typeof cache.snapshot?.npmAvailable === 'boolean') return cache.snapshot
     } catch { /* Missing or unreadable cache. */ }
   }
   const request = refreshUpdates(currentPluginVersion).finally(() => pending.delete(currentPluginVersion))
@@ -101,16 +114,28 @@ export async function checkAllUpdates(currentPluginVersion: string, force = fals
   return request
 }
 
+const inFlightInstalls = new Map<Tool, Promise<{ ok: boolean; version?: string; message: string }>>()
+
 export async function updateCliTool(tool: Tool): Promise<{ ok: boolean; version?: string; message: string }> {
   if (tool !== 'codex' && tool !== 'claude') return { ok: false, message: 'Unknown CLI tool.' }
-  try {
-    await exec('npm', ['install', '-g', packages[tool] + '@latest'], { ...execOptions, timeout: 120000 })
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
-  }
-  // Let probes started before the install finish writing before invalidating their results.
-  await Promise.all(pending.values())
-  try { rmSync(cachePath, { force: true }) } catch {}
-  const version = await installedVersion(tool).catch(() => undefined)
-  return { ok: true, version, message: version ? `Updated ${tool} to ${version}.` : `Updated ${tool}. Could not verify the installed version.` }
+  const existing = inFlightInstalls.get(tool)
+  if (existing) return existing
+  const job = (async () => {
+    try {
+      await exec('npm', ['install', '-g', packages[tool] + '@latest'], { ...execOptions, timeout: 120000 })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT' || /'npm' is not recognized/i.test(message)) {
+        return { ok: false, message: 'Node.js / npm is not installed. Please install Node.js from https://nodejs.org first.' }
+      }
+      return { ok: false, message }
+    }
+    // Let probes started before the install finish writing before invalidating their results.
+    await Promise.all(pending.values())
+    try { rmSync(cachePath, { force: true }) } catch {}
+    const { version } = await probeInstalledVersion(tool)
+    return { ok: true, version, message: version ? `Updated ${tool} to ${version}.` : `Updated ${tool}. Could not verify the installed version.` }
+  })().finally(() => inFlightInstalls.delete(tool))
+  inFlightInstalls.set(tool, job)
+  return job
 }

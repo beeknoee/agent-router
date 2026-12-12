@@ -1,11 +1,14 @@
 import { ClaudeLogo, CodexLogoIcon, PinIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
+import { CliInstallButton } from './InstallGuideModal'
 
 interface SwitchGridProps {
   data: PanelData
   t: WebviewStrings
   isVi: boolean
   codexAccountCount: number
+  npmAvailable: boolean
+  installingCodex: boolean
   claudeAccountCount: number
   onOpenSettings: () => void
   isPending: (key: string) => boolean
@@ -15,6 +18,7 @@ interface SwitchGridProps {
 
 export function SwitchGrid({
   data, t, isVi, codexAccountCount, claudeAccountCount, onOpenSettings, isPending, onPost, onOpenInstallGuide,
+  npmAvailable, installingCodex,
 }: SwitchGridProps) {
   const isOff = data.offState !== 'enabled'
   const isAuto = data.offState === 'auto'
@@ -201,9 +205,12 @@ export function SwitchGrid({
       {data.codexStatus === 'missing' && (
         <div class="alert err alert-action-row">
           <span dangerouslySetInnerHTML={{ __html: t.alertMissingHtml }} />
-          <button type="button" class="btn alert-guide-btn" onClick={() => onOpenInstallGuide?.()}>
-            {t.installGuideBtn}
-          </button>
+          <div class="alert-actions">
+            <CliInstallButton tool="codex" t={t} onPost={onPost} npmAvailable={npmAvailable} installing={installingCodex} />
+            <button type="button" class="btn alert-guide-btn" onClick={() => onOpenInstallGuide?.()}>
+              {t.installGuideBtn}
+            </button>
+          </div>
         </div>
       )}
       {data.codexStatus === 'login' && (

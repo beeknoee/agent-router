@@ -229,7 +229,11 @@ export async function handleAppAction(args) {
     case 'updateCliTool': {
       if (args.tool !== 'codex' && args.tool !== 'claude') throw new Error('Unknown CLI tool')
       const result = await updateCliTool(args.tool)
-      if (result.ok) updates = await checkAllUpdates(CURRENT_VERSION, true)
+      if (result.ok) {
+        updates = await checkAllUpdates(CURRENT_VERSION, true)
+        if (probing) await probe
+        expiresAt = 0
+      }
       showNotice(result.message)
       break
     }

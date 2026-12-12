@@ -2,7 +2,7 @@
   "name": "codex-router",
   "displayName": "Agent Router",
   "description": "%ext.description%",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "publisher": "beeknoee",
   "author": "beeknoee",
   "license": "MIT",

@@ -1,14 +1,46 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { CopyIcon } from '../icons'
+import { CopyIcon, DownloadArrowIcon, SpinnerIcon } from '../icons'
 import type { PostMessageFn, WebviewStrings } from '../types'
 
 type GuideTab = 'codex' | 'claude'
 
 interface InstallGuideModalProps {
   initialTab: GuideTab
+  missing: Record<GuideTab, boolean>
+  npmAvailable: boolean
+  installingCodex: boolean
+  installingClaude: boolean
   t: WebviewStrings
   onClose: () => void
   onPost: PostMessageFn
+}
+
+interface CliInstallButtonProps {
+  tool: GuideTab
+  npmAvailable: boolean
+  installing?: boolean
+  iconOnly?: boolean
+  latest?: string
+  t: WebviewStrings
+  onPost: PostMessageFn
+}
+
+export function CliInstallButton({ tool, npmAvailable, installing, iconOnly, latest, t, onPost }: CliInstallButtonProps) {
+  if (!npmAvailable) {
+    return (
+      <button type="button" class="btn btn-inline" onClick={() => onPost({ type: 'openExternalUrl', url: 'https://nodejs.org' })}>
+        {t.cliNeedNodeBtn}
+      </button>
+    )
+  }
+  const tip = `${t.cliInstallBtn} ${tool}${latest ? ' v' + latest : ''}`
+  return (
+    <button type="button" class={iconOnly ? 'btn icon-btn cli-update-icon-btn' : 'btn primary btn-inline'}
+      disabled={installing} aria-busy={installing} aria-label={iconOnly ? tip : t.cliInstallNowBtn}
+      data-tip={iconOnly ? tip : undefined} onClick={() => onPost({ type: 'updateCliTool', tool })}>
+      {installing ? <SpinnerIcon /> : iconOnly ? <DownloadArrowIcon /> : t.cliInstallNowBtn}
+    </button>
+  )
 }
 
 const guides = {
@@ -57,7 +89,9 @@ function CommandStep({ label, command, t }: { label: string; command: string; t:
   )
 }
 
-export function InstallGuideModal({ initialTab, t, onClose, onPost }: InstallGuideModalProps) {
+export function InstallGuideModal({
+  initialTab, missing, npmAvailable, installingCodex, installingClaude, t, onClose, onPost,
+}: InstallGuideModalProps) {
   const [tab, setTab] = useState(initialTab)
   const guide = guides[tab]
   useEffect(() => {
@@ -96,6 +130,10 @@ export function InstallGuideModal({ initialTab, t, onClose, onPost }: InstallGui
         <CommandStep key={guide.login} label={t.installStepLogin} command={guide.login} t={t} />
         <div class="modal-actions">
           <button type="button" class="btn" onClick={() => openUrl(guide.docs)}>{t.installOpenDocs}</button>
+          {missing[tab] && (
+            <CliInstallButton tool={tab} t={t} onPost={onPost} npmAvailable={npmAvailable}
+              installing={tab === 'codex' ? installingCodex : installingClaude} />
+          )}
           <button type="button" class="btn" onClick={onClose}>{t.beeClose}</button>
         </div>
       </div>

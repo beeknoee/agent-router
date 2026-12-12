@@ -138,7 +138,9 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
       const finish = () => setCliInstalls(current =>
         current[tool] === deadline ? { ...current, [tool]: undefined } : current)
       const pkg = tool === 'codex' ? '@openai/codex' : '@anthropic-ai/claude-code'
-      if (updates?.[tool]?.hasUpdate === false || newNotice?.startsWith(`Updated ${tool}`) || newNotice?.includes(pkg)) {
+      const info = updates?.[tool]
+      if ((info?.installed && !info.hasUpdate) || newNotice?.startsWith(`Updated ${tool}`) ||
+          newNotice?.includes(pkg) || newNotice?.startsWith('Node.js / npm is not installed')) {
         finish()
       } else {
         timers.push(window.setTimeout(finish, Math.max(0, deadline - Date.now())))
@@ -193,6 +195,9 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     : data
 
   const t = i18n[lang]
+  const npmAvailable = effectiveData.updates?.npmAvailable !== false
+  const installingCodex = isPending('updateCliTool:codex')
+  const installingClaude = isPending('updateCliTool:claude')
   const isVi = lang === 'vi'
   const now = Date.now()
 
@@ -400,6 +405,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         isPending={isPending}
         onOpenSettings={() => openSettings('claude')}
         onOpenInstallGuide={() => setInstallGuideTab('claude')}
+        npmAvailable={npmAvailable} installingClaude={installingClaude}
         onPost={handlePost}
       />
     )
@@ -465,6 +471,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
       {effectiveData.notice && <div class="notice">{effectiveData.notice}</div>}
       <SessionCard data={effectiveData} t={t} isPending={isPending} onPost={handlePost} />
       <SwitchGrid data={effectiveData} t={t} isVi={isVi} isPending={isPending} onPost={handlePost}
+        npmAvailable={npmAvailable} installingCodex={installingCodex}
         codexAccountCount={rawAccounts.length} claudeAccountCount={claudeAccounts.length}
         onOpenSettings={() => openSettings('general')}
         onOpenInstallGuide={() => setInstallGuideTab('codex')} />
@@ -495,9 +502,10 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         <SettingsModal
           initialTab={settingsTab}
           updates={effectiveData.updates}
+          codexStatus={effectiveData.codexStatus}
           checkingUpdates={isPending('checkUpdates')}
-          updatingCodexCli={isPending('updateCliTool:codex')}
-          updatingClaudeCli={isPending('updateCliTool:claude')}
+          updatingCodexCli={installingCodex}
+          updatingClaudeCli={installingClaude}
           codexRouting={effectiveData.codexRouting}
           codexModels={effectiveData.codexModels}
           codexRoutingPending={isPending('saveCodexRouting') || isPending('resetCodexRouting')}
@@ -524,6 +532,8 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
 
       {installGuideTab !== null && (
         <InstallGuideModal initialTab={installGuideTab} t={t}
+          missing={{ codex: effectiveData.codexStatus === 'missing', claude: claudeState.status === 'missing' }}
+          npmAvailable={npmAvailable} installingCodex={installingCodex} installingClaude={installingClaude}
           onClose={() => setInstallGuideTab(null)} onPost={handlePost} />
       )}
 

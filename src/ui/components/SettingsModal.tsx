@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CLAUDE_EFFORT_OPTIONS, CLAUDE_MODEL_OPTIONS, ClaudeCliPublicState, ClaudeModelRouting } from '../../claude-cli'
 import type { UpdatesSnapshot } from '../../updates'
+import { CliInstallButton } from './InstallGuideModal'
 import { BeeknoeeLogo, CheckIcon, ClaudeLogo, CodexLogoIcon, EyeIcon, EyeOffIcon, FlagIcon, RefreshIcon, SpinnerIcon, TagVersionIcon, TrashIcon, UpgradeArrowIcon } from '../icons'
 import type {
   BeeApiMode, BeeApiPublicState, BeeModelRouting, BeeTestResult, CodexModelOption,
-  CodexModelRouting, Lang, PostMessageFn, WebviewStrings,
+  CodexCliStatus, CodexModelRouting, Lang, PostMessageFn, WebviewStrings,
 } from '../types'
 
 const SETTINGS_TABS = ['general', 'codex', 'claude', 'bee'] as const
@@ -18,6 +19,7 @@ export type SettingsTab = typeof SETTINGS_TABS[number]
 interface SettingsModalProps {
   initialTab?: SettingsTab
   updates?: UpdatesSnapshot
+  codexStatus: CodexCliStatus
   checkingUpdates?: boolean
   updatingCodexCli?: boolean
   updatingClaudeCli?: boolean
@@ -63,6 +65,7 @@ const ACTIVE_BEE_ROUTING: BeeModelRouting = {
 export function SettingsModal({
   initialTab = 'general',
   updates,
+  codexStatus,
   checkingUpdates,
   updatingCodexCli,
   updatingClaudeCli,
@@ -244,6 +247,7 @@ export function SettingsModal({
   const isClaude = tab === 'claude'
   const isBee = tab === 'bee'
   const cliVersion = isCodex || isClaude ? updates?.[tab] : undefined
+  const cliMissing = cliVersion?.missing || (!cliVersion?.installed && (isCodex ? codexStatus : claude.status) === 'missing')
   const cliUpdateTip = `${t.cliUpdateBtn}${cliVersion?.latest ? ' v' + cliVersion.latest : ''}`
   const updatingCli = isCodex ? updatingCodexCli : updatingClaudeCli
   const routeMode = tab === 'general' ? 'read' : routeModes[tab]
@@ -361,11 +365,15 @@ export function SettingsModal({
             <div class="cli-version-bar">
               <div class="cli-ver-left">
                 <span class="cli-ver-icon" role="img" data-tip={t.cliVersionLabel} aria-label={t.cliVersionLabel}><TagVersionIcon /></span>
-                <strong>{cliVersion?.installed ? `v${cliVersion.installed}` : '—'}</strong>
-                {cliVersion?.hasUpdate && <span class="cli-ver-new">→ v{cliVersion.latest}</span>}
+                {cliMissing ? <span class="cli-ver-missing">{t.cliNotInstalled}</span>
+                  : <strong>{cliVersion?.installed ? `v${cliVersion.installed}` : '—'}</strong>}
+                {(cliMissing || cliVersion?.hasUpdate) && cliVersion?.latest && <span class="cli-ver-new">→ v{cliVersion.latest}</span>}
               </div>
               <div class="cli-ver-right">
-                {cliVersion?.hasUpdate || updatingCli ? (
+                {cliMissing ? (
+                  <CliInstallButton tool={tab} t={t} onPost={onPost} npmAvailable={updates?.npmAvailable !== false}
+                    installing={updatingCli} iconOnly latest={cliVersion?.latest} />
+                ) : cliVersion?.hasUpdate || updatingCli ? (
                   <button type="button" class="btn icon-btn cli-update-icon-btn" disabled={updatingCli}
                     data-tip={cliUpdateTip} aria-label={updatingCli ? t.cliUpdatingBtn : cliUpdateTip}
                     onClick={() => onPost({ type: 'updateCliTool', tool: tab })}>

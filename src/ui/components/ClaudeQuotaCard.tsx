@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ClaudeAccountSlot } from '../../claude-cli'
 import { MinimalQuotaRing } from './CodexQuotaCard'
+import { CliInstallButton } from './InstallGuideModal'
 import { ClaudeLogo, ClockIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { PostMessageFn, WebviewStrings } from '../types'
 import { barClass, cap, codexLeftPct, hhmm, leftText, resetLabel, shortWinLabel, winName } from '../utils'
@@ -9,6 +10,8 @@ interface ClaudeQuotaCardProps {
   slot: ClaudeAccountSlot
   slotIdx: number
   hasMulti: boolean
+  npmAvailable: boolean
+  installingClaude: boolean
   t: WebviewStrings
   isVi: boolean
   now: number
@@ -23,6 +26,7 @@ interface ClaudeQuotaCardProps {
 
 export function ClaudeQuotaCard({
   slot, slotIdx, hasMulti, t, isVi, now, isCompact, minimalMode, warnThreshold, isPending, onOpenSettings, onOpenInstallGuide, onPost,
+  npmAvailable, installingClaude,
 }: ClaudeQuotaCardProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const actionsRef = useRef<HTMLSpanElement>(null)
@@ -184,9 +188,12 @@ export function ClaudeQuotaCard({
       )}
 
       {status === 'missing' ? (
-        <div class="alert err">
-          {t.claudeNotInstalled}{' '}
-          <button type="button" class="btn" onClick={onOpenInstallGuide}>{t.installGuideBtn}</button>
+        <div class="alert err alert-action-row">
+          <span>{t.claudeNotInstalled}</span>
+          <div class="alert-actions">
+            <CliInstallButton tool="claude" t={t} onPost={onPost} npmAvailable={npmAvailable} installing={installingClaude} />
+            <button type="button" class="btn alert-guide-btn" onClick={onOpenInstallGuide}>{t.installGuideBtn}</button>
+          </div>
         </div>
       ) : status === 'login' ? (
         <div class="alert">
