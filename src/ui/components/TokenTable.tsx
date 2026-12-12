@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { SpinnerIcon } from '../icons'
+import { HistoryIcon, SpinnerIcon } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { fmtNum } from '../utils'
 
@@ -45,46 +45,66 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
   const totOut = data.ledger && typeof data.ledger.totalOutput === 'number' ? data.ledger.totalOutput : 0
   const totReas = data.ledger && typeof data.ledger.totalReasoning === 'number' ? data.ledger.totalReasoning : 0
 
-  const sessionTabPending = isPending('setScope:session')
-  const accountTabPending = isPending('setScope:account')
-  const allTabPending = isPending('setScope:all')
+  const scopes = [
+    ['session', t.tabSession], ['account', t.tabAccount], ['all', t.tabAll], ['history', t.scopeHistory],
+  ] as const
 
   return (
     <div class={minimalMode ? 'section is-minimal-token' : 'section'}>
-      <div class="section-title">
+      <div class="section-title token-heading">
         <span class="title-left">
           <span>{t.sectionTokens}</span>
           <span class="info-dot" data-tip={tokenFormulaTip} aria-label={tokenFormulaTip}>!</span>
         </span>
         <div class="tabs">
-          <button
-            type="button"
-            class={`tab${data.tokenScope === 'session' ? ' active' : ''}${sessionTabPending ? ' is-pending' : ''}`}
-            disabled={sessionTabPending}
-            onClick={() => onPost({ type: 'setScope', scope: 'session' })}
-          >
-            {sessionTabPending ? <SpinnerIcon /> : t.tabSession}
-          </button>
-          <button
-            type="button"
-            class={`tab${data.tokenScope === 'account' ? ' active' : ''}${accountTabPending ? ' is-pending' : ''}`}
-            disabled={accountTabPending}
-            onClick={() => onPost({ type: 'setScope', scope: 'account' })}
-          >
-            {accountTabPending ? <SpinnerIcon /> : t.tabAccount}
-          </button>
-          <button
-            type="button"
-            class={`tab${data.tokenScope === 'all' ? ' active' : ''}${allTabPending ? ' is-pending' : ''}`}
-            disabled={allTabPending}
-            onClick={() => onPost({ type: 'setScope', scope: 'all' })}
-          >
-            {allTabPending ? <SpinnerIcon /> : t.tabAll}
-          </button>
+          {scopes.map(([scope, label]) => {
+            const active = scope === data.tokenScope
+            const pending = isPending(`setScope:${scope}`)
+            return (
+              <button key={scope} type="button" class={`tab${active ? ' active' : ''}${pending ? ' is-pending' : ''}`}
+                data-tip={scope === 'history' ? label : undefined}
+                aria-pressed={active} aria-label={label} disabled={pending} onClick={() => onPost({ type: 'setScope', scope })}>
+                {pending ? <SpinnerIcon /> : scope === 'history' ? <HistoryIcon /> : label}
+              </button>
+            )
+          })}
         </div>
       </div>
 
-      {!hasRows ? (
+      {data.tokenScope === 'history' ? (
+        data.recentCalls?.length ? (
+          <ul class="history-list">
+            {data.recentCalls.slice(0, 10).map((r, index) => {
+              const task = r.task || 'codex_delegate'
+              const duration = `${Math.max(1, Math.round(r.ms / 1000))}s`
+              const date = new Date(r.ts)
+              const time = Number.isNaN(date.getTime()) ? '—' : date.toTimeString().slice(0, 5)
+              let account = data.codexAccounts?.find(slot => slot.id === r.account)?.label || r.account
+              if (r.account === 'bee-api') account = 'Bee'
+              else if (r.account === 'claude-cli' || r.account.startsWith('claude:')) account = 'Claude'
+              else if (!account || account === 'default') account = '#1'
+              const modelDetails = [r.tier, r.mode].filter(Boolean).join(' · ')
+              const tip = [
+                `${t.runningTaskLabel}${task}`,
+                `${t.colModel}: ${r.model || '—'}${modelDetails ? ` (${modelDetails})` : ''}`,
+                `${t.accountLabel}${account}${r.account && account !== r.account ? ` (${r.account})` : ''}`,
+                `${t.sectionTokens}: ${r.fresh} ${t.colFresh} / ${r.cached} ${t.colCache}`,
+                `${isVi ? 'Thời lượng' : 'Duration'}: ${duration}`,
+                `${isVi ? 'Trạng thái' : 'Status'}: ${r.ok ? 'OK' : 'Error'}`,
+              ].join('\n')
+              return (
+                <li key={`${r.ts}-${index}`} class="history-item" tabIndex={0} data-tip={tip} aria-label={`${tip}\n${time}`}>
+                  <span class={`history-dot ${r.ok ? 'ok' : 'err'}`} />
+                  <span class="history-task">{task}</span>
+                  <span class="history-acct">{account}</span>
+                  <span class="history-meta">{duration}</span>
+                  <time class="history-meta" dateTime={r.ts}>{time}</time>
+                </li>
+              )
+            })}
+          </ul>
+        ) : <div class="muted">{t.noHistoryYet}</div>
+      ) : !hasRows ? (
         <div class="muted">
           {t.noCallsPrefix}
           {data.tokenScope === 'session' ? t.noCallsSession : t.noCallsAll}

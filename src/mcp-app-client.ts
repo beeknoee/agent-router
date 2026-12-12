@@ -63,7 +63,7 @@ async function callAction(args: Record<string, unknown>, isPoll = false): Promis
     const res = await app.callServerTool({
       name: 'codex_router_app_action',
       arguments: payload,
-    })
+    }, payload.action === 'updateCliTool' ? { timeout: 150000 } : undefined)
     applyResult(res, seq)
   } catch (err) {
     if (!isPoll && seq >= latestSeq && lastState) {
@@ -126,8 +126,10 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   const args: Record<string, unknown> = { action: type }
   if (msg.sessionId !== undefined) args.sessionId = msg.sessionId
   if (msg.scope !== undefined) args.scope = msg.scope
+  if (msg.tool !== undefined) args.tool = msg.tool
   if (msg.lang !== undefined) args.lang = msg.lang
   if (msg.card !== undefined) args.card = msg.card
+  if (Array.isArray(msg.order)) args.order = msg.order
   if (msg.compact !== undefined) args.compact = msg.compact
   if (msg.enabled !== undefined) args.enabled = msg.enabled
   if (msg.accountId !== undefined) args.accountId = msg.accountId

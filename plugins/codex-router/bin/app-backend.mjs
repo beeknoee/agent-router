@@ -1,8 +1,161 @@
 // src/mcp-app-backend.mjs
-import { randomUUID as randomUUID4 } from "node:crypto";
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync7, renameSync as renameSync7, writeFileSync as writeFileSync6 } from "node:fs";
-import { dirname as dirname3, join as join8 } from "node:path";
+import { randomUUID as randomUUID6 } from "node:crypto";
+import { mkdirSync as mkdirSync8, readFileSync as readFileSync8, renameSync as renameSync8, writeFileSync as writeFileSync7 } from "node:fs";
+import { dirname as dirname3, join as join9 } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// package.json
+var package_default = {
+  name: "codex-router",
+  displayName: "Agent Router",
+  description: "%ext.description%",
+  version: "0.9.0",
+  publisher: "beeknoee",
+  author: "beeknoee",
+  license: "MIT",
+  repository: {
+    type: "git",
+    url: "https://github.com/beeknoee/agent-router"
+  },
+  bugs: {
+    url: "https://github.com/beeknoee/agent-router/issues"
+  },
+  homepage: "https://github.com/beeknoee/agent-router#readme",
+  engines: {
+    vscode: "^1.85.0"
+  },
+  categories: [
+    "Other"
+  ],
+  activationEvents: [
+    "onStartupFinished"
+  ],
+  main: "./out/extension.js",
+  scripts: {
+    "build:ui": "node scripts/build-ui.mjs",
+    typecheck: "tsc --noEmit",
+    bundle: "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/extension.js --sourcemap",
+    "build:mcp-app": "node scripts/build-mcp-app.mjs",
+    build: "npm run build:ui && npm run typecheck && npm run build:mcp-app && npm run bundle",
+    "vscode:prepublish": "npm run build",
+    package: "npm run build && npx @vscode/vsce package --no-dependencies"
+  },
+  devDependencies: {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    esbuild: "^0.25.0",
+    preact: "^11.3.0",
+    typescript: "^5.8.0"
+  },
+  contributes: {
+    antigravityPlugins: [
+      {
+        name: "codex-router",
+        path: "./plugins/codex-router",
+        description: "%plugin.description%"
+      }
+    ],
+    viewsContainers: {
+      activitybar: [
+        {
+          id: "codex-router-sidebar",
+          title: "Agent Router",
+          icon: "media/icon.svg"
+        }
+      ]
+    },
+    views: {
+      "codex-router-sidebar": [
+        {
+          type: "webview",
+          id: "codex-router.panel",
+          name: "%view.panel%"
+        }
+      ]
+    },
+    commands: [
+      {
+        command: "codex-router.openPanel",
+        title: "%cmd.openPanel%"
+      },
+      {
+        command: "codex-router.refresh",
+        title: "%cmd.refresh%"
+      }
+    ],
+    configuration: {
+      title: "Agent Router",
+      properties: {
+        "codexRouter.language": {
+          type: "string",
+          enum: [
+            "auto",
+            "en",
+            "vi",
+            "zh",
+            "es",
+            "fr"
+          ],
+          default: "auto",
+          description: "%cfg.language%"
+        },
+        "codexRouter.reservePercent": {
+          type: "number",
+          default: 30,
+          minimum: 0,
+          maximum: 100,
+          description: "%cfg.reservePercent%"
+        },
+        "codexRouter.easyModel": {
+          type: "string",
+          default: "",
+          description: "%cfg.easyModel%"
+        },
+        "codexRouter.easyEffort": {
+          type: "string",
+          default: "",
+          description: "%cfg.easyEffort%"
+        },
+        "codexRouter.mediumModel": {
+          type: "string",
+          default: "",
+          description: "%cfg.mediumModel%"
+        },
+        "codexRouter.mediumEffort": {
+          type: "string",
+          default: "",
+          description: "%cfg.mediumEffort%"
+        },
+        "codexRouter.hardModel": {
+          type: "string",
+          default: "",
+          description: "%cfg.hardModel%"
+        },
+        "codexRouter.hardEffort": {
+          type: "string",
+          default: "",
+          description: "%cfg.hardEffort%"
+        }
+      }
+    }
+  }
+};
+
+// src/updates.ts
+import { execFile as execFile2 } from "node:child_process";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join2 } from "node:path";
+import { promisify } from "node:util";
+
+// src/state.ts
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 
 // src/i18n-locales.ts
 var EXTRA_HOST_STRINGS = {
@@ -935,6 +1088,14 @@ var UPGRADE8_STRINGS = {
 };
 var UPGRADE9_STRINGS = {
   en: {
+    scopeHistory: "History",
+    noHistoryYet: "No calls yet.",
+    updateAvailableTip: "A plugin update is available",
+    cliVersionLabel: "CLI version",
+    cliUpToDate: "Up to date",
+    cliUpdateBtn: "Update",
+    cliUpdatingBtn: "Updating\u2026",
+    cliCheckUpdateTip: "Check for CLI updates",
     tabClaudeCli: "Claude CLI",
     tabClaudeModels: "Claude models",
     minimalModeTip: "Enable compact mode",
@@ -958,6 +1119,14 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "Copied \u2713"
   },
   vi: {
+    scopeHistory: "L\u1ECBch s\u1EED",
+    noHistoryYet: "Ch\u01B0a c\xF3 l\u01B0\u1EE3t g\u1ECDi n\xE0o.",
+    updateAvailableTip: "\u0110\xE3 c\xF3 b\u1EA3n c\u1EADp nh\u1EADt cho plugin",
+    cliVersionLabel: "Phi\xEAn b\u1EA3n CLI",
+    cliUpToDate: "\u0110\xE3 c\u1EADp nh\u1EADt",
+    cliUpdateBtn: "C\u1EADp nh\u1EADt",
+    cliUpdatingBtn: "\u0110ang c\u1EADp nh\u1EADt\u2026",
+    cliCheckUpdateTip: "Ki\u1EC3m tra b\u1EA3n c\u1EADp nh\u1EADt CLI",
     tabClaudeCli: "Claude CLI",
     tabClaudeModels: "M\xF4 h\xECnh Claude",
     minimalModeTip: "B\u1EADt ch\u1EBF \u0111\u1ED9 tinh g\u1ECDn",
@@ -981,6 +1150,14 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "\u0110\xE3 sao ch\xE9p \u2713"
   },
   zh: {
+    scopeHistory: "\u5386\u53F2",
+    noHistoryYet: "\u6682\u65E0\u8C03\u7528\u8BB0\u5F55\u3002",
+    updateAvailableTip: "\u63D2\u4EF6\u6709\u53EF\u7528\u66F4\u65B0",
+    cliVersionLabel: "CLI \u7248\u672C",
+    cliUpToDate: "\u5DF2\u662F\u6700\u65B0\u7248\u672C",
+    cliUpdateBtn: "\u66F4\u65B0",
+    cliUpdatingBtn: "\u6B63\u5728\u66F4\u65B0\u2026",
+    cliCheckUpdateTip: "\u68C0\u67E5 CLI \u66F4\u65B0",
     tabClaudeCli: "Claude CLI",
     tabClaudeModels: "Claude \u6A21\u578B",
     minimalModeTip: "\u5F00\u542F\u7CBE\u7B80\u6A21\u5F0F",
@@ -1004,6 +1181,14 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "\u5DF2\u590D\u5236 \u2713"
   },
   es: {
+    scopeHistory: "Historial",
+    noHistoryYet: "A\xFAn no hay llamadas.",
+    updateAvailableTip: "Hay una actualizaci\xF3n del complemento disponible",
+    cliVersionLabel: "Versi\xF3n de la CLI",
+    cliUpToDate: "Al d\xEDa",
+    cliUpdateBtn: "Actualizar",
+    cliUpdatingBtn: "Actualizando\u2026",
+    cliCheckUpdateTip: "Buscar actualizaciones de la CLI",
     tabClaudeCli: "Claude CLI",
     tabClaudeModels: "Modelos de Claude",
     minimalModeTip: "Activar modo compacto",
@@ -1027,6 +1212,14 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "Copiado \u2713"
   },
   fr: {
+    scopeHistory: "Historique",
+    noHistoryYet: "Aucun appel pour le moment.",
+    updateAvailableTip: "Une mise \xE0 jour de l\u2019extension est disponible",
+    cliVersionLabel: "Version de la CLI",
+    cliUpToDate: "\xC0 jour",
+    cliUpdateBtn: "Mettre \xE0 jour",
+    cliUpdatingBtn: "Mise \xE0 jour en cours\u2026",
+    cliCheckUpdateTip: "Rechercher des mises \xE0 jour de la CLI",
     tabClaudeCli: "Claude CLI",
     tabClaudeModels: "Mod\xE8les Claude",
     minimalModeTip: "Activer le mode compact",
@@ -1434,24 +1627,7 @@ var WEBVIEW_STRINGS = {
   }
 };
 
-// src/claude-cli.ts
-import { execFile as execFile2, spawn } from "node:child_process";
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdirSync as mkdirSync3, readdirSync, readFileSync as readFileSync3, renameSync as renameSync3, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join3 } from "node:path";
-
-// src/routing.ts
-import { randomUUID } from "node:crypto";
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join2 } from "node:path";
-
 // src/state.ts
-import { execFile } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
 var DATA_DIR = join(homedir(), ".gemini", "codex-router");
 var LEDGER_PATH = join(DATA_DIR, "ledger.jsonl");
 var OFF_PATH = join(DATA_DIR, "codex-off.txt");
@@ -1550,8 +1726,8 @@ function writePriorityMode(sessionId, on) {
   return ensureWrite(join(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
 }
 function readCodexAccountsStore() {
-  const accounts = [{ ...DEFAULT_ACCOUNT }];
-  const seen = /* @__PURE__ */ new Set(["default"]);
+  const accounts = [];
+  const seen = /* @__PURE__ */ new Set();
   let activeId = "default";
   try {
     const parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, "utf8"));
@@ -1559,23 +1735,18 @@ function readCodexAccountsStore() {
       for (const item of parsed.accounts) {
         if (!item || typeof item !== "object") continue;
         const id = typeof item.id === "string" ? item.id.trim() : "";
-        if (!id || !SAFE_ID.test(id)) continue;
+        if (!id || !SAFE_ID.test(id) || seen.has(id)) continue;
+        seen.add(id);
         if (id === "default") {
-          if (typeof item.label === "string" && item.label.trim()) {
-            accounts[0].label = item.label.trim();
-          }
-          if (item.locked === true) {
-            accounts[0].locked = true;
-          }
+          accounts.push({ ...DEFAULT_ACCOUNT, ...item.locked === true ? { locked: true } : {} });
           continue;
         }
-        if (seen.has(id)) continue;
-        seen.add(id);
         const codexHome = typeof item.codexHome === "string" && item.codexHome.trim() ? item.codexHome.trim() : join(PROFILES_DIR, id);
         const label = typeof item.label === "string" && item.label.trim() ? item.label.trim() : id;
         accounts.push({ id, label, codexHome, ...item.locked === true ? { locked: true } : {} });
       }
     }
+    if (!seen.has("default")) accounts.unshift({ ...DEFAULT_ACCOUNT });
     if (typeof parsed.activeId === "string" && seen.has(parsed.activeId)) {
       activeId = parsed.activeId;
     }
@@ -1586,7 +1757,42 @@ function readCodexAccountsStore() {
   return { activeId, accounts: [{ ...DEFAULT_ACCOUNT, label: "#1" }] };
 }
 function saveCodexAccountsStore(store) {
-  return ensureWrite(ACCOUNTS_PATH, JSON.stringify(store, null, 2) + "\n");
+  const temp = `${ACCOUNTS_PATH}.${randomUUID()}.tmp`;
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(temp, JSON.stringify(store, null, 2) + "\n", "utf8");
+    renameSync(temp, ACCOUNTS_PATH);
+    return true;
+  } catch {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+    }
+    return false;
+  }
+}
+function isStringArray(value) {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+function accountsInOrder(accounts, order) {
+  const remaining = new Map(accounts.map((account) => [account.id, account]));
+  const ordered = [];
+  for (const id of order) {
+    const account = remaining.get(id);
+    if (account) {
+      ordered.push(account);
+      remaining.delete(id);
+    }
+  }
+  return [...ordered, ...remaining.values()];
+}
+function reorderCodexAccounts(order) {
+  const store = readCodexAccountsStore();
+  store.accounts = accountsInOrder(store.accounts, order);
+  store.accounts.forEach((account, i) => {
+    account.label = `#${i + 1}`;
+  });
+  return { ok: saveCodexAccountsStore(store), store };
 }
 function addCodexAccount() {
   const store = readCodexAccountsStore();
@@ -2023,7 +2229,122 @@ function pinSessionAccount(sessionId, accountId) {
   }
 }
 
+// src/updates.ts
+var packages = { codex: "@openai/codex", claude: "@anthropic-ai/claude-code" };
+var cachePath = join2(DATA_DIR, "updates-cache.json");
+var ttl = 6 * 60 * 60 * 1e3;
+var probeTimeout = 5e3;
+var exec = promisify(execFile2);
+var execOptions = { shell: process.platform === "win32", windowsHide: true, cwd: homedir2() };
+var pending = /* @__PURE__ */ new Map();
+function compareSemver(a, b) {
+  const parse = (version) => {
+    const clean = version.trim().replace(/^v/i, "").split("+", 1)[0];
+    const [core, pre = ""] = clean.split("-", 2);
+    return { nums: core.split(".").map(Number), pre };
+  };
+  const left = parse(a);
+  const right = parse(b);
+  for (let i = 0; i < 3; i++) {
+    const difference = (left.nums[i] || 0) - (right.nums[i] || 0);
+    if (difference) return Math.sign(difference);
+  }
+  if (left.pre && !right.pre) return -1;
+  if (!left.pre && right.pre) return 1;
+  return left.pre.localeCompare(right.pre);
+}
+function versionFrom(value) {
+  return typeof value === "string" ? value.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?)\b/i)?.[1] : void 0;
+}
+async function installedVersion(tool) {
+  const { stdout, stderr } = await exec(tool, ["--version"], { ...execOptions, timeout: probeTimeout });
+  return versionFrom(stdout) ?? versionFrom(stderr);
+}
+async function fetchJson(url, headers) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(probeTimeout) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+async function checkCli(tool) {
+  try {
+    const [installed, metadata] = await Promise.all([
+      installedVersion(tool),
+      fetchJson(`https://registry.npmjs.org/${packages[tool]}/latest`)
+    ]);
+    const latest = versionFrom(metadata.version);
+    if (installed && latest) return { installed, latest, hasUpdate: compareSemver(installed, latest) < 0, checkedAt: Date.now() };
+  } catch {
+  }
+}
+async function checkPlugin(current) {
+  try {
+    const release = await fetchJson("https://api.github.com/repos/beeknoee/agent-router/releases/latest", { "User-Agent": "agent-router" });
+    const latest = versionFrom(release.tag_name);
+    if (latest && typeof release.html_url === "string") {
+      return { current, latest, hasUpdate: compareSemver(current, latest) < 0, releaseUrl: release.html_url, checkedAt: Date.now() };
+    }
+  } catch {
+  }
+}
+async function refreshUpdates(currentPluginVersion) {
+  const [codex, claude, plugin] = await Promise.all([checkCli("codex"), checkCli("claude"), checkPlugin(currentPluginVersion)]);
+  const snapshot = { codex, claude, plugin };
+  const temp = cachePath + "." + randomUUID2();
+  try {
+    mkdirSync2(DATA_DIR, { recursive: true });
+    writeFileSync2(temp, JSON.stringify({ currentPluginVersion, checkedAt: Date.now(), snapshot }));
+    renameSync2(temp, cachePath);
+  } catch {
+    try {
+      rmSync2(temp, { force: true });
+    } catch {
+    }
+  }
+  return snapshot;
+}
+async function checkAllUpdates(currentPluginVersion, force = false) {
+  const existing = pending.get(currentPluginVersion);
+  if (existing) return existing;
+  if (!force) {
+    try {
+      const cache = JSON.parse(readFileSync2(cachePath, "utf8"));
+      const age = Date.now() - cache.checkedAt;
+      if (cache.currentPluginVersion === currentPluginVersion && age >= 0 && age < ttl && cache.snapshot && typeof cache.snapshot === "object" && !Array.isArray(cache.snapshot)) return cache.snapshot;
+    } catch {
+    }
+  }
+  const request = refreshUpdates(currentPluginVersion).finally(() => pending.delete(currentPluginVersion));
+  pending.set(currentPluginVersion, request);
+  return request;
+}
+async function updateCliTool(tool) {
+  if (tool !== "codex" && tool !== "claude") return { ok: false, message: "Unknown CLI tool." };
+  try {
+    await exec("npm", ["install", "-g", packages[tool] + "@latest"], { ...execOptions, timeout: 12e4 });
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+  await Promise.all(pending.values());
+  try {
+    rmSync2(cachePath, { force: true });
+  } catch {
+  }
+  const version = await installedVersion(tool).catch(() => void 0);
+  return { ok: true, version, message: version ? `Updated ${tool} to ${version}.` : `Updated ${tool}. Could not verify the installed version.` };
+}
+
+// src/claude-cli.ts
+import { execFile as execFile3, spawn } from "node:child_process";
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { mkdirSync as mkdirSync4, readdirSync, readFileSync as readFileSync4, renameSync as renameSync4, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join4 } from "node:path";
+
 // src/routing.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join3 } from "node:path";
 var DEFAULT_CODEX_ROUTING = {
   read: {
     easy: { model: "gpt-6.1-terra", effort: "low" },
@@ -2053,7 +2374,7 @@ function safeValue(value) {
 }
 function readRouterConfig() {
   try {
-    return record(JSON.parse(readFileSync2(CONFIG_PATH, "utf8")));
+    return record(JSON.parse(readFileSync3(CONFIG_PATH, "utf8")));
   } catch {
     return {};
   }
@@ -2073,10 +2394,10 @@ function readCodexModelRouting() {
   return resolveRouting(readRouterConfig());
 }
 function persistRouting(cfg, routing) {
-  mkdirSync2(DATA_DIR, { recursive: true });
-  const temp = `${CONFIG_PATH}.${randomUUID()}.tmp`;
-  writeFileSync2(temp, JSON.stringify({ ...cfg, routing }, null, 2) + "\n", "utf8");
-  renameSync2(temp, CONFIG_PATH);
+  mkdirSync3(DATA_DIR, { recursive: true });
+  const temp = `${CONFIG_PATH}.${randomUUID3()}.tmp`;
+  writeFileSync3(temp, JSON.stringify({ ...cfg, routing }, null, 2) + "\n", "utf8");
+  renameSync3(temp, CONFIG_PATH);
   return routing;
 }
 function saveCodexModelRouting(routing) {
@@ -2100,11 +2421,11 @@ function resetCodexModelRouting() {
 function readCodexModelCatalog(codexHome) {
   const catalog = /* @__PURE__ */ new Map();
   const defaultEfforts = ["low", "medium", "high"];
-  const homes = /* @__PURE__ */ new Set([codexHome, join2(homedir2(), ".codex")]);
+  const homes = /* @__PURE__ */ new Set([codexHome, join3(homedir3(), ".codex")]);
   for (const home of homes) {
     if (!home) continue;
     try {
-      const { models } = record(JSON.parse(readFileSync2(join2(home, "models_cache.json"), "utf8")));
+      const { models } = record(JSON.parse(readFileSync3(join3(home, "models_cache.json"), "utf8")));
       if (!Array.isArray(models)) continue;
       for (const item of models) {
         const model = record(item);
@@ -2146,11 +2467,11 @@ var DEFAULT_CLAUDE_ROUTING = {
     hard: { model: "claude-opus-5-5", effort: "high" }
   }
 };
-var CLAUDE_CLI_PATH = join3(DATA_DIR, "claude-cli.json");
-var CLAUDE_ACCOUNTS_PATH = join3(DATA_DIR, "claude-accounts.json");
-var LIMITS_CACHE_PATH = join3(DATA_DIR, "claude-limits-cache.json");
-var SESSION_PATH = join3(DATA_DIR, "claude-session-accounts.json");
-var PROVIDERS_PATH = join3(DATA_DIR, "session-providers.json");
+var CLAUDE_CLI_PATH = join4(DATA_DIR, "claude-cli.json");
+var CLAUDE_ACCOUNTS_PATH = join4(DATA_DIR, "claude-accounts.json");
+var LIMITS_CACHE_PATH = join4(DATA_DIR, "claude-limits-cache.json");
+var SESSION_PATH = join4(DATA_DIR, "claude-session-accounts.json");
+var PROVIDERS_PATH = join4(DATA_DIR, "session-providers.json");
 var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
 var BARE_ALIAS_MAP = {
   opus: "claude-opus-5-5",
@@ -2177,7 +2498,7 @@ function normalizeMode(mode) {
 function readClaudeCliConfig() {
   let cfg = {};
   try {
-    cfg = JSON.parse(readFileSync3(CLAUDE_CLI_PATH, "utf8")) ?? {};
+    cfg = JSON.parse(readFileSync4(CLAUDE_CLI_PATH, "utf8")) ?? {};
   } catch {
   }
   return {
@@ -2187,10 +2508,10 @@ function readClaudeCliConfig() {
   };
 }
 function writeJson(path, value) {
-  mkdirSync3(DATA_DIR, { recursive: true });
-  const temp = `${path}.${randomUUID2()}.tmp`;
-  writeFileSync3(temp, JSON.stringify(value, null, 2) + "\n", "utf8");
-  renameSync3(temp, path);
+  mkdirSync4(DATA_DIR, { recursive: true });
+  const temp = `${path}.${randomUUID4()}.tmp`;
+  writeFileSync4(temp, JSON.stringify(value, null, 2) + "\n", "utf8");
+  renameSync4(temp, path);
 }
 function saveConfig(cfg) {
   writeJson(CLAUDE_CLI_PATH, cfg);
@@ -2211,15 +2532,15 @@ function resetClaudeModelRouting() {
 }
 function readClaudeModelCatalog(configDir) {
   const models = /* @__PURE__ */ new Set();
-  const dirs = [...new Set([configDir, join3(homedir3(), ".claude")].filter((d) => Boolean(d)))];
+  const dirs = [...new Set([configDir, join4(homedir4(), ".claude")].filter((d) => Boolean(d)))];
   for (const baseDir of dirs) {
     try {
-      const catDir = join3(baseDir, "cache", "model-catalog");
+      const catDir = join4(baseDir, "cache", "model-catalog");
       const files = readdirSync(catDir).filter((f) => f.endsWith(".json"));
       const parsed = [];
       for (const file of files) {
         try {
-          const data = JSON.parse(readFileSync3(join3(catDir, file), "utf8"));
+          const data = JSON.parse(readFileSync4(join4(catDir, file), "utf8"));
           const list = data?.catalog?.config?.models;
           if (!Array.isArray(list)) continue;
           const ids = list.map((m) => typeof m?.id === "string" ? m.id.trim() : "").filter((id) => id.startsWith("claude-") && !id.includes("/"));
@@ -2244,7 +2565,7 @@ function readClaudeModelCatalog(configDir) {
   if (models.size === 0) {
     for (const model of CLAUDE_MODEL_OPTIONS) models.add(model);
     try {
-      const stats = JSON.parse(readFileSync3(join3(configDir || join3(homedir3(), ".claude"), "stats-cache.json"), "utf8"));
+      const stats = JSON.parse(readFileSync4(join4(configDir || join4(homedir4(), ".claude"), "stats-cache.json"), "utf8"));
       for (const model of Object.keys(stats?.modelUsage || {})) {
         if (model.startsWith("claude-") && !model.includes("/")) models.add(model);
       }
@@ -2259,12 +2580,12 @@ function readClaudeModelCatalog(configDir) {
   return [...models];
 }
 function withLock(path, action) {
-  mkdirSync3(DATA_DIR, { recursive: true });
+  mkdirSync4(DATA_DIR, { recursive: true });
   const lock = path + ".lock";
   const deadline = Date.now() + 2e3;
   for (; ; ) {
     try {
-      writeFileSync3(lock, "", { flag: "wx" });
+      writeFileSync4(lock, "", { flag: "wx" });
       break;
     } catch (error) {
       if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
@@ -2287,7 +2608,7 @@ function withLock(path, action) {
 }
 function readStoredObject(path, initial) {
   try {
-    return JSON.parse(readFileSync3(path, "utf8")) ?? initial;
+    return JSON.parse(readFileSync4(path, "utf8")) ?? initial;
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     return initial;
@@ -2308,28 +2629,33 @@ function pinSessionProvider(sessionId, provider) {
   });
 }
 function readClaudeAccountsStore() {
-  const accounts = [{ id: "default", label: "Claude #1", configDir: "" }];
+  const defaultAccount = { id: "default", label: "Claude #1", configDir: "" };
+  const accounts = [];
+  let defaultIndex;
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync3(CLAUDE_ACCOUNTS_PATH, "utf8"));
+    parsed = JSON.parse(readFileSync4(CLAUDE_ACCOUNTS_PATH, "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    return { activeId: "default", accounts };
+    return { activeId: "default", accounts: [defaultAccount] };
   }
   if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
   for (const item of parsed.accounts) {
     if (item?.id === "default") {
-      accounts[0].locked = item.locked === true;
-    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 10 && !accounts.some((a) => a.id === item.id)) {
+      defaultIndex ??= accounts.length;
+      defaultAccount.locked = item.locked === true;
+    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
       const configDir = typeof item.configDir === "string" && item.configDir.trim();
       accounts.push({
         id: item.id,
         label: `Claude #${accounts.length + 1}`,
-        configDir: configDir || join3(DATA_DIR, "claude-profiles", item.id),
+        configDir: configDir || join4(DATA_DIR, "claude-profiles", item.id),
         locked: item.locked === true
       });
     }
   }
+  accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
+  numberClaudeAccounts(accounts);
   const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
   return { activeId, accounts };
 }
@@ -2344,22 +2670,32 @@ function editAccounts(edit) {
 function addClaudeAccount() {
   return editAccounts((store) => {
     if (store.accounts.length >= 10) return { ok: false };
-    const id = randomUUID2();
-    const configDir = join3(DATA_DIR, "claude-profiles", id);
-    mkdirSync3(configDir, { recursive: true });
+    const id = randomUUID4();
+    const configDir = join4(DATA_DIR, "claude-profiles", id);
+    mkdirSync4(configDir, { recursive: true });
     const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir };
     store.accounts.push(account);
     return { ok: true, account };
   });
 }
+function numberClaudeAccounts(accounts) {
+  accounts.forEach((account, i) => {
+    account.label = `Claude #${i + 1}`;
+  });
+}
+function reorderClaudeAccounts(order) {
+  return editAccounts((store) => {
+    store.accounts = accountsInOrder(store.accounts, order);
+    numberClaudeAccounts(store.accounts);
+    return { ok: true };
+  });
+}
 function removeClaudeAccount(id) {
   return editAccounts((store) => {
     const index = store.accounts.findIndex((a) => a.id === id);
-    if (index <= 0) return { ok: false };
+    if (id === "default" || index < 0) return { ok: false };
     store.accounts.splice(index, 1);
-    store.accounts.forEach((a, i) => {
-      a.label = `Claude #${i + 1}`;
-    });
+    numberClaudeAccounts(store.accounts);
     if (store.activeId === id) store.activeId = store.accounts.find((a) => !a.locked)?.id ?? "default";
     return { ok: true };
   });
@@ -2385,7 +2721,7 @@ function toggleClaudeAccountLock(id) {
 }
 function readSessions() {
   try {
-    return JSON.parse(readFileSync3(SESSION_PATH, "utf8"));
+    return JSON.parse(readFileSync4(SESSION_PATH, "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     return { sessions: {}, cooldowns: {}, inFlight: [] };
@@ -2419,7 +2755,7 @@ function usageWindow(window, mins) {
 }
 function readLimitsCache() {
   try {
-    const parsed = JSON.parse(readFileSync3(LIMITS_CACHE_PATH, "utf8"));
+    const parsed = JSON.parse(readFileSync4(LIMITS_CACHE_PATH, "utf8"));
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -2440,7 +2776,7 @@ async function fetchClaudeLimits(configDir) {
     return cached.limits;
   }
   try {
-    const credentials = JSON.parse(readFileSync3(join3(configDir || join3(homedir3(), ".claude"), ".credentials.json"), "utf8"));
+    const credentials = JSON.parse(readFileSync4(join4(configDir || join4(homedir4(), ".claude"), ".credentials.json"), "utf8"));
     const token = credentials?.claudeAiOauth?.accessToken;
     if (typeof token !== "string" || !token) return cached?.limits;
     const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
@@ -2477,7 +2813,7 @@ async function fetchClaudeLimits(configDir) {
 }
 function probeClaudeCliStatus(configDir) {
   return new Promise((resolve) => {
-    execFile2("claude", ["auth", "status"], {
+    execFile3("claude", ["auth", "status"], {
       shell: process.platform === "win32",
       timeout: 6e3,
       windowsHide: true,
@@ -2525,7 +2861,7 @@ function toPublicClaudeState(cfg, probe2, accounts) {
 }
 function runClaudeLogout(configDir) {
   return new Promise((resolve) => {
-    execFile2("claude", ["auth", "logout"], {
+    execFile3("claude", ["auth", "logout"], {
       shell: process.platform === "win32",
       timeout: 1e4,
       windowsHide: true,
@@ -2551,19 +2887,19 @@ function startClaudeLogin(configDir) {
 }
 
 // src/addons.ts
-import { execFile as execFile3 } from "node:child_process";
+import { execFile as execFile4 } from "node:child_process";
 import {
   cpSync,
   existsSync,
-  mkdirSync as mkdirSync4,
+  mkdirSync as mkdirSync5,
   mkdtempSync,
-  readFileSync as readFileSync4,
-  renameSync as renameSync4,
-  rmSync as rmSync2,
-  writeFileSync as writeFileSync4
+  readFileSync as readFileSync5,
+  renameSync as renameSync5,
+  rmSync as rmSync3,
+  writeFileSync as writeFileSync5
 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { dirname as dirname2, join as join4 } from "node:path";
+import { homedir as homedir5 } from "node:os";
+import { dirname as dirname2, join as join5 } from "node:path";
 var CATALOG = {
   context7: {
     name: "Context7",
@@ -2589,20 +2925,20 @@ var CATALOG = {
     rawUrl: "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md"
   }
 };
-var AGY_DIR = join4(homedir4(), ".gemini", "antigravity");
-var MCP_CONFIG_PATH = join4(AGY_DIR, "mcp_config.json");
-var ACTIVE_SKILL_DIR = join4(AGY_DIR, "skills", "frontend-design");
-var DISABLED_SKILL_DIR = join4(DATA_DIR, "disabled-skills", "frontend-design");
+var AGY_DIR = join5(homedir5(), ".gemini", "antigravity");
+var MCP_CONFIG_PATH = join5(AGY_DIR, "mcp_config.json");
+var ACTIVE_SKILL_DIR = join5(AGY_DIR, "skills", "frontend-design");
+var DISABLED_SKILL_DIR = join5(DATA_DIR, "disabled-skills", "frontend-design");
 var MAX_SKILL_BYTES = 256 * 1024;
 var lastErrors = /* @__PURE__ */ new Map();
 function resolveAgyCandidates() {
   const candidates = [];
   if (process.platform === "win32") {
-    const localAppData = process.env.LOCALAPPDATA || join4(homedir4(), "AppData", "Local");
-    candidates.push(join4(localAppData, "agy", "bin", "agy.exe"));
-    candidates.push(join4(homedir4(), ".gemini", "bin", "agy.exe"));
+    const localAppData = process.env.LOCALAPPDATA || join5(homedir5(), "AppData", "Local");
+    candidates.push(join5(localAppData, "agy", "bin", "agy.exe"));
+    candidates.push(join5(homedir5(), ".gemini", "bin", "agy.exe"));
   } else {
-    candidates.push(join4(homedir4(), ".gemini", "bin", "agy"));
+    candidates.push(join5(homedir5(), ".gemini", "bin", "agy"));
     candidates.push("/usr/local/bin/agy");
   }
   const existing = candidates.filter((p) => existsSync(p));
@@ -2617,7 +2953,7 @@ function errorMessage(error) {
 function readMcpConfig() {
   let text;
   try {
-    text = readFileSync4(MCP_CONFIG_PATH, "utf8");
+    text = readFileSync5(MCP_CONFIG_PATH, "utf8");
   } catch (error) {
     if (isRecord(error) && error.code === "ENOENT") return { mcpServers: {} };
     throw error;
@@ -2632,14 +2968,14 @@ function readMcpConfig() {
 }
 function writeAtomically(path, contents) {
   const parent = dirname2(path);
-  mkdirSync4(parent, { recursive: true });
-  const tempDir = mkdtempSync(join4(parent, ".addon-"));
+  mkdirSync5(parent, { recursive: true });
+  const tempDir = mkdtempSync(join5(parent, ".addon-"));
   try {
-    const tempFile = join4(tempDir, "contents");
-    writeFileSync4(tempFile, contents, { encoding: "utf8", mode: 384 });
-    renameSync4(tempFile, path);
+    const tempFile = join5(tempDir, "contents");
+    writeFileSync5(tempFile, contents, { encoding: "utf8", mode: 384 });
+    renameSync5(tempFile, path);
   } finally {
-    rmSync2(tempDir, { recursive: true, force: true });
+    rmSync3(tempDir, { recursive: true, force: true });
   }
 }
 function writeMcpConfig(obj) {
@@ -2649,7 +2985,7 @@ function writeMcpConfig(obj) {
 async function runAgyPlugin(args, timeoutMs = 45e3) {
   function run(file) {
     return new Promise((resolve) => {
-      execFile3(
+      execFile4(
         file,
         args,
         { encoding: "utf8", timeout: timeoutMs, windowsHide: true, shell: false },
@@ -2689,7 +3025,7 @@ async function readSuperpowersStatus() {
   return { installed: false, enabled: false, pluginName: "superpowers" };
 }
 function hasSkill(directory) {
-  return existsSync(join4(directory, "SKILL.md"));
+  return existsSync(join5(directory, "SKILL.md"));
 }
 async function readAllAddonsStatus() {
   const states = Object.keys(CATALOG).map((id) => {
@@ -2757,28 +3093,28 @@ async function downloadSkill() {
 }
 function moveSkill(source, destination) {
   const parent = dirname2(destination);
-  mkdirSync4(parent, { recursive: true });
+  mkdirSync5(parent, { recursive: true });
   if (existsSync(destination)) {
-    rmSync2(destination, { recursive: true, force: true });
+    rmSync3(destination, { recursive: true, force: true });
   }
   try {
-    renameSync4(source, destination);
+    renameSync5(source, destination);
     return;
   } catch (error) {
     const code = isRecord(error) ? error.code : void 0;
     if (code !== "EXDEV" && code !== "EPERM" && code !== "EEXIST") throw error;
   }
-  const tempDir = mkdtempSync(join4(parent, ".addon-"));
+  const tempDir = mkdtempSync(join5(parent, ".addon-"));
   try {
-    const copy = join4(tempDir, "frontend-design");
+    const copy = join5(tempDir, "frontend-design");
     cpSync(source, copy, { recursive: true, verbatimSymlinks: true });
     if (existsSync(destination)) {
-      rmSync2(destination, { recursive: true, force: true });
+      rmSync3(destination, { recursive: true, force: true });
     }
-    renameSync4(copy, destination);
-    rmSync2(source, { recursive: true, force: true });
+    renameSync5(copy, destination);
+    rmSync3(source, { recursive: true, force: true });
   } finally {
-    rmSync2(tempDir, { recursive: true, force: true });
+    rmSync3(tempDir, { recursive: true, force: true });
   }
 }
 async function applyAction(id, action) {
@@ -2812,14 +3148,14 @@ async function applyAction(id, action) {
     case "frontend-design": {
       if (action === "uninstall") {
         for (const dir of [ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR]) {
-          rmSync2(dir, { recursive: true, force: true });
+          rmSync3(dir, { recursive: true, force: true });
         }
       } else if (enable && !hasSkill(ACTIVE_SKILL_DIR)) {
         if (hasSkill(DISABLED_SKILL_DIR)) {
           moveSkill(DISABLED_SKILL_DIR, ACTIVE_SKILL_DIR);
         } else {
           const text = await downloadSkill();
-          writeAtomically(join4(ACTIVE_SKILL_DIR, "SKILL.md"), text);
+          writeAtomically(join5(ACTIVE_SKILL_DIR, "SKILL.md"), text);
         }
       } else if (!enable && hasSkill(ACTIVE_SKILL_DIR)) {
         moveSkill(ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR);
@@ -2830,12 +3166,12 @@ async function applyAction(id, action) {
   const outcome = { enable: "enabled", disable: "disabled", uninstall: "uninstalled" }[action];
   return { ok: true, message: `${CATALOG[id].name} ${outcome}.` };
 }
-var pending = /* @__PURE__ */ new Map();
+var pending2 = /* @__PURE__ */ new Map();
 async function changeAddon(id, action) {
   if (!Object.hasOwn(CATALOG, id)) {
     return { ok: false, message: `Unknown add-on: ${String(id)}` };
   }
-  const operation = Promise.resolve(pending.get(id)).then(async () => {
+  const operation = Promise.resolve(pending2.get(id)).then(async () => {
     const res = await applyAction(id, action);
     lastErrors.delete(id);
     return res;
@@ -2844,11 +3180,11 @@ async function changeAddon(id, action) {
     lastErrors.set(id, msg);
     return { ok: false, message: msg };
   });
-  pending.set(id, operation);
+  pending2.set(id, operation);
   try {
     return await operation;
   } finally {
-    if (pending.get(id) === operation) pending.delete(id);
+    if (pending2.get(id) === operation) pending2.delete(id);
   }
 }
 async function toggleAddon(id, enable) {
@@ -2859,19 +3195,19 @@ async function uninstallAddon(id) {
 }
 
 // src/bee-api.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID5 } from "node:crypto";
 import {
   closeSync as closeSync2,
-  mkdirSync as mkdirSync5,
+  mkdirSync as mkdirSync6,
   openSync as openSync2,
-  readFileSync as readFileSync5,
-  renameSync as renameSync5,
+  readFileSync as readFileSync6,
+  renameSync as renameSync6,
   unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync5
+  writeFileSync as writeFileSync6
 } from "node:fs";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
-var BEE_API_PATH = join5(DATA_DIR, "bee-api.json");
+var BEE_API_PATH = join6(DATA_DIR, "bee-api.json");
 function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -2924,7 +3260,7 @@ function normalizeConfig(value) {
 }
 function readBeeApiConfig() {
   try {
-    return normalizeConfig(JSON.parse(readFileSync5(BEE_API_PATH, "utf8")));
+    return normalizeConfig(JSON.parse(readFileSync6(BEE_API_PATH, "utf8")));
   } catch {
     return normalizeConfig(void 0);
   }
@@ -2932,16 +3268,16 @@ function readBeeApiConfig() {
 function writeBeeApiConfig(cfg) {
   const contents = `${JSON.stringify(normalizeConfig(cfg), null, 2)}
 `;
-  mkdirSync5(DATA_DIR, { recursive: true });
-  const tempPath = `${BEE_API_PATH}.${randomUUID3()}.tmp`;
+  mkdirSync6(DATA_DIR, { recursive: true });
+  const tempPath = `${BEE_API_PATH}.${randomUUID5()}.tmp`;
   const fd = openSync2(tempPath, "wx", process.platform === "win32" ? void 0 : 384);
   try {
     try {
-      writeFileSync5(fd, contents, "utf8");
+      writeFileSync6(fd, contents, "utf8");
     } finally {
       closeSync2(fd);
     }
-    renameSync5(tempPath, BEE_API_PATH);
+    renameSync6(tempPath, BEE_API_PATH);
   } catch (error) {
     try {
       unlinkSync2(tempPath);
@@ -3186,12 +3522,12 @@ async function testBeeApiConnection(input) {
 }
 
 // src/logger.ts
-import { appendFileSync, mkdirSync as mkdirSync6, renameSync as renameSync6, statSync as statSync3, unlinkSync as unlinkSync3 } from "node:fs";
-import { homedir as homedir5 } from "node:os";
-import { join as join6 } from "node:path";
-var LOG_DIR = join6(homedir5(), ".gemini", "codex-router", "logs");
-var ACTIVITY_LOG_PATH = join6(LOG_DIR, "activity.jsonl");
-var BACKUP_LOG_PATH = join6(LOG_DIR, "activity.1.jsonl");
+import { appendFileSync, mkdirSync as mkdirSync7, renameSync as renameSync7, statSync as statSync3, unlinkSync as unlinkSync3 } from "node:fs";
+import { homedir as homedir6 } from "node:os";
+import { join as join7 } from "node:path";
+var LOG_DIR = join7(homedir6(), ".gemini", "codex-router", "logs");
+var ACTIVITY_LOG_PATH = join7(LOG_DIR, "activity.jsonl");
+var BACKUP_LOG_PATH = join7(LOG_DIR, "activity.1.jsonl");
 var MAX_BYTES = 512 * 1024;
 function shortId(id) {
   if (!id) return "";
@@ -3199,7 +3535,7 @@ function shortId(id) {
 }
 function logActivity(src, event, fields = {}) {
   try {
-    mkdirSync6(LOG_DIR, { recursive: true });
+    mkdirSync7(LOG_DIR, { recursive: true });
     try {
       const st = statSync3(ACTIVITY_LOG_PATH);
       if (st.size >= MAX_BYTES) {
@@ -3208,7 +3544,7 @@ function logActivity(src, event, fields = {}) {
         } catch {
         }
         try {
-          renameSync6(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+          renameSync7(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
         } catch {
         }
       }
@@ -3226,20 +3562,77 @@ function logActivity(src, event, fields = {}) {
 }
 
 // src/metrics.ts
-import { execFile as execFile4, spawn as spawn2 } from "node:child_process";
-import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync6, readSync as readSync2 } from "node:fs";
-import { homedir as homedir6 } from "node:os";
-import { join as join7 } from "node:path";
+import { execFile as execFile5, spawn as spawn2 } from "node:child_process";
+import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync7, readSync as readSync2 } from "node:fs";
+import { homedir as homedir7 } from "node:os";
+import { join as join8 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
+function parseRecentCall(line) {
+  try {
+    const call = JSON.parse(line.toString("utf8"));
+    if (typeof call?.ts !== "string" || typeof call.model !== "string") return;
+    const number = (value) => typeof value === "number" && Number.isFinite(value) ? value : 0;
+    const string = (value, fallback = "") => typeof value === "string" ? value : fallback;
+    const cached = number(call.cached);
+    return {
+      ts: call.ts,
+      session: string(call.session),
+      tier: string(call.tier),
+      model: call.model,
+      task: string(call.task),
+      account: string(call.account, "default"),
+      fresh: Math.max(0, number(call.input) - cached) + number(call.output),
+      cached,
+      ms: number(call.ms),
+      ok: call.ok !== false,
+      mode: string(call.mode)
+    };
+  } catch {
+    return void 0;
+  }
+}
+function readRecentCalls(limit = 10) {
+  const calls = [];
+  limit = Math.floor(limit);
+  if (!(limit > 0)) return calls;
+  let fd;
+  try {
+    fd = openSync3(LEDGER_PATH, "r");
+    let position = fstatSync(fd).size;
+    let carry = Buffer.alloc(0);
+    while (position > 0 && calls.length < limit) {
+      const chunk = Buffer.allocUnsafe(Math.min(position, LEDGER_CHUNK_SIZE));
+      position -= chunk.length;
+      const count = readSync2(fd, chunk, 0, chunk.length, position);
+      if (count !== chunk.length) break;
+      const data = carry.length ? Buffer.concat([chunk, carry]) : chunk;
+      let end = data.length;
+      while (end > 0 && calls.length < limit) {
+        const newline = data.lastIndexOf(10, end - 1);
+        if (newline < 0 && position > 0) break;
+        if (newline + 1 < end) {
+          const call = parseRecentCall(data.subarray(newline + 1, end));
+          if (call) calls.push(call);
+        }
+        end = Math.max(0, newline);
+      }
+      carry = data.subarray(0, end);
+    }
+  } catch {
+  } finally {
+    if (fd !== void 0) closeSync3(fd);
+  }
+  return calls;
+}
 function envWithCodexHome(codexHome) {
   if (!codexHome) return process.env;
   return { ...process.env, CODEX_HOME: codexHome };
 }
 function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile4(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
+    execFile5(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -3250,7 +3643,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   });
 }
 async function checkCodexStatus(pluginBinDir, codexHome) {
-  const script = join7(pluginBinDir, "codex-status.mjs");
+  const script = join8(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -3258,8 +3651,8 @@ async function checkCodexStatus(pluginBinDir, codexHome) {
 }
 function readCodexAccount(codexHome) {
   try {
-    const authPath = join7(codexHome || join7(homedir6(), ".codex"), "auth.json");
-    const raw = readFileSync6(authPath, "utf8");
+    const authPath = join8(codexHome || join8(homedir7(), ".codex"), "auth.json");
+    const raw = readFileSync7(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
@@ -3359,7 +3752,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       if (child && !child.killed) {
         try {
           if (isWin && child.pid) {
-            execFile4("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+            execFile5("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
             });
           } else {
             child.kill();
@@ -3400,7 +3793,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   });
 }
 async function checkCodexLimits(pluginBinDir, codexHome) {
-  const script = join7(pluginBinDir, "codex-limits.mjs");
+  const script = join8(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -3423,7 +3816,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
-  const script = join7(pluginBinDir, "codex-reset.mjs");
+  const script = join8(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -3510,7 +3903,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join7(homedir6(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join8(homedir7(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -3649,9 +4042,9 @@ function readCodexLedger(sessionFilter) {
   const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel;
   const byModel = /* @__PURE__ */ new Map();
   for (const row of cachedModels?.values() ?? []) addTokenRow(byModel, row);
-  const pending2 = parseLedgerLine(ledgerCache.carry);
-  if (pending2 && (!sessionFilter || pending2.session === sessionFilter)) {
-    addTokenRow(byModel, pending2.row);
+  const pending3 = parseLedgerLine(ledgerCache.carry);
+  if (pending3 && (!sessionFilter || pending3.session === sessionFilter)) {
+    addTokenRow(byModel, pending3.row);
   }
   const rows = [...byModel.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
   return summarizeRows(rows);
@@ -3670,9 +4063,9 @@ function readCodexLedgerByAccount() {
   for (const row of ledgerCache.byAccount.values()) {
     addTokenRow(byAcc, { ...row, model: labelMap.get(row.model) || row.model });
   }
-  const pending2 = parseLedgerLine(ledgerCache.carry);
-  if (pending2) {
-    addTokenRow(byAcc, { ...pending2.row, model: labelMap.get(pending2.account) || pending2.account });
+  const pending3 = parseLedgerLine(ledgerCache.carry);
+  if (pending3) {
+    addTokenRow(byAcc, { ...pending3.row, model: labelMap.get(pending3.account) || pending3.account });
   }
   const rows = [...byAcc.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
   return summarizeRows(rows);
@@ -3680,7 +4073,9 @@ function readCodexLedgerByAccount() {
 
 // src/mcp-app-backend.mjs
 var bin = dirname3(fileURLToPath(import.meta.url));
-var prefsPath = join8(DATA_DIR, "ui-prefs.json");
+var prefsPath = join9(DATA_DIR, "ui-prefs.json");
+var CURRENT_VERSION = package_default.version;
+var updates;
 var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = "session";
@@ -3694,7 +4089,7 @@ var notice = "";
 var noticeUntil = 0;
 function readObject(path) {
   try {
-    return JSON.parse(readFileSync7(path, "utf8")) || {};
+    return JSON.parse(readFileSync8(path, "utf8")) || {};
   } catch {
     return {};
   }
@@ -3705,6 +4100,7 @@ function preferences() {
   return {
     lang: isSupportedLang(prefs.lang) ? prefs.lang : "en",
     minimalMode: prefs.minimalMode === true,
+    cardOrder: isStringArray(prefs.cardOrder) ? prefs.cardOrder : void 0,
     codexCompact: prefs.codexCompact === true,
     claudeCompact: prefs.claudeCompact === true,
     codexCompactMap,
@@ -3712,10 +4108,10 @@ function preferences() {
   };
 }
 function savePreference(key, value) {
-  mkdirSync7(DATA_DIR, { recursive: true });
-  const temp = prefsPath + "." + randomUUID4();
-  writeFileSync6(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
-  renameSync7(temp, prefsPath);
+  mkdirSync8(DATA_DIR, { recursive: true });
+  const temp = prefsPath + "." + randomUUID6();
+  writeFileSync7(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
+  renameSync8(temp, prefsPath);
 }
 function reservePercent() {
   return readReservePercent();
@@ -3771,6 +4167,9 @@ function activeClaudeAccountId(store, strategy, sessionId) {
   return store.accounts.find((account) => account.id === pin && !account.locked)?.id ?? store.activeId;
 }
 async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
+  void checkAllUpdates(CURRENT_VERSION, false).then((result) => {
+    updates = result;
+  });
   const [accountsProbe, agyLimits, beeAccount, addons, claudeProbe] = await metrics(preferences().lang, refresh);
   const prefs = preferences();
   const { sessions, activeId } = sessionsAndSelection(sessionId);
@@ -3796,9 +4195,10 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]));
   const sessionPinnedId = accountStrategy === "smart" && activeId ? readSessionAccountId(activeId) : "";
   const effectiveActiveAccountId = sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId) ? sessionPinnedId : liveStore.activeId;
-  const codexAccounts = (accountsProbe?.slots || []).map((s) => {
-    const locked = lockMap.get(s.id) ?? Boolean(s.locked);
-    return { ...s, locked, isActive: s.id === effectiveActiveAccountId && !locked };
+  const codexAccounts = liveStore.accounts.flatMap((account) => {
+    const slot = accountsProbe?.slots.find((s) => s.id === account.id);
+    const locked = Boolean(account.locked);
+    return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : [];
   });
   const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0];
   const signedInLimits = codexAccounts.filter((s) => s.status === "ok" && !s.locked).map((s) => s.limits);
@@ -3810,6 +4210,8 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     sessions,
     selectedSessionId: activeId,
     tokenScope,
+    updates,
+    recentCalls: readRecentCalls(10),
     codexStatus,
     codexLimits,
     agyLimits,
@@ -3863,6 +4265,16 @@ async function handleAppAction(args) {
   switch (action) {
     case "getState":
       break;
+    case "checkUpdates":
+      updates = await checkAllUpdates(CURRENT_VERSION, true);
+      break;
+    case "updateCliTool": {
+      if (args.tool !== "codex" && args.tool !== "claude") throw new Error("Unknown CLI tool");
+      const result = await updateCliTool(args.tool);
+      if (result.ok) updates = await checkAllUpdates(CURRENT_VERSION, true);
+      showNotice(result.message);
+      break;
+    }
     case "refresh": {
       const snapshot = await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
       return { ...snapshot, notice: t.noticeRefreshed };
@@ -3902,7 +4314,7 @@ async function handleAppAction(args) {
       break;
     }
     case "setScope":
-      if (!["all", "session", "account"].includes(args.scope)) throw new Error("Invalid token scope");
+      if (!["all", "session", "account", "history"].includes(args.scope)) throw new Error("Invalid token scope");
       tokenScope = args.scope;
       break;
     case "setLanguage":
@@ -3925,6 +4337,17 @@ async function handleAppAction(args) {
       }
       break;
     }
+    case "reorderCodexAccounts":
+    case "reorderClaudeAccounts":
+    case "setCardOrder":
+      if (!isStringArray(args.order)) throw new Error("Expected an array of string IDs");
+      if (action === "setCardOrder") {
+        savePreference("cardOrder", args.order);
+      } else {
+        const reorder = action === "reorderCodexAccounts" ? reorderCodexAccounts : reorderClaudeAccounts;
+        if (!reorder(args.order).ok) throw new Error("Could not save account order");
+      }
+      break;
     case "setMinimalMode":
       savePreference("minimalMode", Boolean(args.enabled));
       break;

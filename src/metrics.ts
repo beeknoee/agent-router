@@ -55,6 +55,69 @@ export interface TokenRow {
 const NO_CODEX_LIMITS: CodexLimits = { at: 0, plan: '' }
 const LEDGER_CHUNK_SIZE = 64 * 1024
 
+export type RecentCall = {
+  ts: string
+  session: string
+  tier: string
+  model: string
+  task: string
+  account: string
+  fresh: number
+  cached: number
+  ms: number
+  ok: boolean
+  mode: string
+}
+
+function parseRecentCall(line: Buffer): RecentCall | undefined {
+  try {
+    const call = JSON.parse(line.toString('utf8'))
+    if (typeof call?.ts !== 'string' || typeof call.model !== 'string') return
+    const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0
+    const string = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback
+    const cached = number(call.cached)
+    return {
+      ts: call.ts, session: string(call.session), tier: string(call.tier), model: call.model,
+      task: string(call.task), account: string(call.account, 'default'),
+      fresh: Math.max(0, number(call.input) - cached) + number(call.output), cached,
+      ms: number(call.ms), ok: call.ok !== false, mode: string(call.mode),
+    }
+  } catch { return undefined }
+}
+
+export function readRecentCalls(limit = 10): RecentCall[] {
+  const calls: RecentCall[] = []
+  limit = Math.floor(limit)
+  if (!(limit > 0)) return calls
+  let fd: number | undefined
+  try {
+    fd = openSync(LEDGER_PATH, 'r')
+    let position = fstatSync(fd).size
+    let carry: Buffer = Buffer.alloc(0)
+    while (position > 0 && calls.length < limit) {
+      const chunk = Buffer.allocUnsafe(Math.min(position, LEDGER_CHUNK_SIZE))
+      position -= chunk.length
+      const count = readSync(fd, chunk, 0, chunk.length, position)
+      if (count !== chunk.length) break
+      // Keep split UTF-8 characters intact until a complete line is available.
+      const data: Buffer = carry.length ? Buffer.concat([chunk, carry]) : chunk
+      let end = data.length
+      while (end > 0 && calls.length < limit) {
+        const newline = data.lastIndexOf(10, end - 1)
+        if (newline < 0 && position > 0) break
+        if (newline + 1 < end) {
+          const call = parseRecentCall(data.subarray(newline + 1, end))
+          if (call) calls.push(call)
+        }
+        end = Math.max(0, newline)
+      }
+      carry = data.subarray(0, end)
+    }
+  } catch { /* The ledger may not exist yet. */ }
+  finally { if (fd !== undefined) closeSync(fd) }
+  return calls
+}
+
 function envWithCodexHome(codexHome?: string): NodeJS.ProcessEnv {
   if (!codexHome) return process.env
   return { ...process.env, CODEX_HOME: codexHome }

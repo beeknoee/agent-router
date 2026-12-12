@@ -4,12 +4,14 @@ import type { AddonState } from './addons'
 import type { BeeApiPublicState, BeeTestResult } from './bee-api'
 import type { ClaudeCliPublicState } from './claude-cli'
 import type { CodexModelOption, CodexModelRouting } from './routing'
-import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, TokenRow } from './metrics'
+import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, RecentCall, TokenRow } from './metrics'
+import type { UpdatesSnapshot } from './updates'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
 import { PANEL_CSS, PANEL_JS } from './ui/generated-bundle'
 
 export interface PanelSnapshot {
   lang: Lang
+  cardOrder?: string[]
   minimalMode?: boolean
   codexStatus: CodexCliStatus
   claudeCli?: ClaudeCliPublicState
@@ -37,7 +39,9 @@ export interface PanelSnapshot {
   beeApi?: BeeApiPublicState
   beeTestResult?: BeeTestResult
   addons?: AddonState[]
-  tokenScope: 'session' | 'account' | 'all'
+  tokenScope: 'session' | 'account' | 'all' | 'history'
+  updates?: UpdatesSnapshot
+  recentCalls?: RecentCall[]
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'
   authAccountId?: string

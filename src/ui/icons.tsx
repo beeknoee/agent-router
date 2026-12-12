@@ -7,6 +7,32 @@ export function RefreshIcon() {
   )
 }
 
+export function TagVersionIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 2h5.5l6.5 6.5-5.5 5.5L2 7.5Z" />
+      <circle cx="5.2" cy="5.2" r=".8" />
+    </svg>
+  )
+}
+
+export function UpgradeArrowIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.25" />
+      <path d="M8 11V5m-2.5 2.5L8 5l2.5 2.5" />
+    </svg>
+  )
+}
+
+export function HistoryIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 3.5v3.25h3.25M2.2 6.5a6 6 0 1 1 .5 4.25M8 4.5V8l2.5 1.5" />
+    </svg>
+  )
+}
+
 export function PlusIcon() {
   return (
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">

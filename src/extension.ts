@@ -7,7 +7,7 @@ import { readCodexModelCatalog, readCodexModelRouting, readRouterConfig, resetCo
 import { AddonId, AddonState, readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons'
 import {
   addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
-  readClaudeSessionAccountId, removeClaudeAccount, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
+  readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
   setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
 } from './claude-cli'
 import { allowedExternalUrl } from './ui/types'
@@ -40,6 +40,7 @@ import {
   probeAllCodexAccounts,
   readCodexLedger,
   readCodexLedgerByAccount,
+  readRecentCalls,
   runCodexLogout,
   runCodexResetQuota,
   startCodexLogin,
@@ -53,6 +54,7 @@ import {
   addCodexAccount,
   applyGuardMulti,
   cancelRunningTaskById,
+  isStringArray,
   leftPct,
   pinSessionAccount,
   readAccountStrategy,
@@ -69,6 +71,7 @@ import {
   readWriteMode,
   readWriteOverride,
   removeCodexAccount,
+  reorderCodexAccounts,
   saveRouterConfig,
   setActiveCodexAccount,
   setReservePercentConfig,
@@ -82,6 +85,7 @@ import {
   toggleWriteDefault,
 } from './state'
 import { PanelSnapshot, renderWebviewHtml } from './webview'
+import { checkAllUpdates, updateCliTool, UpdatesSnapshot } from './updates'
 
 function activeClaudeAccountId(store: ReturnType<typeof readClaudeAccountsStore>, strategy: ReturnType<typeof readAccountStrategy>, sessionId: string) {
   const pin = strategy === 'smart' && sessionId ? readClaudeSessionAccountId(sessionId) : ''
@@ -116,7 +120,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private selectedSessionId = ''
   private lastSeenActiveId = ''
   private lastSeenActiveAt = 0
-  private tokenScope: 'session' | 'account' | 'all' = 'session'
+  private tokenScope: PanelSnapshot['tokenScope'] = 'session'
+  private updates?: UpdatesSnapshot
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
   private authAccountId = ''
   private resetBusy = false
@@ -298,6 +303,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   public async refreshSlow(): Promise<void> {
+    void this.refreshUpdates(false)
     const lang = this.getLang()
     const beeCfg = readBeeApiConfig()
     const [probed, agy, beeAcct, addonsList] = await Promise.all([
@@ -317,6 +323,11 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
 
   public async refreshAll(): Promise<void> {
     await Promise.all([this.refreshFast(), this.refreshSlow()])
+  }
+
+  private async refreshUpdates(force: boolean): Promise<void> {
+    this.updates = await checkAllUpdates(this.context.extension.packageJSON.version, force)
+    this.pushState()
   }
 
   private updateStatusBar(): void {
@@ -379,6 +390,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     return {
       lang: this.getLang(),
       minimalMode: this.context.globalState.get<boolean>('minimalMode', false),
+      cardOrder: this.context.globalState.get<string[]>('cardOrder'),
       codexStatus: this.codexStatus,
       claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
       claudeCompact: this.context.globalState.get('claudeCompact', false),
@@ -397,9 +409,10 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       writeDefault: readWriteDefault(),
       writeInherited: readWriteOverride(sessionId) === null,
       codexLimits: this.codexLimits,
-      codexAccounts: this.codexAccounts.map((s) => {
-        const locked = lockMap.get(s.id) ?? Boolean(s.locked)
-        return { ...s, locked, isActive: s.id === effectiveActiveAccountId && !locked }
+      codexAccounts: live.accounts.flatMap(account => {
+        const slot = this.codexAccounts.find(s => s.id === account.id)
+        const locked = Boolean(account.locked)
+        return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : []
       }),
       activeAccountId: effectiveActiveAccountId,
       codexRouting: readCodexModelRouting(),
@@ -409,6 +422,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       beeTestResult: this.beeTestResult,
       addons: this.addons,
       tokenScope: this.tokenScope,
+      updates: this.updates,
+      recentCalls: readRecentCalls(10),
       running: this.running,
       authBusy: this.authBusy,
       authAccountId: this.authAccountId,
@@ -544,8 +559,19 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
             this.pushState()
           }
           break
+        case 'checkUpdates':
+          await this.refreshUpdates(true)
+          break
+        case 'updateCliTool': {
+          if (msg.tool !== 'codex' && msg.tool !== 'claude') break
+          const result = await updateCliTool(msg.tool)
+          if (result.ok) await this.refreshUpdates(true)
+          this.showNotice(result.message)
+          this.pushState()
+          break
+        }
         case 'setScope':
-          if (msg.scope === 'session' || msg.scope === 'account' || msg.scope === 'all') {
+          if (msg.scope === 'session' || msg.scope === 'account' || msg.scope === 'all' || msg.scope === 'history') {
             this.tokenScope = msg.scope
             this.pushState()
           }
@@ -812,6 +838,18 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           }
           break
         }
+        case 'reorderCodexAccounts':
+        case 'reorderClaudeAccounts':
+        case 'setCardOrder':
+          if (!isStringArray(msg.order)) break
+          if (msg.type === 'setCardOrder') {
+            await this.context.globalState.update('cardOrder', msg.order)
+          } else {
+            const reorder = msg.type === 'reorderCodexAccounts' ? reorderCodexAccounts : reorderClaudeAccounts
+            if (!reorder(msg.order).ok) this.showNotice('Could not save account order.')
+          }
+          this.pushState()
+          break
         case 'setMinimalMode':
           await this.context.globalState.update('minimalMode', Boolean(msg.enabled))
           this.pushState()

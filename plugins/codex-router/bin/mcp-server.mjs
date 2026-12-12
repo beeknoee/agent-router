@@ -466,10 +466,12 @@ const APP_ACTION_TOOL_DEF = {
     type: 'object',
     properties: {
       action: { type: 'string' },
+      tool: { type: 'string' },
       sessionId: { type: 'string' },
       scope: { type: 'string' },
       lang: { type: 'string' },
       card: { type: 'string' },
+      order: { type: 'array', items: { type: 'string' } },
       compact: { type: 'boolean' },
       enabled: { type: 'boolean' },
       accountId: { type: 'string' },

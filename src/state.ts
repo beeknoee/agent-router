@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -187,8 +188,8 @@ export function writePriorityMode(sessionId: string, on: boolean): boolean {
 }
 
 export function readCodexAccountsStore(): CodexAccountsStore {
-  const accounts: CodexProfileConfig[] = [{ ...DEFAULT_ACCOUNT }]
-  const seen = new Set<string>(['default'])
+  const accounts: CodexProfileConfig[] = []
+  const seen = new Set<string>()
   let activeId = 'default'
   try {
     const parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, 'utf8')) as Partial<CodexAccountsStore>
@@ -196,18 +197,12 @@ export function readCodexAccountsStore(): CodexAccountsStore {
       for (const item of parsed.accounts) {
         if (!item || typeof item !== 'object') continue
         const id = typeof item.id === 'string' ? item.id.trim() : ''
-        if (!id || !SAFE_ID.test(id)) continue
+        if (!id || !SAFE_ID.test(id) || seen.has(id)) continue
+        seen.add(id)
         if (id === 'default') {
-          if (typeof item.label === 'string' && item.label.trim()) {
-            accounts[0].label = item.label.trim()
-          }
-          if (item.locked === true) {
-            accounts[0].locked = true
-          }
+          accounts.push({ ...DEFAULT_ACCOUNT, ...(item.locked === true ? { locked: true } : {}) })
           continue
         }
-        if (seen.has(id)) continue
-        seen.add(id)
         const codexHome = typeof item.codexHome === 'string' && item.codexHome.trim()
           ? item.codexHome.trim()
           : join(PROFILES_DIR, id)
@@ -215,6 +210,7 @@ export function readCodexAccountsStore(): CodexAccountsStore {
         accounts.push({ id, label, codexHome, ...(item.locked === true ? { locked: true } : {}) })
       }
     }
+    if (!seen.has('default')) accounts.unshift({ ...DEFAULT_ACCOUNT })
     if (typeof parsed.activeId === 'string' && seen.has(parsed.activeId)) {
       activeId = parsed.activeId
     }
@@ -228,7 +224,40 @@ export function readCodexAccountsStore(): CodexAccountsStore {
 }
 
 export function saveCodexAccountsStore(store: CodexAccountsStore): boolean {
-  return ensureWrite(ACCOUNTS_PATH, JSON.stringify(store, null, 2) + '\n')
+  const temp = `${ACCOUNTS_PATH}.${randomUUID()}.tmp`
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    writeFileSync(temp, JSON.stringify(store, null, 2) + '\n', 'utf8')
+    renameSync(temp, ACCOUNTS_PATH)
+    return true
+  } catch {
+    try { rmSync(temp, { force: true }) } catch {}
+    return false
+  }
+}
+
+export function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string')
+}
+
+export function accountsInOrder<T extends { id: string }>(accounts: T[], order: string[]): T[] {
+  const remaining = new Map(accounts.map(account => [account.id, account]))
+  const ordered: T[] = []
+  for (const id of order) {
+    const account = remaining.get(id)
+    if (account) {
+      ordered.push(account)
+      remaining.delete(id)
+    }
+  }
+  return [...ordered, ...remaining.values()]
+}
+
+export function reorderCodexAccounts(order: string[]): { ok: boolean; store: CodexAccountsStore } {
+  const store = readCodexAccountsStore()
+  store.accounts = accountsInOrder(store.accounts, order)
+  store.accounts.forEach((account, i) => { account.label = `#${i + 1}` })
+  return { ok: saveCodexAccountsStore(store), store }
 }
 
 export function addCodexAccount(): { ok: boolean; account?: CodexProfileConfig; store: CodexAccountsStore } {

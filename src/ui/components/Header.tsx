@@ -10,9 +10,20 @@ interface HeaderProps {
 
 export function Header({ data, t, onOpenSkills, onPost }: HeaderProps) {
   const minimalModeTip = data.minimalMode ? t.minimalModeOnTip : t.minimalModeTip
+  const plugin = data.updates?.plugin
   return (
     <div class="header">
-      <div class="title">Agent Router</div>
+      <div class="title">
+        Agent Router
+        {plugin?.hasUpdate && (
+          <button type="button" class="btn update-badge"
+            data-tip={`${t.updateAvailableTip}: v${plugin.latest}`}
+            aria-label={`${t.updateAvailableTip}: v${plugin.latest}`}
+            onClick={() => onPost({ type: 'openExternalUrl', url: plugin.releaseUrl || 'https://github.com/beeknoee/agent-router/releases/latest' })}>
+            v{plugin.latest}
+          </button>
+        )}
+      </div>
       <div class="header-actions">
         <button
           type="button"

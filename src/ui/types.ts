@@ -2,6 +2,7 @@ import type { Lang, WEBVIEW_STRINGS } from '../i18n'
 import type { AddonId, AddonKind, AddonState } from '../addons'
 import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState as BackendBeeState, BeeTestResult } from '../bee-api'
 import type { ClaudeCliPublicState } from '../claude-cli'
+import type { UpdatesSnapshot } from '../updates'
 import type { BeeModelRouting, CodexModelOption, CodexModelRouting } from '../routing'
 import type {
   AgyBucket,
@@ -9,6 +10,7 @@ import type {
   CodexAccountInfo,
   CodexAccountSlot,
   CodexCliStatus,
+  RecentCall,
   TokenRow,
 } from '../metrics'
 import type {
@@ -68,6 +70,7 @@ export type BeeApiPublicState = Omit<BackendBeeState, 'routing'> & { routing?: B
 
 export interface PanelData {
   lang: Lang
+  cardOrder?: string[]
   codexStatus: CodexCliStatus
   claudeCli?: ClaudeCliPublicState
   codexAccount?: CodexAccountInfo
@@ -93,7 +96,9 @@ export interface PanelData {
   beeApi?: BeeApiPublicState
   beeTestResult?: BeeTestResult
   addons?: AddonState[]
-  tokenScope: 'session' | 'account' | 'all'
+  tokenScope: 'session' | 'account' | 'all' | 'history'
+  updates?: UpdatesSnapshot
+  recentCalls?: RecentCall[]
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'
   authAccountId?: string

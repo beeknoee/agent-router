@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CLAUDE_EFFORT_OPTIONS, CLAUDE_MODEL_OPTIONS, ClaudeCliPublicState, ClaudeModelRouting } from '../../claude-cli'
-import { BeeknoeeLogo, CheckIcon, ClaudeLogo, CodexLogoIcon, EyeIcon, EyeOffIcon, FlagIcon, SpinnerIcon, TrashIcon } from '../icons'
+import type { UpdatesSnapshot } from '../../updates'
+import { BeeknoeeLogo, CheckIcon, ClaudeLogo, CodexLogoIcon, EyeIcon, EyeOffIcon, FlagIcon, RefreshIcon, SpinnerIcon, TagVersionIcon, TrashIcon, UpgradeArrowIcon } from '../icons'
 import type {
   BeeApiMode, BeeApiPublicState, BeeModelRouting, BeeTestResult, CodexModelOption,
   CodexModelRouting, Lang, PostMessageFn, WebviewStrings,
@@ -16,6 +17,10 @@ export type SettingsTab = typeof SETTINGS_TABS[number]
 
 interface SettingsModalProps {
   initialTab?: SettingsTab
+  updates?: UpdatesSnapshot
+  checkingUpdates?: boolean
+  updatingCodexCli?: boolean
+  updatingClaudeCli?: boolean
   codexRouting?: CodexModelRouting
   codexModels?: CodexModelOption[]
   codexRoutingPending?: boolean
@@ -57,6 +62,10 @@ const ACTIVE_BEE_ROUTING: BeeModelRouting = {
 
 export function SettingsModal({
   initialTab = 'general',
+  updates,
+  checkingUpdates,
+  updatingCodexCli,
+  updatingClaudeCli,
   codexRouting,
   codexModels = [],
   codexRoutingPending = false,
@@ -234,6 +243,9 @@ export function SettingsModal({
   const isCodex = tab === 'codex'
   const isClaude = tab === 'claude'
   const isBee = tab === 'bee'
+  const cliVersion = isCodex || isClaude ? updates?.[tab] : undefined
+  const cliUpdateTip = `${t.cliUpdateBtn}${cliVersion?.latest ? ' v' + cliVersion.latest : ''}`
+  const updatingCli = isCodex ? updatingCodexCli : updatingClaudeCli
   const routeMode = tab === 'general' ? 'read' : routeModes[tab]
   const routingPending = isClaude ? claudeRoutingPending : isCodex ? codexRoutingPending : beeRoutingPending
   const routingTitle = isBee ? t.beeRoutingTitle : t.routingSectionTitle
@@ -345,6 +357,31 @@ export function SettingsModal({
           ))}
         </div>
         <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
+          {(isCodex || isClaude) && (
+            <div class="cli-version-bar">
+              <div class="cli-ver-left">
+                <span class="cli-ver-icon" role="img" data-tip={t.cliVersionLabel} aria-label={t.cliVersionLabel}><TagVersionIcon /></span>
+                <strong>{cliVersion?.installed ? `v${cliVersion.installed}` : '—'}</strong>
+                {cliVersion?.hasUpdate && <span class="cli-ver-new">→ v{cliVersion.latest}</span>}
+              </div>
+              <div class="cli-ver-right">
+                {cliVersion?.hasUpdate || updatingCli ? (
+                  <button type="button" class="btn icon-btn cli-update-icon-btn" disabled={updatingCli}
+                    data-tip={cliUpdateTip} aria-label={updatingCli ? t.cliUpdatingBtn : cliUpdateTip}
+                    onClick={() => onPost({ type: 'updateCliTool', tool: tab })}>
+                    {updatingCli ? <SpinnerIcon /> : <UpgradeArrowIcon />}
+                  </button>
+                ) : cliVersion?.installed && cliVersion.installed === cliVersion.latest && (
+                  <span class="cli-ver-ok">✓ {t.cliUpToDate}</span>
+                )}
+                <button type="button" class={`btn icon-btn${checkingUpdates ? ' spinning' : ''}`}
+                  disabled={checkingUpdates || updatingCli} data-tip={t.cliCheckUpdateTip} aria-label={t.cliCheckUpdateTip}
+                  onClick={() => onPost({ type: 'checkUpdates' })}>
+                  <RefreshIcon />
+                </button>
+              </div>
+            </div>
+          )}
           {tab === 'general' && (
             <div class="modal-section">
               <div class="field-group">

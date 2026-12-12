@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync,
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { mapRouting, type RouteMode, type Tier } from './routing'
-import { CONFIG_PATH, DATA_DIR } from './state'
+import { CONFIG_PATH, DATA_DIR, accountsInOrder } from './state'
 
 export type ClaudeCliMode = 'off' | 'on'
 type CliProvider = 'codex' | 'claude'
@@ -232,17 +232,20 @@ export function pinSessionProvider(sessionId: string, provider: CliProvider): vo
 }
 
 export function readClaudeAccountsStore(): AccountsStore {
-  const accounts: ClaudeAccountEntry[] = [{ id: 'default', label: 'Claude #1', configDir: '' }]
+  const defaultAccount: ClaudeAccountEntry = { id: 'default', label: 'Claude #1', configDir: '' }
+  const accounts: ClaudeAccountEntry[] = []
+  let defaultIndex: number | undefined
   let parsed: Partial<AccountsStore>
   try { parsed = JSON.parse(readFileSync(CLAUDE_ACCOUNTS_PATH, 'utf8')) } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    return { activeId: 'default', accounts }
+    return { activeId: 'default', accounts: [defaultAccount] }
   }
   if (!Array.isArray(parsed?.accounts)) throw new Error('Invalid Claude accounts store.')
   for (const item of parsed.accounts) {
     if (item?.id === 'default') {
-      accounts[0].locked = item.locked === true
-    } else if (typeof item?.id === 'string' && /^[\w-]+$/.test(item.id) && accounts.length < 10 && !accounts.some(a => a.id === item.id)) {
+      defaultIndex ??= accounts.length
+      defaultAccount.locked = item.locked === true
+    } else if (typeof item?.id === 'string' && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some(a => a.id === item.id)) {
       const configDir = typeof item.configDir === 'string' && item.configDir.trim()
       accounts.push({
         id: item.id, label: `Claude #${accounts.length + 1}`,
@@ -250,6 +253,8 @@ export function readClaudeAccountsStore(): AccountsStore {
       })
     }
   }
+  accounts.splice(defaultIndex ?? 0, 0, defaultAccount)
+  numberClaudeAccounts(accounts)
   const activeId = accounts.find(a => a.id === parsed.activeId)?.id ?? 'default'
   return { activeId, accounts }
 }
@@ -275,12 +280,24 @@ export function addClaudeAccount() {
   })
 }
 
+function numberClaudeAccounts(accounts: ClaudeAccountEntry[]) {
+  accounts.forEach((account, i) => { account.label = `Claude #${i + 1}` })
+}
+
+export function reorderClaudeAccounts(order: string[]): { ok: boolean; store: AccountsStore } {
+  return editAccounts(store => {
+    store.accounts = accountsInOrder(store.accounts, order)
+    numberClaudeAccounts(store.accounts)
+    return { ok: true }
+  })
+}
+
 export function removeClaudeAccount(id: string) {
   return editAccounts(store => {
     const index = store.accounts.findIndex(a => a.id === id)
-    if (index <= 0) return { ok: false }
+    if (id === 'default' || index < 0) return { ok: false }
     store.accounts.splice(index, 1)
-    store.accounts.forEach((a, i) => { a.label = `Claude #${i + 1}` })
+    numberClaudeAccounts(store.accounts)
     if (store.activeId === id) store.activeId = store.accounts.find(a => !a.locked)?.id ?? 'default'
     return { ok: true }
   })

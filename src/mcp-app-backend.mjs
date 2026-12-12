@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import manifest from '../package.json' with { type: 'json' }
+import { checkAllUpdates, updateCliTool } from './updates.ts'
 import { HOST_STRINGS, WEBVIEW_STRINGS, isSupportedLang } from './i18n.ts'
 import {
   addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
-  readClaudeSessionAccountId, removeClaudeAccount, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
+  readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
   setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
 } from './claude-cli.ts'
 import { readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons.ts'
@@ -21,18 +23,20 @@ import {
 import { logActivity, shortId } from './logger.ts'
 import {
   checkAntigravityLimits, probeAllCodexAccounts,
-  readCodexLedger, readCodexLedgerByAccount, runCodexLogout, runCodexResetQuota, startCodexLogin,
+  readCodexLedger, readCodexLedgerByAccount, readRecentCalls, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
   CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, cancelRunningTaskById, pinSessionAccount, readAccountStrategy, readCodexAccountsStore,
-  readGuardOn, readPriorityDefault, readPriorityMode, readPriorityOverride,
+  isStringArray, readGuardOn, readPriorityDefault, readPriorityMode, readPriorityOverride,
   readRecentSessions, readReservePercent, readRunningTasks, readSessionAccountId, readWriteDefault, readWriteMode,
-  readWriteOverride, removeCodexAccount, setActiveCodexAccount, setReservePercentConfig, toggleAccountStrategy, toggleCodexAccountLock, toggleGuard,
+  readWriteOverride, removeCodexAccount, reorderCodexAccounts, setActiveCodexAccount, setReservePercentConfig, toggleAccountStrategy, toggleCodexAccountLock, toggleGuard,
   toggleOff, togglePriority, togglePriorityDefault, toggleWrite, toggleWriteDefault,
 } from './state.ts'
 
 const bin = dirname(fileURLToPath(import.meta.url))
 const prefsPath = join(DATA_DIR, 'ui-prefs.json')
+const CURRENT_VERSION = manifest.version
+let updates
 let selectedSessionId = ''
 let newestKey = ''
 let tokenScope = 'session'
@@ -61,6 +65,7 @@ function preferences() {
   return {
     lang: isSupportedLang(prefs.lang) ? prefs.lang : 'en',
     minimalMode: prefs.minimalMode === true,
+    cardOrder: isStringArray(prefs.cardOrder) ? prefs.cardOrder : undefined,
     codexCompact: prefs.codexCompact === true,
     claudeCompact: prefs.claudeCompact === true,
     codexCompactMap,
@@ -135,6 +140,7 @@ function activeClaudeAccountId(store, strategy, sessionId) {
 }
 
 export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {}) {
+  void checkAllUpdates(CURRENT_VERSION, false).then(result => { updates = result })
   const [accountsProbe, agyLimits, beeAccount, addons, claudeProbe] = await metrics(preferences().lang, refresh)
   const prefs = preferences()
   const { sessions, activeId } = sessionsAndSelection(sessionId)
@@ -155,9 +161,10 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   const effectiveActiveAccountId = (sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId))
     ? sessionPinnedId
     : liveStore.activeId
-  const codexAccounts = (accountsProbe?.slots || []).map((s) => {
-    const locked = lockMap.get(s.id) ?? Boolean(s.locked)
-    return { ...s, locked, isActive: s.id === effectiveActiveAccountId && !locked }
+  const codexAccounts = liveStore.accounts.flatMap(account => {
+    const slot = accountsProbe?.slots.find(s => s.id === account.id)
+    const locked = Boolean(account.locked)
+    return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : []
   })
   const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0]
   const signedInLimits = codexAccounts.filter((s) => s.status === 'ok' && !s.locked).map((s) => s.limits)
@@ -168,6 +175,7 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   const codexAccount = activeSlot?.account || {}
   return {
     ...prefs, sessions, selectedSessionId: activeId, tokenScope,
+    updates, recentCalls: readRecentCalls(10),
     codexStatus, codexLimits, agyLimits, codexAccount,
     claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
     codexAccounts, activeAccountId: effectiveActiveAccountId,
@@ -215,6 +223,16 @@ export async function handleAppAction(args) {
   switch (action) {
     case 'getState':
       break
+    case 'checkUpdates':
+      updates = await checkAllUpdates(CURRENT_VERSION, true)
+      break
+    case 'updateCliTool': {
+      if (args.tool !== 'codex' && args.tool !== 'claude') throw new Error('Unknown CLI tool')
+      const result = await updateCliTool(args.tool)
+      if (result.ok) updates = await checkAllUpdates(CURRENT_VERSION, true)
+      showNotice(result.message)
+      break
+    }
     case 'refresh': {
       const snapshot = await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
       return { ...snapshot, notice: t.noticeRefreshed }
@@ -254,7 +272,7 @@ export async function handleAppAction(args) {
       break
     }
     case 'setScope':
-      if (!['all', 'session', 'account'].includes(args.scope)) throw new Error('Invalid token scope')
+      if (!['all', 'session', 'account', 'history'].includes(args.scope)) throw new Error('Invalid token scope')
       tokenScope = args.scope
       break
     case 'setLanguage':
@@ -277,6 +295,17 @@ export async function handleAppAction(args) {
       }
       break
     }
+    case 'reorderCodexAccounts':
+    case 'reorderClaudeAccounts':
+    case 'setCardOrder':
+      if (!isStringArray(args.order)) throw new Error('Expected an array of string IDs')
+      if (action === 'setCardOrder') {
+        savePreference('cardOrder', args.order)
+      } else {
+        const reorder = action === 'reorderCodexAccounts' ? reorderCodexAccounts : reorderClaudeAccounts
+        if (!reorder(args.order).ok) throw new Error('Could not save account order')
+      }
+      break
     case 'setMinimalMode':
       savePreference('minimalMode', Boolean(args.enabled))
       break
