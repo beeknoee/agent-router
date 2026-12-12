@@ -93,9 +93,21 @@ export function resetCodexModelRouting(): CodexModelRouting {
   return persistRouting(cfg, structuredClone(DEFAULT_CODEX_ROUTING))
 }
 
-export function readCodexModelCatalog(codexHome?: string): CodexModelOption[] {
+// Cache only disk catalogs so routing edits are visible immediately.
+export function cacheModelCatalog<T>(load: (dir?: string) => T) {
+  const cache = new Map<string, { expiresAt: number; models: T }>()
+  return (dir = '') => {
+    const cached = cache.get(dir)
+    if (cached && Date.now() < cached.expiresAt) return cached.models
+    const models = load(dir)
+    cache.set(dir, { expiresAt: Date.now() + 30_000, models })
+    return models
+  }
+}
+
+const defaultEfforts = ['low', 'medium', 'high']
+const codexCatalog = cacheModelCatalog(codexHome => {
   const catalog = new Map<string, string[]>()
-  const defaultEfforts = ['low', 'medium', 'high']
   const homes = new Set([codexHome, join(homedir(), '.codex')])
   for (const home of homes) {
     if (!home) continue
@@ -120,7 +132,12 @@ export function readCodexModelCatalog(codexHome?: string): CodexModelOption[] {
       catalog.set(slug, [...defaultEfforts])
     }
   }
-  for (const tiers of Object.values(readCodexModelRouting())) {
+  return catalog
+})
+
+export function readCodexModelCatalog(codexHome?: string, routing = readCodexModelRouting()): CodexModelOption[] {
+  const catalog = new Map(codexCatalog(codexHome))
+  for (const tiers of Object.values(routing)) {
     for (const { model } of Object.values(tiers)) {
       if (!catalog.has(model)) catalog.set(model, [...defaultEfforts])
     }

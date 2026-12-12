@@ -1,7 +1,6 @@
 // Bundled with the shared IDE state readers for the standalone Desktop plugin.
-import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import manifest from '../package.json' with { type: 'json' }
 import { checkAllUpdates, updateCliTool } from './updates.ts'
@@ -9,7 +8,7 @@ import { HOST_STRINGS, WEBVIEW_STRINGS, isSupportedLang } from './i18n.ts'
 import {
   addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
   readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
-  setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
+  setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, toggleClaudeAccountLock, toPublicClaudeState,
 } from './claude-cli.ts'
 import { readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons.ts'
 import {
@@ -23,23 +22,22 @@ import {
 import { logActivity, shortId } from './logger.ts'
 import {
   checkAntigravityLimits, probeAllCodexAccounts,
-  readCodexLedger, readCodexLedgerByAccount, readRecentCalls, runCodexLogout, runCodexResetQuota, startCodexLogin,
+  readPanelLedger, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
-  CONFIG_PATH, DATA_DIR, addCodexAccount, applyGuardMulti, cancelRunningTaskById, pinSessionAccount, readAccountStrategy, readCodexAccountsStore,
-  isStringArray, readGuardOn, readPriorityDefault, readPriorityMode, readPriorityOverride,
-  readRecentSessions, readReservePercent, readRunningTasks, readSessionAccountId, readWriteDefault, readWriteMode,
+  addCodexAccount, applyGuardMulti, cancelRunningTaskById, pinSessionAccount, readAccountStrategy, readCodexAccountsStore,
+  isStringArray, isTokenScope, readGuardOn, readPriorityDefault, readPriorityMode, readPriorityOverride,
+  readRecentSessions, readReservePercent, readRunningTasks, readSessionAccountId, readUiPrefs, readWriteDefault, readWriteMode,
   readWriteOverride, removeCodexAccount, reorderCodexAccounts, setActiveCodexAccount, setReservePercentConfig, toggleAccountStrategy, toggleCodexAccountLock, toggleGuard,
-  toggleOff, togglePriority, togglePriorityDefault, toggleWrite, toggleWriteDefault,
+  toggleOff, togglePriority, togglePriorityDefault, toggleWrite, toggleWriteDefault, writeUiPrefs,
 } from './state.ts'
 
 const bin = dirname(fileURLToPath(import.meta.url))
-const prefsPath = join(DATA_DIR, 'ui-prefs.json')
 const CURRENT_VERSION = manifest.version
 let updates
 let selectedSessionId = ''
 let newestKey = ''
-let tokenScope = 'session'
+let tokenScope = readUiPrefs().tokenScope ?? 'session'
 let authBusy = 'idle'
 let authAccountId = ''
 let resetBusy = false
@@ -49,35 +47,21 @@ let loginUrl = ''
 let notice = ''
 let noticeUntil = 0
 
-function readObject(path) {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8')) || {}
-  } catch {
-    return {}
-  }
-}
-
 function preferences() {
-  const prefs = readObject(prefsPath)
-  const codexCompactMap = (prefs.codexCompactMap && typeof prefs.codexCompactMap === 'object' && !Array.isArray(prefs.codexCompactMap))
-    ? prefs.codexCompactMap
-    : {}
+  const prefs = readUiPrefs()
   return {
     lang: isSupportedLang(prefs.lang) ? prefs.lang : 'en',
     minimalMode: prefs.minimalMode === true,
-    cardOrder: isStringArray(prefs.cardOrder) ? prefs.cardOrder : undefined,
+    cardOrder: prefs.cardOrder,
     codexCompact: prefs.codexCompact === true,
     claudeCompact: prefs.claudeCompact === true,
-    codexCompactMap,
+    codexCompactMap: prefs.codexCompactMap ?? {},
     agyCompact: prefs.agyCompact === true,
   }
 }
 
 function savePreference(key, value) {
-  mkdirSync(DATA_DIR, { recursive: true })
-  const temp = prefsPath + '.' + randomUUID()
-  writeFileSync(temp, JSON.stringify({ ...preferences(), [key]: value }) + '\n', 'utf8')
-  renameSync(temp, prefsPath)
+  writeUiPrefs({ [key]: value })
 }
 
 function reservePercent() {
@@ -105,25 +89,54 @@ function showNotice(message) {
 
 // Coalesce simultaneous polls from both panes. Local flags, ledger and activity
 // are read on every snapshot, independently of the more expensive CLI probes.
+// Stale-while-revalidate: once we have a cached metrics tuple, never block UI
+// interactions waiting for slow CLI/network probes unless refresh === true.
 let probe
+let lastMetrics
 let probeLang
 let expiresAt = 0
 let probing = false
+let probeGeneration = 0
 let cachedBeeCatalog = []
 let lastBeeTestResult = undefined
+function invalidateMetrics() {
+  lastMetrics = undefined
+  expiresAt = 0
+  probe = undefined
+}
+function startMetricsProbe(lang) {
+  const gen = ++probeGeneration
+  probing = true
+  probeLang = lang
+  expiresAt = Date.now() + 15000
+  const beeCfg = readBeeApiConfig()
+  probe = Promise.all([
+    probeAllCodexAccounts(bin, true),
+    checkAntigravityLimits(lang),
+    fetchBeeAccountInfo(beeCfg),
+    readAllAddonsStatus(),
+    probeAllClaudeAccounts(),
+  ]).then((result) => {
+    if (gen === probeGeneration && probe) lastMetrics = result
+    return result
+  }).finally(() => {
+    if (gen === probeGeneration) probing = false
+  })
+  return probe
+}
 function metrics(lang, refresh) {
-  if (!probe || (!probing && (refresh || Date.now() >= expiresAt || probeLang !== lang))) {
-    probing = true
-    probeLang = lang
-    expiresAt = Date.now() + 15000
-    const beeCfg = readBeeApiConfig()
-    probe = Promise.all([
-      probeAllCodexAccounts(bin, true),
-      checkAntigravityLimits(lang),
-      fetchBeeAccountInfo(beeCfg),
-      readAllAddonsStatus(),
-      probeAllClaudeAccounts(),
-    ]).finally(() => { probing = false })
+  const stale = Date.now() >= expiresAt || probeLang !== lang
+  if (refresh) {
+    return startMetricsProbe(lang)
+  }
+  if (lastMetrics) {
+    if (stale && !probing) {
+      void startMetricsProbe(lang).catch(() => {})
+    }
+    return Promise.resolve(lastMetrics)
+  }
+  if (!probe || (stale && !probing)) {
+    return startMetricsProbe(lang)
   }
   return probe
 }
@@ -143,6 +156,8 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   void checkAllUpdates(CURRENT_VERSION, false).then(result => { updates = result })
   const [accountsProbe, agyLimits, beeAccount, addons, claudeProbe] = await metrics(preferences().lang, refresh)
   const prefs = preferences()
+  const savedScope = readUiPrefs().tokenScope
+  if (savedScope) tokenScope = savedScope
   const { sessions, activeId } = sessionsAndSelection(sessionId)
   const reserve = reservePercent()
   const beeCfg = readBeeApiConfig()
@@ -173,9 +188,10 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
     : (activeSlot?.status || 'unknown')
   const codexLimits = activeSlot?.limits || { at: 0, plan: '' }
   const codexAccount = activeSlot?.account || {}
+  const panelLedger = readPanelLedger(activeId, effectiveActiveAccountId, tokenScope)
   return {
     ...prefs, sessions, selectedSessionId: activeId, tokenScope,
-    updates, recentCalls: readRecentCalls(10),
+    updates, ...panelLedger,
     codexStatus, codexLimits, agyLimits, codexAccount,
     claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
     codexAccounts, activeAccountId: effectiveActiveAccountId,
@@ -193,9 +209,6 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
     writeOn: readWriteMode(activeId), writeDefault: readWriteDefault(),
     writeInherited: readWriteOverride(activeId) === null,
     running: readRunningTasks(),
-    ledger: tokenScope === 'account'
-      ? readCodexLedgerByAccount()
-      : readCodexLedger(tokenScope === 'session' ? activeId : undefined),
     authBusy, authAccountId, resetBusy, resetAccountId, loginUrl,
     notice: Date.now() < noticeUntil ? notice : undefined, updatedAt: Date.now(),
   }
@@ -206,8 +219,24 @@ function finishAuth(result) {
   authAccountId = ''
   login = undefined
   loginUrl = ''
-  expiresAt = 0
+  invalidateMetrics()
   showNotice(result.message)
+}
+
+// The shared launcher only reports spawn. Desktop also needs the login exit event.
+function startClaudeLogin(configDir) {
+  return new Promise(resolve => {
+    const child = spawn('claude', ['auth', 'login'], {
+      shell: process.platform === 'win32', detached: true, stdio: 'ignore', windowsHide: true,
+      env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env,
+    })
+    child.once('error', () => resolve({ ok: false, message: 'Could not start Claude login.' }))
+    child.once('exit', invalidateMetrics)
+    child.once('spawn', () => {
+      child.unref()
+      resolve({ ok: true, message: 'Opening Claude login...' })
+    })
+  })
 }
 
 process.once('exit', () => login?.cancel())
@@ -230,9 +259,8 @@ export async function handleAppAction(args) {
       if (args.tool !== 'codex' && args.tool !== 'claude') throw new Error('Unknown CLI tool')
       const result = await updateCliTool(args.tool)
       if (result.ok) {
+        invalidateMetrics()
         updates = await checkAllUpdates(CURRENT_VERSION, true)
-        if (probing) await probe
-        expiresAt = 0
       }
       showNotice(result.message)
       break
@@ -276,8 +304,9 @@ export async function handleAppAction(args) {
       break
     }
     case 'setScope':
-      if (!['all', 'session', 'account', 'history'].includes(args.scope)) throw new Error('Invalid token scope')
+      if (!isTokenScope(args.scope)) throw new Error('Invalid token scope')
       tokenScope = args.scope
+      savePreference('tokenScope', args.scope)
       break
     case 'setLanguage':
       if (!isSupportedLang(args.lang)) throw new Error('Invalid language')
@@ -329,7 +358,7 @@ export async function handleAppAction(args) {
           showNotice(lang === 'vi' ? 'Đã đạt số tài khoản tối đa.' : 'Maximum number of accounts reached.')
           break
         }
-        expiresAt = 0
+        invalidateMetrics()
         authBusy = 'login'
         authAccountId = added.account.id
         showNotice(t.noticeOpeningLogin)
@@ -343,7 +372,7 @@ export async function handleAppAction(args) {
       if (targetId && targetId !== 'default') {
         const removed = removeCodexAccount(targetId)
         if (removed.ok) {
-          expiresAt = 0
+          invalidateMetrics()
           showNotice(lang === 'vi' ? 'Đã xoá hồ sơ tài khoản Codex.' : 'Removed Codex account profile.')
           return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
         }
@@ -411,7 +440,7 @@ export async function handleAppAction(args) {
         try {
           const res = await runCodexResetQuota(bin, lang, acc.codexHome)
           logActivity('app', 'reset_quota', { ok: res.ok, outcome: res.outcome || '', account: acc.id })
-          expiresAt = 0
+          invalidateMetrics()
           showNotice(res.message)
           return await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
         } finally {
@@ -484,13 +513,12 @@ export async function handleAppAction(args) {
       break
     case 'addClaudeAccount': {
       if (addClaudeAccount().ok) {
-        if (probing) await probe
-        expiresAt = 0
+        invalidateMetrics()
       } else showNotice('Maximum number of Claude accounts reached.')
       break
     }
     case 'removeClaudeAccount':
-      removeClaudeAccount(args.accountId)
+      if (removeClaudeAccount(args.accountId).ok) invalidateMetrics()
       break
     case 'selectClaudeAccount': {
       const result = setActiveClaudeAccount(args.accountId)
@@ -517,10 +545,7 @@ export async function handleAppAction(args) {
         break
       }
       const result = await (action === 'claudeLogin' ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir))
-      if (action === 'claudeLogout' && result.ok) {
-        if (probing) await probe
-        expiresAt = 0
-      }
+      if (result.ok) invalidateMetrics()
       const snapshot = await buildPanelSnapshot({ sessionId: reqSessionId })
       showNotice(result.message)
       return { ...snapshot, notice: result.message }

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { mapRouting, type RouteMode, type Tier } from './routing'
+import { cacheModelCatalog, mapRouting, type RouteMode, type Tier } from './routing'
 import { CONFIG_PATH, DATA_DIR, accountsInOrder } from './state'
 
 export type ClaudeCliMode = 'off' | 'on'
@@ -116,7 +116,7 @@ export function resetClaudeModelRouting(): ClaudeCliConfig {
   return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING)
 }
 
-export function readClaudeModelCatalog(configDir?: string): string[] {
+const claudeCatalog = cacheModelCatalog(configDir => {
   const models = new Set<string>()
   const dirs = [...new Set([configDir, join(homedir(), '.claude')].filter((d): d is string => Boolean(d)))]
   for (const baseDir of dirs) {
@@ -158,7 +158,12 @@ export function readClaudeModelCatalog(configDir?: string): string[] {
       }
     } catch {}
   }
-  for (const tiers of Object.values(readClaudeCliConfig().routing)) {
+  return models
+})
+
+export function readClaudeModelCatalog(configDir?: string, routing = readClaudeCliConfig().routing): string[] {
+  const models = new Set(claudeCatalog(configDir))
+  for (const tiers of Object.values(routing)) {
     for (const { model } of Object.values(tiers)) {
       if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model)
     }
@@ -464,7 +469,7 @@ export function toPublicClaudeState(cfg: ClaudeCliConfig, probe?: Probe, account
   return {
     ...cfg, status: current?.status ?? 'unknown', account: current?.account, limits: current?.limits,
     ...(accounts && { accounts: accounts.slots, activeAccountId: accounts.activeId }),
-    catalogModels: readClaudeModelCatalog(active?.configDir),
+    catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing),
   }
 }
 

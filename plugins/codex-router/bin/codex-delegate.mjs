@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runCliFallback, updateRouterJson } from './claude-delegate.mjs'
+import { routingSession, runCliFallback, smartCandidates, updateRouterJson } from './claude-delegate.mjs'
 
 const TIERS = {
   easy: { model: 'gpt-6.1-terra', effort: 'low' },
@@ -38,6 +38,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const tier = Object.hasOwn(TIERS, args.tier) ? args.tier : 'medium'
 const cd = args.cd || process.cwd()
 const session = args.session || 'unknown'
+const sessionId = routingSession(session)
 const ledger = args.ledger || join(homedir(), '.gemini', 'codex-router', 'ledger.jsonl')
 
 // Read-only unless the USER switched write mode on for this session (or enabled global default)
@@ -45,7 +46,7 @@ const ledger = args.ledger || join(homedir(), '.gemini', 'codex-router', 'ledger
 // There is no CLI argument for it, so the model that calls this script cannot turn it on.
 let writeOn = false
 let hasSessionWriteFlag = false
-if (session !== 'unknown' && /^[\w-]+$/.test(session)) {
+if (sessionId) {
   try {
     writeOn = readFileSync(join(dirname(ledger), 'write-mode', `${session}.txt`), 'utf8').trim() === 'on'
     hasSessionWriteFlag = true
@@ -274,7 +275,7 @@ if (strategy === 'smart' || (reserve > 0 && !guardOff)) {
     const now = Date.now()
     limitsById.set(acc.id, {
       left5h: remaining(limits?.p, now),
-      leftWeek: remaining(limits?.s, now) ?? 100,
+      leftWeek: remaining(limits?.s, now),
       pResetsAt: limits?.p?.resetsAt || 0,
     })
   }
@@ -313,18 +314,21 @@ function remaining(window, now) {
 function smartOrder(accounts, store, now) {
   const nonCooldown = accounts.filter(acc => !(store.cooldowns[acc.id] > now))
   const pool = nonCooldown.length ? nonCooldown : accounts
-  const ranked = pool.map(acc => {
+  const { candidates, pinned } = smartCandidates(pool, store, sessionId, now)
+  const ranked = candidates.map(({ acc, inFlightCount, recentPins }) => {
     const limits = limitsById.get(acc.id)
-    const left5h = limits.left5h ?? 100
-    const { leftWeek, pResetsAt } = limits
-    const busyPenalty = store.inFlight.filter(entry => entry.accountId === acc.id).length * 15
+    const left5h = limits?.left5h ?? 50
+    const leftWeek = limits?.leftWeek ?? 50
+    const baseQuota = Math.min(left5h, leftWeek)
+    const pResetsAt = limits?.pResetsAt
     const resetBonus = pResetsAt > now && pResetsAt - now < 90 * 60 * 1000 && leftWeek > 25 ? 10 : 0
-    const score = Math.min(left5h, leftWeek) - busyPenalty + resetBonus
-    return { acc, left5h, leftWeek, score }
-  }).sort((a, b) => b.score - a.score || b.leftWeek - a.leftWeek || b.left5h - a.left5h)
+    const score = baseQuota + resetBonus - recentPins * 12
+    return { acc, inFlightCount, baseQuota, score }
+  }).sort((a, b) => a.inFlightCount - b.inFlightCount || b.score - a.score ||
+    b.baseQuota - a.baseQuota || Number(b.acc.id === accountsStore.activeId) - Number(a.acc.id === accountsStore.activeId))
   const ordered = ranked.map(item => item.acc)
-  const pinned = session === 'unknown' ? -1 : ordered.findIndex(acc => acc.id === store.sessions[session]?.accountId)
-  if (pinned > 0) ordered.unshift(...ordered.splice(pinned, 1))
+  const pinIndex = nonCooldown.length ? ordered.indexOf(pinned) : -1
+  if (pinIndex > 0) ordered.unshift(...ordered.splice(pinIndex, 1))
   return ordered.concat(accounts.filter(acc => !pool.includes(acc)))
 }
 
@@ -419,11 +423,11 @@ for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
   const acc = updateSessionAccounts((store, now) => {
     if (idx === 0 && strategy === 'smart') eligibleAccounts = smartOrder(eligibleAccounts, store, now)
     const selected = eligibleAccounts[idx]
-    if (strategy === 'smart' && session !== 'unknown') {
-      delete store.sessions[session]
-      store.sessions = { [session]: { accountId: selected.id, updatedAt: now }, ...store.sessions }
+    if (strategy === 'smart' && sessionId) {
+      delete store.sessions[sessionId]
+      store.sessions = { [sessionId]: { accountId: selected.id, updatedAt: now }, ...store.sessions }
     }
-    store.inFlight.push({ pid: process.pid, accountId: selected.id, session, startedAt: now })
+    store.inFlight.push({ pid: process.pid, accountId: selected.id, session: sessionId, startedAt: now })
     return selected
   }, eligibleAccounts[idx])
   if (strategy === 'sticky' || session === 'unknown') saveActiveAccount(accountsStore, acc.id)

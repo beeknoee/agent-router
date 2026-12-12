@@ -454,7 +454,7 @@ export function SettingsModal({
                   type="range"
                   class="reserve-slider"
                   min={0}
-                  max={90}
+                  max={100}
                   step={5}
                   disabled={reservePending}
                   value={reserveDraft}

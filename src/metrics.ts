@@ -1,5 +1,5 @@
 import { ChildProcess, execFile, spawn } from 'node:child_process'
-import { Stats, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
+import { Stats, closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -85,20 +85,25 @@ function parseRecentCall(line: Buffer): RecentCall | undefined {
   } catch { return undefined }
 }
 
-export function readRecentCalls(limit = 10): RecentCall[] {
+let recentCache: { path: string; size: number; mtimeMs: number; limit: number; calls: RecentCall[] } | undefined
+
+export function readRecentCalls(limit = 10, stat?: Stats): RecentCall[] {
   const calls: RecentCall[] = []
   limit = Math.floor(limit)
   if (!(limit > 0)) return calls
   let fd: number | undefined
   try {
+    const { size, mtimeMs } = stat ?? statSync(LEDGER_PATH)
+    if (recentCache?.path === LEDGER_PATH && recentCache.size === size &&
+        recentCache.mtimeMs === mtimeMs && recentCache.limit === limit) return recentCache.calls
     fd = openSync(LEDGER_PATH, 'r')
-    let position = fstatSync(fd).size
+    let position = size
     let carry: Buffer = Buffer.alloc(0)
     while (position > 0 && calls.length < limit) {
       const chunk = Buffer.allocUnsafe(Math.min(position, LEDGER_CHUNK_SIZE))
       position -= chunk.length
       const count = readSync(fd, chunk, 0, chunk.length, position)
-      if (count !== chunk.length) break
+      if (count !== chunk.length) return calls
       // Keep split UTF-8 characters intact until a complete line is available.
       const data: Buffer = carry.length ? Buffer.concat([chunk, carry]) : chunk
       let end = data.length
@@ -113,6 +118,7 @@ export function readRecentCalls(limit = 10): RecentCall[] {
       }
       carry = data.subarray(0, end)
     }
+    recentCache = { path: LEDGER_PATH, size, mtimeMs, limit, calls }
   } catch { /* The ledger may not exist yet. */ }
   finally { if (fd !== undefined) closeSync(fd) }
   return calls
@@ -533,8 +539,7 @@ function addTokenRow(byModel: Map<string, TokenRow>, entry: TokenRow): void {
 function updateLedgerCache(): boolean {
   let fd: number | undefined
   try {
-    fd = openSync(LEDGER_PATH, 'r')
-    const stat = fstatSync(fd)
+    const stat = statSync(LEDGER_PATH)
     const previous = ledgerCache.stat
     if (previous && (stat.size < previous.size || stat.dev !== previous.dev || stat.ino !== previous.ino ||
       (stat.size === previous.size && stat.mtimeMs !== previous.mtimeMs))) {
@@ -543,6 +548,7 @@ function updateLedgerCache(): boolean {
     ledgerCache.stat = stat
     if (stat.size === ledgerCache.offset) return true
 
+    fd = openSync(LEDGER_PATH, 'r')
     const buffer = Buffer.allocUnsafe(Math.min(LEDGER_CHUNK_SIZE, stat.size - ledgerCache.offset))
     while (ledgerCache.offset < stat.size) {
       const count = readSync(fd, buffer, 0, Math.min(buffer.length, stat.size - ledgerCache.offset), ledgerCache.offset)
@@ -564,8 +570,9 @@ function updateLedgerCache(): boolean {
       }
     }
     return true
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') ledgerCache = createLedgerCache()
+  } catch {
+    ledgerCache = createLedgerCache()
+    recentCache = undefined
     return false
   } finally {
     if (fd !== undefined) {
@@ -574,7 +581,7 @@ function updateLedgerCache(): boolean {
   }
 }
 
-function summarizeRows(rows: TokenRow[]): {
+export interface LedgerSummary {
   rows: TokenRow[]
   totalInput: number
   totalFresh: number
@@ -582,7 +589,9 @@ function summarizeRows(rows: TokenRow[]): {
   totalOutput: number
   totalReasoning: number
   totalCalls: number
-} {
+}
+
+function summarizeRows(rows: TokenRow[]): LedgerSummary {
   let totalInput = 0
   let totalFresh = 0
   let totalCached = 0
@@ -601,8 +610,10 @@ function summarizeRows(rows: TokenRow[]): {
 }
 
 export function readCodexLedger(sessionFilter?: string) {
-  if (!updateLedgerCache()) return summarizeRows([])
+  return updateLedgerCache() ? summarizeModels(sessionFilter) : summarizeRows([])
+}
 
+function summarizeModels(sessionFilter?: string) {
   const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel
   const byModel = new Map<string, TokenRow>()
   for (const row of cachedModels?.values() ?? []) addTokenRow(byModel, row)
@@ -618,8 +629,10 @@ export function readCodexLedger(sessionFilter?: string) {
 }
 
 export function readCodexLedgerByAccount() {
-  if (!updateLedgerCache()) return summarizeRows([])
+  return updateLedgerCache() ? summarizeAccounts() : summarizeRows([])
+}
 
+function summarizeAccounts() {
   const store = readCodexAccountsStore()
   const labelMap = new Map<string, string>()
   labelMap.set('bee-api', 'Bee API')
@@ -640,4 +653,21 @@ export function readCodexLedgerByAccount() {
 
   const rows = [...byAcc.values()].sort((a, b) => (b.input + b.output) - (a.input + a.output))
   return summarizeRows(rows)
+}
+
+// The Account tab groups all accounts, regardless of which account is active.
+export function readLedgerAllScopes(sessionId?: string, _accountId?: string) {
+  if (!updateLedgerCache()) {
+    return { session: summarizeRows([]), account: summarizeRows([]), all: summarizeRows([]) }
+  }
+  const all = summarizeModels()
+  return { session: sessionId ? summarizeModels(sessionId) : all, account: summarizeAccounts(), all }
+}
+
+export function readPanelLedger(sessionId: string, accountId: string, scope: 'session' | 'account' | 'all' | 'history') {
+  const tokensByScope = readLedgerAllScopes(sessionId, accountId)
+  const tokens = tokensByScope[scope === 'history' ? 'all' : scope]
+  // Reuse the same file metadata for history, including when the ledger is missing.
+  const recentCalls = ledgerCache.stat ? readRecentCalls(10, ledgerCache.stat) : []
+  return { tokensByScope, tokens, ledger: tokens, recentCalls }
 }

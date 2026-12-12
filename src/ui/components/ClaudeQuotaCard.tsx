@@ -59,8 +59,7 @@ export function ClaudeQuotaCard({
   })
   const minPct = Math.min(...windows.map(w => w.pct))
   let quotaClass = active ? ' is-active' : ''
-  if (!active && minPct <= 10) quotaClass = ' crit-blink'
-  else if (!active && minPct <= warnThreshold) quotaClass = ' warn-blink'
+  if (!active && minPct <= warnThreshold) quotaClass = minPct <= 10 ? ' crit-blink' : ' warn-blink'
 
   const plan = cap(account?.plan || '')
   const time = limits?.at ? hhmm(limits.at) : ''

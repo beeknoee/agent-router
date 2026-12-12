@@ -25,7 +25,7 @@ interface AppProps {
   onPost: PostMessageFn
 }
 
-const INSTANT_ACTIONS = new Set(['copyLoginUrl', 'openLoginUrl', 'openExternalUrl', 'refresh'])
+const INSTANT_ACTIONS = new Set(['copyLoginUrl', 'openLoginUrl', 'openExternalUrl', 'refresh', 'setScope'])
 const DEFAULT_CARD_ORDER = ['codex', 'claude', 'agy', 'bee', 'tokens', 'running'] as const
 type CardSectionId = typeof DEFAULT_CARD_ORDER[number]
 type DragItem = { kind: 'section' | 'codex-acct' | 'claude-acct'; id: string }
@@ -67,9 +67,6 @@ function actionKeyFor(msg: Record<string, unknown>): string {
     const card = String(msg.card || '')
     const aid = typeof msg.accountId === 'string' && msg.accountId ? `:${msg.accountId}` : ''
     return `setCompact:${card}${aid}`
-  }
-  if (type === 'setScope') {
-    return `setScope:${String(msg.scope || '')}`
   }
   if (typeof msg.runId === 'string' && msg.runId) {
     return `${type}:${msg.runId}`
@@ -223,7 +220,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     effectiveData.codexCompactMap && typeof effectiveData.codexCompactMap === 'object'
       ? effectiveData.codexCompactMap
       : {}
-  const codexWarnThreshold = Math.max(20, Number(effectiveData.reservePercent) || 20)
+  const codexWarnThreshold = effectiveData.reservePercent
 
   const resetTargetSlot = resetConfirmAccountId
     ? rawAccounts.find((s) => s.id === resetConfirmAccountId) ?? null
@@ -443,7 +440,6 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         t={t}
         isVi={isVi}
         minimalMode={minimalMode}
-        isPending={isPending}
         onPost={handlePost}
       />
     ),

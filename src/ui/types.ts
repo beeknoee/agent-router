@@ -10,6 +10,7 @@ import type {
   CodexAccountInfo,
   CodexAccountSlot,
   CodexCliStatus,
+  LedgerSummary,
   RecentCall,
   TokenRow,
 } from '../metrics'
@@ -97,6 +98,8 @@ export interface PanelData {
   beeTestResult?: BeeTestResult
   addons?: AddonState[]
   tokenScope: 'session' | 'account' | 'all' | 'history'
+  tokensByScope?: { session: LedgerSummary; account: LedgerSummary; all: LedgerSummary }
+  tokens?: LedgerSummary
   updates?: UpdatesSnapshot
   recentCalls?: RecentCall[]
   running: RunningTask[]

@@ -59,9 +59,8 @@ export function CodexQuotaCard({
   const slotMinPct = slotWins.length > 0 ? Math.min(...slotWins.map((w) => codexLeftPct(w, now))) : null
 
   let slotQuotaCls = slot.isActive && !slot.locked ? ' is-active' : ''
-  if (slotMinPct !== null) {
-    if (slotMinPct <= 10) slotQuotaCls = ' crit-blink'
-    else if (slotMinPct <= warnThreshold) slotQuotaCls = ' warn-blink'
+  if (slotMinPct !== null && slotMinPct <= warnThreshold) {
+    slotQuotaCls = slotMinPct <= 10 ? ' crit-blink' : ' warn-blink'
   }
 
   const canSelect = hasMulti && !slot.isActive && !slot.locked && slot.status === 'ok'

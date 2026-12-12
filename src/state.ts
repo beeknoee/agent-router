@@ -56,6 +56,17 @@ export interface RouterConfig {
   account_strategy?: AccountStrategy
 }
 
+export interface UiPrefs {
+  lang?: string
+  minimalMode?: boolean
+  cardOrder?: string[]
+  codexCompact?: boolean
+  codexCompactMap?: Record<string, boolean>
+  agyCompact?: boolean
+  claudeCompact?: boolean
+  tokenScope?: 'session' | 'account' | 'all' | 'history'
+}
+
 export interface CodexProfileConfig {
   id: string
   label: string
@@ -75,6 +86,7 @@ export const GUARD_PATH = join(DATA_DIR, 'codex-guard.txt')
 export const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
 export const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 export const CONFIG_PATH = join(DATA_DIR, 'config.json')
+const UI_PREFS_PATH = join(DATA_DIR, 'ui-prefs.json')
 export const ACCOUNTS_PATH = join(DATA_DIR, 'accounts.json')
 export const SESSION_ACCOUNTS_PATH = join(DATA_DIR, 'session-accounts.json')
 export const PROFILES_DIR = join(DATA_DIR, 'profiles')
@@ -95,6 +107,30 @@ function ensureWrite(filePath: string, content: string): boolean {
     return true
   } catch {
     return false
+  }
+}
+
+function writeJsonAtomic(filePath: string, value: object): boolean {
+  const temp = `${filePath}.${randomUUID()}.tmp`
+  let renamed = false
+  try {
+    mkdirSync(dirname(filePath), { recursive: true })
+    const content = JSON.stringify(value, null, 2) + '\n'
+    writeFileSync(temp, content, 'utf8')
+    try {
+      renameSync(temp, filePath)
+      renamed = true
+    } catch {
+      if (process.platform !== 'win32') return false
+      writeFileSync(filePath, content, 'utf8')
+    }
+    return true
+  } catch {
+    return false
+  } finally {
+    if (!renamed) {
+      try { rmSync(temp, { force: true }) } catch {}
+    }
   }
 }
 
@@ -466,8 +502,8 @@ export function toggleWriteDefault(lang: Lang = 'en'): { ok: boolean; defaultOn:
   }
 }
 
-export function saveRouterConfig(cfg: RouterConfig): boolean {
-  return ensureWrite(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n')
+export function saveRouterConfig(cfg: Partial<RouterConfig>): boolean {
+  return writeJsonAtomic(CONFIG_PATH, cfg)
 }
 
 const INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i
@@ -661,34 +697,63 @@ export function cancelRunningTaskById(runId: string): { ok: boolean; killed: boo
   return { ok: true, killed }
 }
 
-function readConfigObject(): Record<string, unknown> {
+function readJsonObject(path: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))
+    const parsed = JSON.parse(readFileSync(path, 'utf8'))
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
   } catch {}
   return {}
 }
 
-export function readReservePercent(): number {
-  const pct = readConfigObject().reserve_percent
-  return typeof pct === 'number' && Number.isFinite(pct) && pct >= 0 && pct <= 100 ? Math.round(pct) : 30
+export function isTokenScope(value: unknown): value is NonNullable<UiPrefs['tokenScope']> {
+  return value === 'session' || value === 'account' || value === 'all' || value === 'history'
 }
 
+export function readUiPrefs(): UiPrefs {
+  const raw = readJsonObject(UI_PREFS_PATH)
+  const prefs: UiPrefs = {}
+  if (typeof raw.lang === 'string') prefs.lang = raw.lang
+  if (isStringArray(raw.cardOrder)) prefs.cardOrder = raw.cardOrder
+  if (isTokenScope(raw.tokenScope)) prefs.tokenScope = raw.tokenScope
+  for (const key of ['minimalMode', 'codexCompact', 'agyCompact', 'claudeCompact'] as const) {
+    if (typeof raw[key] === 'boolean') prefs[key] = raw[key]
+  }
+  const map = raw.codexCompactMap
+  if (map && typeof map === 'object' && !Array.isArray(map)) {
+    prefs.codexCompactMap = Object.fromEntries(Object.entries(map).filter(([, v]) => typeof v === 'boolean'))
+  }
+  return prefs
+}
+
+export function writeUiPrefs(patch: UiPrefs): boolean {
+  return writeJsonAtomic(UI_PREFS_PATH, { ...readJsonObject(UI_PREFS_PATH), ...patch })
+}
+
+export function clampReservePercent(pct: unknown): number {
+  return typeof pct === 'number' && Number.isFinite(pct) ? Math.max(0, Math.min(100, Math.round(pct))) : 30
+}
+
+export function readReservePercentConfig(): number {
+  return clampReservePercent(readJsonObject(CONFIG_PATH).reserve_percent)
+}
+
+export { readReservePercentConfig as readReservePercent }
+
 export function setReservePercentConfig(pct: number): number {
-  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 30
-  ensureWrite(CONFIG_PATH, JSON.stringify({ ...readConfigObject(), reserve_percent: clamped }, null, 2) + '\n')
+  const clamped = clampReservePercent(pct)
+  saveRouterConfig({ ...readJsonObject(CONFIG_PATH), reserve_percent: clamped })
   return clamped
 }
 
 export function readAccountStrategy(): AccountStrategy {
-  return readConfigObject().account_strategy === 'sticky' ? 'sticky' : 'smart'
+  return readJsonObject(CONFIG_PATH).account_strategy === 'sticky' ? 'sticky' : 'smart'
 }
 
 export function toggleAccountStrategy(lang: Lang): { strategy: AccountStrategy; message: string } {
-  const cfg = readConfigObject()
+  const cfg = readJsonObject(CONFIG_PATH)
   const current = cfg.account_strategy === 'sticky' ? 'sticky' : 'smart'
   const strategy = current === 'smart' ? 'sticky' : 'smart'
-  const ok = ensureWrite(CONFIG_PATH, JSON.stringify({ ...cfg, account_strategy: strategy }, null, 2) + '\n')
+  const ok = saveRouterConfig({ ...cfg, account_strategy: strategy })
   const notices = {
     en: ['Smart account routing enabled.', 'Using the active account first.', 'Could not save the account strategy.'],
     vi: ['Đã bật định tuyến tài khoản thông minh.', 'Đã ưu tiên tài khoản đang hoạt động.', 'Không thể lưu chiến lược chọn tài khoản.'],

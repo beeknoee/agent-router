@@ -152,27 +152,48 @@ export function sessionState(stored, now) {
   }
 }
 
-function selectAccount(dir, store, smart, session, attempted) {
-  const accounts = readUnlockedClaudeAccounts(dir)
-  const pool = accounts.filter(a => !attempted.has(a.id) && !Object.hasOwn(store.cooldowns, a.id))
-  if (smart) {
-    const pinned = session !== 'unknown' && store.sessions[session]?.accountId
-    const load = id => store.inFlight.filter(entry => entry.accountId === id).length
-    pool.sort((a, b) => Number(b.id === pinned) - Number(a.id === pinned) || load(a.id) - load(b.id))
-  }
-  return pool[0]
+export function routingSession(session) {
+  return session && session !== 'unknown' && /^[\w-]+$/.test(session) ? session : ''
 }
 
-function reserveAccount(dir, path, smart, session, attempted) {
+export function smartCandidates(pool, store, session, now) {
+  const recent = Object.entries(store.sessions)
+    .filter(([key, pin]) => key !== session && pin.updatedAt > now - 30 * 60 * 1000)
+  const candidates = pool.map(acc => ({
+    acc,
+    inFlightCount: store.inFlight.filter(entry => entry.accountId === acc.id).length,
+    recentPins: recent.filter(([, pin]) => pin.accountId === acc.id).length,
+  }))
+  const pinned = session && pool.find(acc => acc.id === store.sessions[session]?.accountId)
+  // Older reservations without a session also count as another session's work.
+  const conflict = pinned && store.inFlight.some(entry =>
+    entry.accountId === pinned.id && (!entry.session || entry.session !== session))
+  const move = conflict && candidates.some(item => item.inFlightCount === 0)
+  return { candidates, pinned: move ? undefined : pinned }
+}
+
+function selectAccount(dir, store, smart, session, attempted, now) {
+  const accounts = readUnlockedClaudeAccounts(dir)
+  const pool = accounts.filter(a => !attempted.has(a.id) && !Object.hasOwn(store.cooldowns, a.id))
+  if (!smart) return pool[0]
+  const { candidates, pinned } = smartCandidates(pool, store, session, now)
+  if (pinned) return pinned
+  // Stable sort retains the active-first account order on ties.
+  candidates.sort((a, b) => a.inFlightCount - b.inFlightCount || a.recentPins - b.recentPins)
+  return candidates[0]?.acc
+}
+
+function reserveAccount(dir, path, smart, sessionId, attempted) {
+  const session = routingSession(sessionId)
   let selected
   try {
     updateRouterJson(path, {}, stored => {
       const now = Date.now()
       const state = sessionState(stored, now)
-      selected = selectAccount(dir, state, smart, session, attempted)
+      selected = selectAccount(dir, state, smart, session, attempted, now)
       if (selected) {
         state.inFlight.push({ pid: process.pid, accountId: selected.id, session, startedAt: now })
-        if (smart && session !== 'unknown') {
+        if (smart && session) {
           const previous = Object.entries(state.sessions).filter(([id]) => id !== session).slice(0, 49)
           state.sessions = { [session]: { accountId: selected.id, updatedAt: now }, ...Object.fromEntries(previous) }
         }
@@ -181,7 +202,8 @@ function reserveAccount(dir, path, smart, session, attempted) {
     })
   } catch {
     // Lock contention: route from the last published snapshot without overwriting another writer.
-    selected = selectAccount(dir, sessionState(readJson(path, {}), Date.now()), smart, session, attempted)
+    const now = Date.now()
+    selected = selectAccount(dir, sessionState(readJson(path, {}), now), smart, session, attempted, now)
   }
   return selected
 }
@@ -199,7 +221,7 @@ function finishAttempt(path, accountId, rateLimited) {
 }
 
 function writeEnabled(dir, session) {
-  if (session !== 'unknown' && /^[\w-]+$/.test(session)) {
+  if (routingSession(session)) {
     try { return readFileSync(join(dir, 'write-mode', session + '.txt'), 'utf8').trim() === 'on' } catch {}
   }
   try { return readFileSync(join(dir, 'write-mode-default.txt'), 'utf8').trim() === 'on' } catch {}

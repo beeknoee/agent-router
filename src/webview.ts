@@ -4,7 +4,7 @@ import type { AddonState } from './addons'
 import type { BeeApiPublicState, BeeTestResult } from './bee-api'
 import type { ClaudeCliPublicState } from './claude-cli'
 import type { CodexModelOption, CodexModelRouting } from './routing'
-import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, RecentCall, TokenRow } from './metrics'
+import type { AgyLimits, CodexAccountInfo, CodexAccountSlot, CodexCliStatus, LedgerSummary, RecentCall, TokenRow } from './metrics'
 import type { UpdatesSnapshot } from './updates'
 import type { CodexLimits, OffState, RecentSession, RunningTask } from './state'
 import { PANEL_CSS, PANEL_JS } from './ui/generated-bundle'
@@ -16,6 +16,9 @@ export interface PanelSnapshot {
   codexStatus: CodexCliStatus
   claudeCli?: ClaudeCliPublicState
   claudeCompact?: boolean
+  codexCompact?: boolean
+  codexCompactMap?: Record<string, boolean>
+  agyCompact?: boolean
   codexAccount?: CodexAccountInfo
   codexRouting?: CodexModelRouting
   codexModels?: CodexModelOption[]
@@ -40,6 +43,8 @@ export interface PanelSnapshot {
   beeTestResult?: BeeTestResult
   addons?: AddonState[]
   tokenScope: 'session' | 'account' | 'all' | 'history'
+  tokensByScope?: { session: LedgerSummary; account: LedgerSummary; all: LedgerSummary }
+  tokens?: LedgerSummary
   updates?: UpdatesSnapshot
   recentCalls?: RecentCall[]
   running: RunningTask[]
@@ -72,24 +77,10 @@ export function renderWebviewHtml(assets: WebviewAssets): string {
   const csp = `default-src 'none'; img-src ${assets.cspSource} data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`
   return renderPanelHtml(`
     const vscode = acquireVsCodeApi();
-    let state;
-    const render = createPanel((message) => {
-      if (message.type === 'setCompact' && message.card !== 'claude') {
-        const cur = vscode.getState() || {};
-        if (message.card === 'codex' && message.accountId) {
-          const nextMap = { ...(cur.codexCompactMap || {}), [message.accountId]: message.compact };
-          vscode.setState({ ...cur, codexCompactMap: nextMap });
-        } else {
-          vscode.setState({ ...cur, [message.card + 'Compact']: message.compact });
-        }
-        if (state) render({ ...state, ...vscode.getState() });
-      } else vscode.postMessage(message);
-    }, ${JSON.stringify(WEBVIEW_STRINGS)}, ${JSON.stringify(assets.codexLogoUri)}, ${JSON.stringify(assets.agyLogoUri)});
+    const render = createPanel((message) => vscode.postMessage(message),
+      ${JSON.stringify(WEBVIEW_STRINGS)}, ${JSON.stringify(assets.codexLogoUri)}, ${JSON.stringify(assets.agyLogoUri)});
     window.addEventListener('message', ({ data }) => {
-      if (data?.type === 'state') {
-        state = data.payload;
-        render({ ...state, ...vscode.getState() });
-      }
+      if (data?.type === 'state') render(data.payload);
     });
     vscode.postMessage({ type: 'ready' });
   `, { nonce, csp })

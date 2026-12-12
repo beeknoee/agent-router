@@ -1,7 +1,6 @@
 // src/mcp-app-backend.mjs
-import { randomUUID as randomUUID6 } from "node:crypto";
-import { mkdirSync as mkdirSync8, readFileSync as readFileSync8, renameSync as renameSync8, writeFileSync as writeFileSync7 } from "node:fs";
-import { dirname as dirname3, join as join9 } from "node:path";
+import { spawn as spawn3 } from "node:child_process";
+import { dirname as dirname3 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // package.json
@@ -9,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.9.1",
+  version: "0.9.2",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -1655,6 +1654,7 @@ var GUARD_PATH = join(DATA_DIR, "codex-guard.txt");
 var PRIORITY_DEFAULT_PATH = join(DATA_DIR, "codex-priority-default.txt");
 var WRITE_DEFAULT_PATH = join(DATA_DIR, "write-mode-default.txt");
 var CONFIG_PATH = join(DATA_DIR, "config.json");
+var UI_PREFS_PATH = join(DATA_DIR, "ui-prefs.json");
 var ACCOUNTS_PATH = join(DATA_DIR, "accounts.json");
 var SESSION_ACCOUNTS_PATH = join(DATA_DIR, "session-accounts.json");
 var PROFILES_DIR = join(DATA_DIR, "profiles");
@@ -1672,6 +1672,32 @@ function ensureWrite(filePath, content) {
     return true;
   } catch {
     return false;
+  }
+}
+function writeJsonAtomic(filePath, value) {
+  const temp = `${filePath}.${randomUUID()}.tmp`;
+  let renamed = false;
+  try {
+    mkdirSync(dirname(filePath), { recursive: true });
+    const content = JSON.stringify(value, null, 2) + "\n";
+    writeFileSync(temp, content, "utf8");
+    try {
+      renameSync(temp, filePath);
+      renamed = true;
+    } catch {
+      if (process.platform !== "win32") return false;
+      writeFileSync(filePath, content, "utf8");
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (!renamed) {
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+      }
+    }
   }
 }
 function readTrimmed(filePath) {
@@ -2005,6 +2031,9 @@ function toggleWriteDefault(lang = "en") {
     message: next ? t.writeDefaultOn : t.writeDefaultOff
   };
 }
+function saveRouterConfig(cfg) {
+  return writeJsonAtomic(CONFIG_PATH, cfg);
+}
 var INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i;
 function inspectConversation(id) {
   if (!isValidSessionId(id)) return { title: "", isInternal: false };
@@ -2169,31 +2198,54 @@ function cancelRunningTaskById(runId) {
   }
   return { ok: true, killed };
 }
-function readConfigObject() {
+function readJsonObject(path) {
   try {
-    const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
+    const parsed = JSON.parse(readFileSync(path, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
   } catch {
   }
   return {};
 }
-function readReservePercent() {
-  const pct = readConfigObject().reserve_percent;
-  return typeof pct === "number" && Number.isFinite(pct) && pct >= 0 && pct <= 100 ? Math.round(pct) : 30;
+function isTokenScope(value) {
+  return value === "session" || value === "account" || value === "all" || value === "history";
+}
+function readUiPrefs() {
+  const raw = readJsonObject(UI_PREFS_PATH);
+  const prefs = {};
+  if (typeof raw.lang === "string") prefs.lang = raw.lang;
+  if (isStringArray(raw.cardOrder)) prefs.cardOrder = raw.cardOrder;
+  if (isTokenScope(raw.tokenScope)) prefs.tokenScope = raw.tokenScope;
+  for (const key of ["minimalMode", "codexCompact", "agyCompact", "claudeCompact"]) {
+    if (typeof raw[key] === "boolean") prefs[key] = raw[key];
+  }
+  const map = raw.codexCompactMap;
+  if (map && typeof map === "object" && !Array.isArray(map)) {
+    prefs.codexCompactMap = Object.fromEntries(Object.entries(map).filter(([, v]) => typeof v === "boolean"));
+  }
+  return prefs;
+}
+function writeUiPrefs(patch) {
+  return writeJsonAtomic(UI_PREFS_PATH, { ...readJsonObject(UI_PREFS_PATH), ...patch });
+}
+function clampReservePercent(pct) {
+  return typeof pct === "number" && Number.isFinite(pct) ? Math.max(0, Math.min(100, Math.round(pct))) : 30;
+}
+function readReservePercentConfig() {
+  return clampReservePercent(readJsonObject(CONFIG_PATH).reserve_percent);
 }
 function setReservePercentConfig(pct) {
-  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 30;
-  ensureWrite(CONFIG_PATH, JSON.stringify({ ...readConfigObject(), reserve_percent: clamped }, null, 2) + "\n");
+  const clamped = clampReservePercent(pct);
+  saveRouterConfig({ ...readJsonObject(CONFIG_PATH), reserve_percent: clamped });
   return clamped;
 }
 function readAccountStrategy() {
-  return readConfigObject().account_strategy === "sticky" ? "sticky" : "smart";
+  return readJsonObject(CONFIG_PATH).account_strategy === "sticky" ? "sticky" : "smart";
 }
 function toggleAccountStrategy(lang) {
-  const cfg = readConfigObject();
+  const cfg = readJsonObject(CONFIG_PATH);
   const current = cfg.account_strategy === "sticky" ? "sticky" : "smart";
   const strategy = current === "smart" ? "sticky" : "smart";
-  const ok = ensureWrite(CONFIG_PATH, JSON.stringify({ ...cfg, account_strategy: strategy }, null, 2) + "\n");
+  const ok = saveRouterConfig({ ...cfg, account_strategy: strategy });
   const notices = {
     en: ["Smart account routing enabled.", "Using the active account first.", "Could not save the account strategy."],
     vi: ["\u0110\xE3 b\u1EADt \u0111\u1ECBnh tuy\u1EBFn t\xE0i kho\u1EA3n th\xF4ng minh.", "\u0110\xE3 \u01B0u ti\xEAn t\xE0i kho\u1EA3n \u0111ang ho\u1EA1t \u0111\u1ED9ng.", "Kh\xF4ng th\u1EC3 l\u01B0u chi\u1EBFn l\u01B0\u1EE3c ch\u1ECDn t\xE0i kho\u1EA3n."],
@@ -2462,9 +2514,19 @@ function resetCodexModelRouting() {
   }
   return persistRouting(cfg, structuredClone(DEFAULT_CODEX_ROUTING));
 }
-function readCodexModelCatalog(codexHome) {
+function cacheModelCatalog(load) {
+  const cache = /* @__PURE__ */ new Map();
+  return (dir = "") => {
+    const cached = cache.get(dir);
+    if (cached && Date.now() < cached.expiresAt) return cached.models;
+    const models = load(dir);
+    cache.set(dir, { expiresAt: Date.now() + 3e4, models });
+    return models;
+  };
+}
+var defaultEfforts = ["low", "medium", "high"];
+var codexCatalog = cacheModelCatalog((codexHome) => {
   const catalog = /* @__PURE__ */ new Map();
-  const defaultEfforts = ["low", "medium", "high"];
   const homes = /* @__PURE__ */ new Set([codexHome, join3(homedir3(), ".codex")]);
   for (const home of homes) {
     if (!home) continue;
@@ -2488,7 +2550,11 @@ function readCodexModelCatalog(codexHome) {
       catalog.set(slug, [...defaultEfforts]);
     }
   }
-  for (const tiers of Object.values(readCodexModelRouting())) {
+  return catalog;
+});
+function readCodexModelCatalog(codexHome, routing = readCodexModelRouting()) {
+  const catalog = new Map(codexCatalog(codexHome));
+  for (const tiers of Object.values(routing)) {
     for (const { model } of Object.values(tiers)) {
       if (!catalog.has(model)) catalog.set(model, [...defaultEfforts]);
     }
@@ -2574,7 +2640,7 @@ function saveClaudeModelRouting(routing) {
 function resetClaudeModelRouting() {
   return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING);
 }
-function readClaudeModelCatalog(configDir) {
+var claudeCatalog = cacheModelCatalog((configDir) => {
   const models = /* @__PURE__ */ new Set();
   const dirs = [...new Set([configDir, join4(homedir4(), ".claude")].filter((d) => Boolean(d)))];
   for (const baseDir of dirs) {
@@ -2616,7 +2682,11 @@ function readClaudeModelCatalog(configDir) {
     } catch {
     }
   }
-  for (const tiers of Object.values(readClaudeCliConfig().routing)) {
+  return models;
+});
+function readClaudeModelCatalog(configDir, routing = readClaudeCliConfig().routing) {
+  const models = new Set(claudeCatalog(configDir));
+  for (const tiers of Object.values(routing)) {
     for (const { model } of Object.values(tiers)) {
       if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model);
     }
@@ -2900,7 +2970,7 @@ function toPublicClaudeState(cfg, probe2, accounts) {
     account: current?.account,
     limits: current?.limits,
     ...accounts && { accounts: accounts.slots, activeAccountId: accounts.activeId },
-    catalogModels: readClaudeModelCatalog(active?.configDir)
+    catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing)
   };
 }
 function runClaudeLogout(configDir) {
@@ -2911,22 +2981,6 @@ function runClaudeLogout(configDir) {
       windowsHide: true,
       env: profileEnv(configDir)
     }, (err) => resolve(err ? { ok: false, message: "Claude logout failed." } : { ok: true, message: "Signed out of Claude." }));
-  });
-}
-function startClaudeLogin(configDir) {
-  return new Promise((resolve) => {
-    const child = spawn("claude", ["auth", "login"], {
-      shell: process.platform === "win32",
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-      env: profileEnv(configDir)
-    });
-    child.once("error", () => resolve({ ok: false, message: "Could not start Claude login." }));
-    child.once("spawn", () => {
-      child.unref();
-      resolve({ ok: true, message: "Opening Claude login..." });
-    });
   });
 }
 
@@ -3607,7 +3661,7 @@ function logActivity(src, event, fields = {}) {
 
 // src/metrics.ts
 import { execFile as execFile5, spawn as spawn2 } from "node:child_process";
-import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync7, readSync as readSync2 } from "node:fs";
+import { closeSync as closeSync3, openSync as openSync3, readFileSync as readFileSync7, readSync as readSync2, statSync as statSync4 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
 import { join as join8 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -3637,20 +3691,23 @@ function parseRecentCall(line) {
     return void 0;
   }
 }
-function readRecentCalls(limit = 10) {
+var recentCache;
+function readRecentCalls(limit = 10, stat) {
   const calls = [];
   limit = Math.floor(limit);
   if (!(limit > 0)) return calls;
   let fd;
   try {
+    const { size, mtimeMs } = stat ?? statSync4(LEDGER_PATH);
+    if (recentCache?.path === LEDGER_PATH && recentCache.size === size && recentCache.mtimeMs === mtimeMs && recentCache.limit === limit) return recentCache.calls;
     fd = openSync3(LEDGER_PATH, "r");
-    let position = fstatSync(fd).size;
+    let position = size;
     let carry = Buffer.alloc(0);
     while (position > 0 && calls.length < limit) {
       const chunk = Buffer.allocUnsafe(Math.min(position, LEDGER_CHUNK_SIZE));
       position -= chunk.length;
       const count = readSync2(fd, chunk, 0, chunk.length, position);
-      if (count !== chunk.length) break;
+      if (count !== chunk.length) return calls;
       const data = carry.length ? Buffer.concat([chunk, carry]) : chunk;
       let end = data.length;
       while (end > 0 && calls.length < limit) {
@@ -3664,6 +3721,7 @@ function readRecentCalls(limit = 10) {
       }
       carry = data.subarray(0, end);
     }
+    recentCache = { path: LEDGER_PATH, size, mtimeMs, limit, calls };
   } catch {
   } finally {
     if (fd !== void 0) closeSync3(fd);
@@ -4023,14 +4081,14 @@ function addTokenRow(byModel, entry) {
 function updateLedgerCache() {
   let fd;
   try {
-    fd = openSync3(LEDGER_PATH, "r");
-    const stat = fstatSync(fd);
+    const stat = statSync4(LEDGER_PATH);
     const previous = ledgerCache.stat;
     if (previous && (stat.size < previous.size || stat.dev !== previous.dev || stat.ino !== previous.ino || stat.size === previous.size && stat.mtimeMs !== previous.mtimeMs)) {
       ledgerCache = createLedgerCache(stat);
     }
     ledgerCache.stat = stat;
     if (stat.size === ledgerCache.offset) return true;
+    fd = openSync3(LEDGER_PATH, "r");
     const buffer = Buffer.allocUnsafe(Math.min(LEDGER_CHUNK_SIZE, stat.size - ledgerCache.offset));
     while (ledgerCache.offset < stat.size) {
       const count = readSync2(fd, buffer, 0, Math.min(buffer.length, stat.size - ledgerCache.offset), ledgerCache.offset);
@@ -4052,8 +4110,9 @@ function updateLedgerCache() {
       }
     }
     return true;
-  } catch (err) {
-    if (err.code === "ENOENT") ledgerCache = createLedgerCache();
+  } catch {
+    ledgerCache = createLedgerCache();
+    recentCache = void 0;
     return false;
   } finally {
     if (fd !== void 0) {
@@ -4081,8 +4140,7 @@ function summarizeRows(rows) {
   }
   return { rows, totalInput, totalFresh, totalCached, totalOutput, totalReasoning, totalCalls };
 }
-function readCodexLedger(sessionFilter) {
-  if (!updateLedgerCache()) return summarizeRows([]);
+function summarizeModels(sessionFilter) {
   const cachedModels = sessionFilter ? ledgerCache.bySession.get(sessionFilter) : ledgerCache.byModel;
   const byModel = /* @__PURE__ */ new Map();
   for (const row of cachedModels?.values() ?? []) addTokenRow(byModel, row);
@@ -4093,8 +4151,7 @@ function readCodexLedger(sessionFilter) {
   const rows = [...byModel.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
   return summarizeRows(rows);
 }
-function readCodexLedgerByAccount() {
-  if (!updateLedgerCache()) return summarizeRows([]);
+function summarizeAccounts() {
   const store = readCodexAccountsStore();
   const labelMap = /* @__PURE__ */ new Map();
   labelMap.set("bee-api", "Bee API");
@@ -4114,15 +4171,27 @@ function readCodexLedgerByAccount() {
   const rows = [...byAcc.values()].sort((a, b) => b.input + b.output - (a.input + a.output));
   return summarizeRows(rows);
 }
+function readLedgerAllScopes(sessionId, _accountId) {
+  if (!updateLedgerCache()) {
+    return { session: summarizeRows([]), account: summarizeRows([]), all: summarizeRows([]) };
+  }
+  const all = summarizeModels();
+  return { session: sessionId ? summarizeModels(sessionId) : all, account: summarizeAccounts(), all };
+}
+function readPanelLedger(sessionId, accountId, scope) {
+  const tokensByScope = readLedgerAllScopes(sessionId, accountId);
+  const tokens = tokensByScope[scope === "history" ? "all" : scope];
+  const recentCalls = ledgerCache.stat ? readRecentCalls(10, ledgerCache.stat) : [];
+  return { tokensByScope, tokens, ledger: tokens, recentCalls };
+}
 
 // src/mcp-app-backend.mjs
 var bin = dirname3(fileURLToPath(import.meta.url));
-var prefsPath = join9(DATA_DIR, "ui-prefs.json");
 var CURRENT_VERSION = package_default.version;
 var updates;
 var selectedSessionId = "";
 var newestKey = "";
-var tokenScope = "session";
+var tokenScope = readUiPrefs().tokenScope ?? "session";
 var authBusy = "idle";
 var authAccountId = "";
 var resetBusy = false;
@@ -4131,34 +4200,23 @@ var login;
 var loginUrl = "";
 var notice = "";
 var noticeUntil = 0;
-function readObject(path) {
-  try {
-    return JSON.parse(readFileSync8(path, "utf8")) || {};
-  } catch {
-    return {};
-  }
-}
 function preferences() {
-  const prefs = readObject(prefsPath);
-  const codexCompactMap = prefs.codexCompactMap && typeof prefs.codexCompactMap === "object" && !Array.isArray(prefs.codexCompactMap) ? prefs.codexCompactMap : {};
+  const prefs = readUiPrefs();
   return {
     lang: isSupportedLang(prefs.lang) ? prefs.lang : "en",
     minimalMode: prefs.minimalMode === true,
-    cardOrder: isStringArray(prefs.cardOrder) ? prefs.cardOrder : void 0,
+    cardOrder: prefs.cardOrder,
     codexCompact: prefs.codexCompact === true,
     claudeCompact: prefs.claudeCompact === true,
-    codexCompactMap,
+    codexCompactMap: prefs.codexCompactMap ?? {},
     agyCompact: prefs.agyCompact === true
   };
 }
 function savePreference(key, value) {
-  mkdirSync8(DATA_DIR, { recursive: true });
-  const temp = prefsPath + "." + randomUUID6();
-  writeFileSync7(temp, JSON.stringify({ ...preferences(), [key]: value }) + "\n", "utf8");
-  renameSync8(temp, prefsPath);
+  writeUiPrefs({ [key]: value });
 }
 function reservePercent() {
-  return readReservePercent();
+  return readReservePercentConfig();
 }
 function sessionsAndSelection(requestedSessionId = "") {
   const sessions = readRecentSessions();
@@ -4178,26 +4236,52 @@ function showNotice(message) {
   noticeUntil = Date.now() + 6e3;
 }
 var probe;
+var lastMetrics;
 var probeLang;
 var expiresAt = 0;
 var probing = false;
+var probeGeneration = 0;
 var cachedBeeCatalog = [];
 var lastBeeTestResult = void 0;
+function invalidateMetrics() {
+  lastMetrics = void 0;
+  expiresAt = 0;
+  probe = void 0;
+}
+function startMetricsProbe(lang) {
+  const gen = ++probeGeneration;
+  probing = true;
+  probeLang = lang;
+  expiresAt = Date.now() + 15e3;
+  const beeCfg = readBeeApiConfig();
+  probe = Promise.all([
+    probeAllCodexAccounts(bin, true),
+    checkAntigravityLimits(lang),
+    fetchBeeAccountInfo(beeCfg),
+    readAllAddonsStatus(),
+    probeAllClaudeAccounts()
+  ]).then((result) => {
+    if (gen === probeGeneration && probe) lastMetrics = result;
+    return result;
+  }).finally(() => {
+    if (gen === probeGeneration) probing = false;
+  });
+  return probe;
+}
 function metrics(lang, refresh) {
-  if (!probe || !probing && (refresh || Date.now() >= expiresAt || probeLang !== lang)) {
-    probing = true;
-    probeLang = lang;
-    expiresAt = Date.now() + 15e3;
-    const beeCfg = readBeeApiConfig();
-    probe = Promise.all([
-      probeAllCodexAccounts(bin, true),
-      checkAntigravityLimits(lang),
-      fetchBeeAccountInfo(beeCfg),
-      readAllAddonsStatus(),
-      probeAllClaudeAccounts()
-    ]).finally(() => {
-      probing = false;
-    });
+  const stale = Date.now() >= expiresAt || probeLang !== lang;
+  if (refresh) {
+    return startMetricsProbe(lang);
+  }
+  if (lastMetrics) {
+    if (stale && !probing) {
+      void startMetricsProbe(lang).catch(() => {
+      });
+    }
+    return Promise.resolve(lastMetrics);
+  }
+  if (!probe || stale && !probing) {
+    return startMetricsProbe(lang);
   }
   return probe;
 }
@@ -4216,6 +4300,8 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
   });
   const [accountsProbe, agyLimits, beeAccount, addons, claudeProbe] = await metrics(preferences().lang, refresh);
   const prefs = preferences();
+  const savedScope = readUiPrefs().tokenScope;
+  if (savedScope) tokenScope = savedScope;
   const { sessions, activeId } = sessionsAndSelection(sessionId);
   const reserve = reservePercent();
   const beeCfg = readBeeApiConfig();
@@ -4249,13 +4335,14 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
   const codexStatus = codexAccounts.some((s) => s.status === "ok") ? "ok" : activeSlot?.status || "unknown";
   const codexLimits = activeSlot?.limits || { at: 0, plan: "" };
   const codexAccount = activeSlot?.account || {};
+  const panelLedger = readPanelLedger(activeId, effectiveActiveAccountId, tokenScope);
   return {
     ...prefs,
     sessions,
     selectedSessionId: activeId,
     tokenScope,
     updates,
-    recentCalls: readRecentCalls(10),
+    ...panelLedger,
     codexStatus,
     codexLimits,
     agyLimits,
@@ -4279,7 +4366,6 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     writeDefault: readWriteDefault(),
     writeInherited: readWriteOverride(activeId) === null,
     running: readRunningTasks(),
-    ledger: tokenScope === "account" ? readCodexLedgerByAccount() : readCodexLedger(tokenScope === "session" ? activeId : void 0),
     authBusy,
     authAccountId,
     resetBusy,
@@ -4294,8 +4380,25 @@ function finishAuth(result) {
   authAccountId = "";
   login = void 0;
   loginUrl = "";
-  expiresAt = 0;
+  invalidateMetrics();
   showNotice(result.message);
+}
+function startClaudeLogin(configDir) {
+  return new Promise((resolve) => {
+    const child = spawn3("claude", ["auth", "login"], {
+      shell: process.platform === "win32",
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env
+    });
+    child.once("error", () => resolve({ ok: false, message: "Could not start Claude login." }));
+    child.once("exit", invalidateMetrics);
+    child.once("spawn", () => {
+      child.unref();
+      resolve({ ok: true, message: "Opening Claude login..." });
+    });
+  });
 }
 process.once("exit", () => login?.cancel());
 async function handleAppAction(args) {
@@ -4316,9 +4419,8 @@ async function handleAppAction(args) {
       if (args.tool !== "codex" && args.tool !== "claude") throw new Error("Unknown CLI tool");
       const result = await updateCliTool(args.tool);
       if (result.ok) {
+        invalidateMetrics();
         updates = await checkAllUpdates(CURRENT_VERSION, true);
-        if (probing) await probe;
-        expiresAt = 0;
       }
       showNotice(result.message);
       break;
@@ -4362,8 +4464,9 @@ async function handleAppAction(args) {
       break;
     }
     case "setScope":
-      if (!["all", "session", "account", "history"].includes(args.scope)) throw new Error("Invalid token scope");
+      if (!isTokenScope(args.scope)) throw new Error("Invalid token scope");
       tokenScope = args.scope;
+      savePreference("tokenScope", args.scope);
       break;
     case "setLanguage":
       if (!isSupportedLang(args.lang)) throw new Error("Invalid language");
@@ -4415,7 +4518,7 @@ async function handleAppAction(args) {
           showNotice(lang === "vi" ? "\u0110\xE3 \u0111\u1EA1t s\u1ED1 t\xE0i kho\u1EA3n t\u1ED1i \u0111a." : "Maximum number of accounts reached.");
           break;
         }
-        expiresAt = 0;
+        invalidateMetrics();
         authBusy = "login";
         authAccountId = added.account.id;
         showNotice(t.noticeOpeningLogin);
@@ -4431,7 +4534,7 @@ async function handleAppAction(args) {
       if (targetId && targetId !== "default") {
         const removed = removeCodexAccount(targetId);
         if (removed.ok) {
-          expiresAt = 0;
+          invalidateMetrics();
           showNotice(lang === "vi" ? "\u0110\xE3 xo\xE1 h\u1ED3 s\u01A1 t\xE0i kho\u1EA3n Codex." : "Removed Codex account profile.");
           return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
         }
@@ -4499,7 +4602,7 @@ async function handleAppAction(args) {
         try {
           const res = await runCodexResetQuota(bin, lang, acc.codexHome);
           logActivity("app", "reset_quota", { ok: res.ok, outcome: res.outcome || "", account: acc.id });
-          expiresAt = 0;
+          invalidateMetrics();
           showNotice(res.message);
           return await buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
         } finally {
@@ -4568,13 +4671,12 @@ async function handleAppAction(args) {
       break;
     case "addClaudeAccount": {
       if (addClaudeAccount().ok) {
-        if (probing) await probe;
-        expiresAt = 0;
+        invalidateMetrics();
       } else showNotice("Maximum number of Claude accounts reached.");
       break;
     }
     case "removeClaudeAccount":
-      removeClaudeAccount(args.accountId);
+      if (removeClaudeAccount(args.accountId).ok) invalidateMetrics();
       break;
     case "selectClaudeAccount": {
       const result = setActiveClaudeAccount(args.accountId);
@@ -4601,10 +4703,7 @@ async function handleAppAction(args) {
         break;
       }
       const result = await (action === "claudeLogin" ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir));
-      if (action === "claudeLogout" && result.ok) {
-        if (probing) await probe;
-        expiresAt = 0;
-      }
+      if (result.ok) invalidateMetrics();
       const snapshot = await buildPanelSnapshot({ sessionId: reqSessionId });
       showNotice(result.message);
       return { ...snapshot, notice: result.message };

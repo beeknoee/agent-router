@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { HistoryIcon, SpinnerIcon } from '../icons'
+import { HistoryIcon } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { fmtNum } from '../utils'
 
@@ -8,11 +8,29 @@ interface TokenTableProps {
   t: WebviewStrings
   isVi: boolean
   minimalMode?: boolean
-  isPending: (key: string) => boolean
   onPost: PostMessageFn
 }
 
-export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: TokenTableProps) {
+export function TokenTable({ data, t, isVi, minimalMode, onPost }: TokenTableProps) {
+  const [localScope, setLocalScope] = useState<PanelData['tokenScope']>()
+  const activeScope = localScope ?? data.tokenScope
+  const ledger = (activeScope !== 'history' ? data.tokensByScope?.[activeScope] : undefined) ?? data.tokens ?? data.ledger
+  // Ignore older snapshots until the host echoes the latest click.
+  useEffect(() => {
+    setLocalScope(scope => scope === data.tokenScope ? undefined : scope)
+  }, [data])
+
+  useEffect(() => {
+    if (localScope === undefined) return
+    const timeout = setTimeout(() => setLocalScope(undefined), 5000)
+    return () => clearTimeout(timeout)
+  }, [localScope])
+
+  function selectScope(scope: PanelData['tokenScope']) {
+    setLocalScope(scope)
+    onPost({ type: 'setScope', scope })
+  }
+
   const [expanded, setExpanded] = useState(false)
   useEffect(() => {
     if (minimalMode) setExpanded(false)
@@ -26,7 +44,7 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
     ? 'Vào: tổng token đầu vào (gồm cache)\nCache: token đọc từ bộ nhớ đệm\nRa: token đầu ra\nSuy: token suy luận (reasoning)'
     : 'In: total input tokens (including cached)\nCache: cached input tokens\nOut: output tokens\nReas.: reasoning tokens'
 
-  const firstColLabel = data.tokenScope === 'account' ? t.colAcct : t.colModel
+  const firstColLabel = activeScope === 'account' ? t.colAcct : t.colModel
   const colIn = t.colIn
   const colOut = t.colOut
   const colReas = t.colReas
@@ -36,14 +54,10 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
   const tipReas = isVi ? 'Token suy luận (reasoning)' : 'Reasoning tokens'
   const tipCalls = isVi ? 'Số lần gọi Codex' : 'Total Codex calls'
 
-  const hasRows = Boolean(data.ledger && data.ledger.rows.length > 0)
-  const totIn = data.ledger
-    ? typeof data.ledger.totalInput === 'number'
-      ? data.ledger.totalInput
-      : data.ledger.totalFresh
-    : 0
-  const totOut = data.ledger && typeof data.ledger.totalOutput === 'number' ? data.ledger.totalOutput : 0
-  const totReas = data.ledger && typeof data.ledger.totalReasoning === 'number' ? data.ledger.totalReasoning : 0
+  const hasRows = Boolean(ledger?.rows.length)
+  const totIn = ledger?.totalInput ?? ledger?.totalFresh ?? 0
+  const totOut = ledger?.totalOutput ?? 0
+  const totReas = ledger?.totalReasoning ?? 0
 
   const scopes = [
     ['session', t.tabSession], ['account', t.tabAccount], ['all', t.tabAll], ['history', t.scopeHistory],
@@ -58,20 +72,19 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
         </span>
         <div class="tabs">
           {scopes.map(([scope, label]) => {
-            const active = scope === data.tokenScope
-            const pending = isPending(`setScope:${scope}`)
+            const active = scope === activeScope
             return (
-              <button key={scope} type="button" class={`tab${active ? ' active' : ''}${pending ? ' is-pending' : ''}`}
+              <button key={scope} type="button" class={`tab${active ? ' active' : ''}`}
                 data-tip={scope === 'history' ? label : undefined}
-                aria-pressed={active} aria-label={label} disabled={pending} onClick={() => onPost({ type: 'setScope', scope })}>
-                {pending ? <SpinnerIcon /> : scope === 'history' ? <HistoryIcon /> : label}
+                aria-pressed={active} aria-label={label} onClick={() => selectScope(scope)}>
+                {scope === 'history' ? <HistoryIcon /> : label}
               </button>
             )
           })}
         </div>
       </div>
 
-      {data.tokenScope === 'history' ? (
+      {activeScope === 'history' ? (
         data.recentCalls?.length ? (
           <ul class="history-list">
             {data.recentCalls.slice(0, 10).map((r, index) => {
@@ -107,7 +120,7 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
       ) : !hasRows ? (
         <div class="muted">
           {t.noCallsPrefix}
-          {data.tokenScope === 'session' ? t.noCallsSession : t.noCallsAll}
+          {activeScope === 'session' ? t.noCallsSession : t.noCallsAll}
         </div>
       ) : (
         <table>
@@ -122,7 +135,7 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
             </tr>
           </thead>
           <tbody>
-            {(!minimalMode || expanded) && data.ledger.rows.map((r) => {
+            {(!minimalMode || expanded) && ledger.rows.map((r) => {
               const vIn = typeof r.input === 'number' ? r.input : r.fresh || 0
               const vOut = typeof r.output === 'number' ? r.output : 0
               const vReas = typeof r.reasoning === 'number' ? r.reasoning : 0
@@ -153,13 +166,13 @@ export function TokenTable({ data, t, isVi, minimalMode, isPending, onPost }: To
             >
               <td>
                 {t.rowTotal}
-                {minimalMode && <> ({data.ledger.rows.length}) <span class="token-total-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span></>}
+                {minimalMode && <> ({ledger.rows.length}) <span class="token-total-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span></>}
               </td>
               <td>{fmtNum(totIn)}</td>
-              <td>{fmtNum(data.ledger.totalCached)}</td>
+              <td>{fmtNum(ledger.totalCached)}</td>
               <td>{fmtNum(totOut)}</td>
               <td>{fmtNum(totReas)}</td>
-              <td>{data.ledger.totalCalls}</td>
+              <td>{ledger.totalCalls}</td>
             </tr>
           </tbody>
         </table>
