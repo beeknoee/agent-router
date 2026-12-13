@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.9.2",
+  version: "0.9.3",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -352,6 +352,7 @@ var EXTRA_WEBVIEW_STRINGS = {
     updatedAtTip: "\u66F4\u65B0\u65F6\u95F4\uFF1A",
     accountLabel: "\u8D26\u53F7\uFF1A",
     planLabel: "\u5957\u9910\uFF1A",
+    subscriptionExpiresLabel: "\u8BA2\u9605\u5230\u671F\uFF1A",
     accountApiKey: "\u5DF2\u4F7F\u7528 API \u5BC6\u94A5\u767B\u5F55",
     accountSignedIn: "\u5DF2\u767B\u5F55",
     accountNotSignedIn: "\u672A\u767B\u5F55",
@@ -455,6 +456,7 @@ var EXTRA_WEBVIEW_STRINGS = {
     updatedAtTip: "\xDAltima actualizaci\xF3n: ",
     accountLabel: "Cuenta: ",
     planLabel: "Plan: ",
+    subscriptionExpiresLabel: "Vence el plan: ",
     accountApiKey: "Sesi\xF3n iniciada con clave de API",
     accountSignedIn: "Sesi\xF3n iniciada",
     accountNotSignedIn: "Sin sesi\xF3n",
@@ -558,6 +560,7 @@ var EXTRA_WEBVIEW_STRINGS = {
     updatedAtTip: "Derni\xE8re mise \xE0 jour\xA0: ",
     accountLabel: "Compte\xA0: ",
     planLabel: "Forfait\xA0: ",
+    subscriptionExpiresLabel: "Fin du forfait : ",
     accountApiKey: "Connexion par cl\xE9 API",
     accountSignedIn: "Connect\xE9",
     accountNotSignedIn: "Non connect\xE9",
@@ -1403,6 +1406,7 @@ var WEBVIEW_STRINGS = {
     updatedAtTip: "Updated at ",
     accountLabel: "Account: ",
     planLabel: "Plan: ",
+    subscriptionExpiresLabel: "Plan expires: ",
     accountApiKey: "Signed in via API Key",
     accountSignedIn: "Signed in",
     accountNotSignedIn: "Not signed in",
@@ -1513,6 +1517,7 @@ var WEBVIEW_STRINGS = {
     updatedAtTip: "C\u1EADp nh\u1EADt l\xFAc ",
     accountLabel: "T\xE0i kho\u1EA3n: ",
     planLabel: "G\xF3i: ",
+    subscriptionExpiresLabel: "H\u1EBFt h\u1EA1n g\xF3i: ",
     accountApiKey: "\u0110\u0103ng nh\u1EADp b\u1EB1ng API Key",
     accountSignedIn: "\u0110\xE3 \u0111\u0103ng nh\u1EADp",
     accountNotSignedIn: "Ch\u01B0a \u0111\u0103ng nh\u1EADp",
@@ -2562,6 +2567,16 @@ function readCodexModelCatalog(codexHome, routing = readCodexModelRouting()) {
   return Array.from(catalog, ([slug, efforts]) => ({ slug, efforts }));
 }
 
+// src/subscription-date.ts
+function parseSubscriptionDate(value) {
+  if (typeof value !== "string" || !value.trim()) return;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return;
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+  if (day && new Date(day).getUTCDate() !== Number(day.slice(8))) return;
+  return date;
+}
+
 // src/claude-cli.ts
 var CLAUDE_MODEL_OPTIONS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
 var CLAUDE_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"];
@@ -2925,6 +2940,27 @@ async function fetchClaudeLimits(configDir) {
     return cached?.limits;
   }
 }
+function readClaudeSubscription(configDir) {
+  const dirs = configDir ? [configDir] : [join4(homedir4(), ".claude"), homedir4()];
+  for (const dir of dirs) {
+    try {
+      const { oauthAccount } = JSON.parse(readFileSync4(join4(dir, ".claude.json"), "utf8"));
+      const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt);
+      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
+      const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt);
+      if (!renewal) continue;
+      const day = renewal.getUTCDate();
+      const now = Date.now();
+      while (renewal.getTime() <= now) {
+        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0);
+        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()));
+      }
+      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true };
+    } catch {
+    }
+  }
+  return {};
+}
 function probeClaudeCliStatus(configDir) {
   return new Promise((resolve) => {
     execFile3("claude", ["auth", "status"], {
@@ -2939,7 +2975,8 @@ function probeClaudeCliStatus(configDir) {
         if (parsed?.loggedIn === true) {
           const { email, planTier, subscriptionType, authMethod } = parsed;
           const limits = await fetchClaudeLimits(configDir);
-          return resolve({ status: "ok", account: { email, plan: planTier || subscriptionType, authMethod }, limits });
+          const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
+          return resolve({ status: "ok", account, limits });
         }
         if (parsed?.loggedIn === false) return resolve({ status: "login" });
       } catch {
@@ -3772,7 +3809,9 @@ function readCodexAccount(codexHome) {
         const claimObj = authClaim && typeof authClaim === "object" ? authClaim : void 0;
         const plan = typeof claimObj?.chatgpt_plan_type === "string" ? String(claimObj.chatgpt_plan_type).trim() : void 0;
         const acctId = accountId || (typeof claimObj?.chatgpt_account_id === "string" ? String(claimObj.chatgpt_account_id).trim() : void 0);
-        return { email, name, plan, authMode, accountId: acctId };
+        const until = claimObj?.chatgpt_subscription_active_until;
+        const subscriptionUntil = typeof until === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(until) && parseSubscriptionDate(until) ? until : void 0;
+        return { email, name, plan, authMode, accountId: acctId, subscriptionUntil };
       }
     }
     if (authMode === "apikey" || Boolean(parsed.OPENAI_API_KEY)) {

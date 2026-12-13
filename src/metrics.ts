@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { HOST_STRINGS, Lang } from './i18n'
 import { CodexLimits, CodexProfileConfig, LEDGER_PATH, readCodexAccountsStore } from './state'
+import { parseSubscriptionDate } from './subscription-date'
 
 export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
 
@@ -12,6 +13,7 @@ export interface CodexAccountInfo {
   email?: string
   name?: string
   plan?: string
+  subscriptionUntil?: string
   authMode?: string
   accountId?: string
 }
@@ -182,7 +184,10 @@ export function readCodexAccount(codexHome?: string): CodexAccountInfo {
           ? String(claimObj.chatgpt_plan_type).trim()
           : undefined
         const acctId = accountId || (typeof claimObj?.chatgpt_account_id === 'string' ? String(claimObj.chatgpt_account_id).trim() : undefined)
-        return { email, name, plan, authMode, accountId: acctId }
+        const until = claimObj?.chatgpt_subscription_active_until
+        const subscriptionUntil = typeof until === 'string' && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(until) && parseSubscriptionDate(until)
+          ? until : undefined
+        return { email, name, plan, authMode, accountId: acctId, subscriptionUntil }
       }
     }
 

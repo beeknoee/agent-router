@@ -588,6 +588,24 @@ body.vscode-light .modal-card {
   color: var(--cr-green);
   transform: scale(1.08);
 }
+.sub-exp-warn, .cr-tip-line-warn { --expiry-color: var(--warn, #eab308); }
+.sub-exp-crit, .cr-tip-line-crit { --expiry-color: var(--err, #ef4444); }
+.brand-logo:is(.sub-exp-warn, .sub-exp-crit) svg {
+  animation: sub-exp-pulse 7s ease-in-out infinite;
+}
+@keyframes sub-exp-pulse {
+  0%, 74%, 100% { fill: currentColor; filter: none; }
+  84%, 88% {
+    fill: var(--expiry-color);
+    filter: drop-shadow(0 0 2px var(--expiry-color));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo:is(.sub-exp-warn, .sub-exp-crit) svg {
+    animation: none;
+    fill: var(--expiry-color);
+  }
+}
 .codex-logo-badge-wrap {
   position: relative;
   display: inline-flex;
@@ -1369,6 +1387,9 @@ tr.total td, tr.total-row td { font-weight: 600; border-bottom: none; }
 .cr-tip.show {
   opacity: 1;
   visibility: visible;
+}
+.cr-tip-line-warn, .cr-tip-line-crit {
+  color: var(--expiry-color);
 }
 .cr-tip-warn {
   color: var(--cr-yellow);

@@ -1,3 +1,4 @@
+import { parseSubscriptionDate } from '../subscription-date'
 import type { AgyBucket, CodexWin, RecentSession, WebviewStrings } from './types'
 
 export function fmtNum(n: number): string {
@@ -13,6 +14,24 @@ function two(n: number): string {
 export function hhmm(ms: number): string {
   const d = new Date(ms)
   return `${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+export function fmtSubDateTime(iso?: string): string {
+  const d = parseSubscriptionDate(iso)
+  if (!d) return ''
+  const year = String(d.getFullYear()).padStart(4, '0')
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${year} ${hhmm(d.getTime())}`
+}
+
+export function subExpirySeverity(iso?: string): 'crit' | 'warn' | null {
+  if (!iso) return null
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) return null
+  const diffMs = ts - Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  if (diffMs <= dayMs) return 'crit'
+  if (diffMs <= 3 * dayMs) return 'warn'
+  return null
 }
 
 export function cap(s: string): string {

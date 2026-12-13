@@ -32,7 +32,16 @@ export function TooltipLayer() {
       tip.textContent = ''
       if (main) {
         const mainDiv = document.createElement('div')
-        mainDiv.textContent = main
+        const tone = target.getAttribute('data-tip-last-tone')
+        if (tone === 'warn' || tone === 'crit') {
+          const start = main.lastIndexOf('\n') + 1
+          const line = document.createElement('span')
+          line.className = `cr-tip-line-${tone}`
+          line.textContent = main.slice(start)
+          mainDiv.append(main.slice(0, start), line)
+        } else {
+          mainDiv.textContent = main
+        }
         tip.appendChild(mainDiv)
       }
       if (warning) {
@@ -106,7 +115,7 @@ export function TooltipLayer() {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['data-tip', 'data-tip-warn'],
+        attributeFilter: ['data-tip', 'data-tip-warn', 'data-tip-last-tone'],
       })
     }
 

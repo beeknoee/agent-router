@@ -4,7 +4,7 @@ import { MinimalQuotaRing } from './CodexQuotaCard'
 import { CliInstallButton } from './InstallGuideModal'
 import { ClaudeLogo, ClockIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { PostMessageFn, WebviewStrings } from '../types'
-import { barClass, cap, codexLeftPct, hhmm, leftText, resetLabel, shortWinLabel, winName } from '../utils'
+import { barClass, cap, codexLeftPct, fmtSubDateTime, hhmm, leftText, resetLabel, shortWinLabel, subExpirySeverity, winName } from '../utils'
 
 interface ClaudeQuotaCardProps {
   slot: ClaudeAccountSlot
@@ -64,8 +64,20 @@ export function ClaudeQuotaCard({
   const plan = cap(account?.plan || '')
   const time = limits?.at ? hhmm(limits.at) : ''
   const updatedTip = time ? `\n${t.updatedAtTip}${time}` : ''
-  const logoTip = [t.tabClaudeCli, account?.email && t.accountLabel + account.email, plan && t.planLabel + plan]
+  const accountTip = [t.tabClaudeCli, account?.email && t.accountLabel + account.email, plan && t.planLabel + plan]
     .filter(Boolean).join('\n')
+  const expires = fmtSubDateTime(account?.subscriptionUntil)
+  const severity = expires ? subExpirySeverity(account?.subscriptionUntil) : null
+  const logoTip = [
+    accountTip, canSelect && selectTip,
+    expires && `${t.subscriptionExpiresLabel}${account?.subscriptionEstimated ? '~' : ''}${expires}`,
+  ].filter(Boolean).join('\n')
+  const logoProps = {
+    class: `brand-logo claude-logo-svg${canSelect ? ' clickable' : ''}${severity ? ' sub-exp-' + severity : ''}`,
+    'data-tip': logoTip,
+    'data-tip-last-tone': severity,
+    'aria-label': logoTip,
+  }
   const authType = status === 'ok' ? 'claudeLogout' : 'claudeLogin'
   const authTip = (status === 'ok' ? t.logoutTip : t.loginTip).replace('Codex', 'Claude')
   const authPending = isPending(`claudeLogin:${slot.id}`) || isPending(`claudeLogout:${slot.id}`)
@@ -87,16 +99,16 @@ export function ClaudeQuotaCard({
         <span class="title-left">
           {(!minimalMode || hasMulti) && (
             <AccountControl class={'quota-label' + quotaClass + (canSelect ? ' clickable' : '')}
-              data-tip={canSelect ? selectTip : logoTip} {...selectProps}>
+              data-tip={canSelect ? selectTip : accountTip} {...selectProps}>
               {minimalMode ? `${slotIdx + 1}.` : title}
             </AccountControl>
           )}
           {canSelect ? (
-            <button class="brand-logo claude-logo-svg clickable" data-tip={logoTip + '\n' + selectTip} {...selectProps}>
+            <button {...selectProps} {...logoProps}>
               <ClaudeLogo />
             </button>
           ) : (
-            <span class="brand-logo claude-logo-svg" data-tip={logoTip} role="img" aria-label={logoTip}>
+            <span {...logoProps} role="img">
               <ClaudeLogo />
             </span>
           )}

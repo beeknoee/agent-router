@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { cacheModelCatalog, mapRouting, type RouteMode, type Tier } from './routing'
 import { CONFIG_PATH, DATA_DIR, accountsInOrder } from './state'
+import { parseSubscriptionDate } from './subscription-date'
 
 export type ClaudeCliMode = 'off' | 'on'
 type CliProvider = 'codex' | 'claude'
@@ -12,7 +13,14 @@ export type ClaudeCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
 export type ClaudeTierTarget = { model: string; effort: string }
 export type ClaudeModelRouting = Record<RouteMode, Record<Tier, ClaudeTierTarget>>
 type RoutingInput = Partial<Record<RouteMode, Partial<Record<Tier, string | Partial<ClaudeTierTarget>>>>>
-export type ClaudeCliAccount = { email?: string; plan?: string; authMethod?: string }
+export interface ClaudeAccountInfo {
+  email?: string
+  plan?: string
+  authMethod?: string
+  subscriptionUntil?: string
+  subscriptionEstimated?: boolean
+}
+export type ClaudeCliAccount = ClaudeAccountInfo
 export type ClaudeCliConfig = { mode: ClaudeCliMode; showCard: boolean; routing: ClaudeModelRouting }
 type UsageWindow = { used: number; resetsAt: number; mins: number }
 export type ClaudeCliLimits = { at: number; p?: UsageWindow; s?: UsageWindow }
@@ -433,6 +441,30 @@ async function fetchClaudeLimits(configDir?: string): Promise<Probe['limits']> {
   }
 }
 
+function readClaudeSubscription(configDir?: string): Pick<ClaudeAccountInfo, 'subscriptionUntil' | 'subscriptionEstimated'> {
+  const dirs = configDir ? [configDir] : [join(homedir(), '.claude'), homedir()]
+  for (const dir of dirs) {
+    try {
+      const { oauthAccount } = JSON.parse(readFileSync(join(dir, '.claude.json'), 'utf8'))
+      const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt)
+      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false }
+      const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt)
+      if (!renewal) continue
+      const day = renewal.getUTCDate()
+      const now = Date.now()
+      while (renewal.getTime() <= now) {
+        // Anchor each month to the original day, even after a shorter month.
+        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0)
+        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()))
+      }
+      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true }
+    } catch {
+      // Subscription metadata is optional.
+    }
+  }
+  return {}
+}
+
 export function probeClaudeCliStatus(configDir?: string): Promise<Probe> {
   return new Promise(resolve => {
     execFile('claude', ['auth', 'status'], {
@@ -444,7 +476,8 @@ export function probeClaudeCliStatus(configDir?: string): Promise<Probe> {
         if (parsed?.loggedIn === true) {
           const { email, planTier, subscriptionType, authMethod } = parsed
           const limits = await fetchClaudeLimits(configDir)
-          return resolve({ status: 'ok', account: { email, plan: planTier || subscriptionType, authMethod }, limits })
+          const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) }
+          return resolve({ status: 'ok', account, limits })
         }
         if (parsed?.loggedIn === false) return resolve({ status: 'login' })
       } catch {}

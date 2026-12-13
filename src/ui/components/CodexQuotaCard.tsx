@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ClockIcon, CodexLogoIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, QuotaRing, SpinnerIcon } from '../icons'
 import type { CodexAccountSlot, CodexWin, PanelData, PostMessageFn, WebviewStrings } from '../types'
-import { barClass, cap, codexLeftPct, hhmm, leftText, resetLabel, shortWinLabel, winName } from '../utils'
+import { barClass, cap, codexLeftPct, fmtSubDateTime, hhmm, leftText, resetLabel, shortWinLabel, subExpirySeverity, winName } from '../utils'
 
 interface CodexQuotaCardProps {
   slot: CodexAccountSlot
@@ -99,6 +99,9 @@ export function CodexQuotaCard({
   if (canSelect) {
     acctLines.push(isVi ? `Bấm để chuyển sang dùng tài khoản ${displayTag}` : `Click to switch active account to ${displayTag}`)
   }
+  const expires = fmtSubDateTime(acct.subscriptionUntil)
+  const severity = expires ? subExpirySeverity(acct.subscriptionUntil) : null
+  if (expires) acctLines.push(t.subscriptionExpiresLabel + expires)
   const logoTip = acctLines.join('\n')
   const isSlotActive = slot.isActive && !slot.locked
 
@@ -151,8 +154,9 @@ export function CodexQuotaCard({
 
   const logo = (
     <span
-      class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}`}
+      class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}${severity ? ' sub-exp-' + severity : ''}`}
       data-tip={logoTip}
+      data-tip-last-tone={severity}
       role={canSelect ? 'button' : undefined}
       tabIndex={canSelect ? 0 : undefined}
       aria-label={logoTip}
