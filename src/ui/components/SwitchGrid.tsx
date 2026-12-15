@@ -22,18 +22,12 @@ export function SwitchGrid({
 }: SwitchGridProps) {
   const isOff = data.offState !== 'enabled'
   const isAuto = data.offState === 'auto'
-  const beePrimary = Boolean(
-    data.beeApi?.mode === 'primary' &&
-    data.beeApi.hasApiKey &&
-    Array.isArray(data.beeApi.models) &&
-    data.beeApi.models.length > 0,
-  )
-  const routerOff = isOff && !beePrimary
+  const apiActive = [data.beeApi, data.openaiApi, data.claudeApi].some(api =>
+    api && ('hasKey' in api ? api.hasKey : api.hasApiKey) &&
+    (api.mode === 'primary' || api.mode === 'priority' || (isAuto && api.mode === 'fallback')) &&
+    (api.models.length || Object.values(api.routing ?? {}).some(tiers => Object.values(tiers).some(Boolean))))
+  const routerOff = isOff && !apiActive
   const hasSession = Boolean(data.selectedSessionId)
-
-  const swOffInfo = isVi
-    ? 'Áp dụng cho Codex CLI và Claude CLI trong mọi hội thoại. Beeknoee API ở chế độ Ưu tiên vẫn hoạt động khi tắt.'
-    : 'Controls Codex CLI and Claude CLI across all conversations. Beeknoee API in Primary mode stays available when switched off.'
 
   const swPriorityInfo = isVi
     ? `Áp dụng riêng cho hội thoại đang chọn (${hasSession ? (data.priorityInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• BẬT: Agent sẽ chủ động đẩy hầu hết việc tốn token (kể cả việc khó) sang Codex làm trước.\n• Nút "Mặc định": Tự động bật sẵn cho mọi hội thoại mới mở.`
@@ -69,7 +63,7 @@ export function SwitchGrid({
 
   const codexToggleText = isOff ? (isAuto ? t.badgeAuto : t.badgeOff) : t.badgeOn
   const codexToggleCls = isOff ? ' is-off' : ' is-on'
-  const codexToggleTip = `${codexToggleText} → ${isOff ? t.badgeOn : t.badgeOff}\n${swOffInfo}`
+  const codexToggleTip = `${codexToggleText} → ${isOff ? t.badgeOn : t.badgeOff}\n${t.swOffInfo}`
 
   return (
     <div class="section">
@@ -221,7 +215,7 @@ export function SwitchGrid({
           {t.alertAutoPrefix}{data.reservePercent}{t.alertAutoMid}{data.reservePercent}{t.alertAutoSuffix}
         </div>
       )}
-      {isOff && !isAuto && <div class="alert">{t.alertOff}</div>}
+      {routerOff && !isAuto && <div class="alert">{t.alertOff}</div>}
     </div>
   )
 }

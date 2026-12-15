@@ -1586,6 +1586,44 @@ body.vscode-light .cr-tip {
   border-bottom: none;
   padding: 2px 0 0 0;
 }
+.doctor-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cr-border);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.doctor-header, .doctor-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.doctor-header { font-weight: 600; }
+.doctor-actions { margin-left: auto; }
+.doctor-list {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0 0;
+  padding: 0;
+}
+.doctor-row {
+  display: grid;
+  grid-template-columns: 7px 30% 1fr;
+  gap: 6px;
+  line-height: 1.35;
+}
+.doctor-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+.doctor-dot.ok { background: var(--cr-green); }
+.doctor-dot.warn { background: var(--cr-yellow); }
+.doctor-dot.err { background: var(--cr-red); }
+.doctor-name { font-weight: 600; }
+.doctor-detail { color: var(--cr-muted); }
 .lang-select-wrap {
   position: relative;
 }
@@ -1743,6 +1781,52 @@ body.vscode-light .lang-select-menu {
   color: var(--vscode-button-foreground, #fff);
   font-weight: 600;
 }
+.api-provider-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.api-provider-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--cr-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cr-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.api-provider-pill:hover {
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--cr-fg);
+}
+.api-provider-pill.active,
+.api-provider-pill[aria-pressed="true"] {
+  border-color: var(--cr-blue);
+  background: color-mix(in srgb, var(--cr-blue) 15%, transparent);
+  color: var(--cr-fg);
+  font-weight: 600;
+}
+.api-provider-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cr-green);
+}
+.api-connected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 6px;
+}
+.api-connected-badge .title-meta {
+  color: var(--cr-green);
+}
 .bee-mode-text {
   background: transparent;
   border: none;
@@ -1850,6 +1934,16 @@ body.vscode-light .lang-select-menu {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+button.bee-model-label {
+  margin: -2px 0 -2px -8px;
+  padding: 2px 0 2px 8px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 .bee-model-rm {
   background: transparent;

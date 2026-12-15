@@ -3,11 +3,11 @@
 // Zero external dependencies (Node 18+ built-ins only) so the plugin works wherever it is copied.
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildPanelSnapshot, handleAppAction } from './app-backend.mjs'
 import { readUnlockedClaudeAccounts, resolveClaudeTarget, sessionMaxAge, sessionState, updateRouterJson } from './claude-delegate.mjs'
 import { logActivity, shortId } from './logger.mjs'
@@ -18,11 +18,37 @@ const APP_HTML_PATH = join(HERE, '..', 'app', 'panel.html')
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
 const CONFIG_PATH = join(DATA_DIR, 'config.json')
-const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
+const API_ACCOUNTS = { bee: 'Beeknoee API', openai: 'OpenAI API', claude: 'Claude API' }
 const CLAUDE_CLI_PATH = join(DATA_DIR, 'claude-cli.json')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
 const RUNNING_PATH = join(DATA_DIR, 'running.json')
 const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
+
+const accountError = /\b(?:429|401)\b|rate[ _-]?limit|too many requests|usage[ _-]?limit|limit reached|(?:hit|reached) your (?:\w+ )*limit|quota|overloaded|capacity|credit balance|unauthorized|invalid[ _-]api[ _-]key|authentication|token expired|login required|not logged in/i
+const transientError = /\b(?:500|502|503|504)\b|bad gateway|service unavailable|gateway timeout|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up/i
+const cancelled = /SIGTERM|SIGINT|\bcancell?ed\b|\buser (?:abort|interrupt)|\b(?:aborted|interrupted) by (?:the )?user\b|turn_aborted|AbortError/i
+const badArgument = /(?:invalid|unexpected|unknown|unrecognized|missing|required|unsupported)(?: or incomplete)? (?:cli )?(?:arg|option|flag|value|command|subcommand)|^usage:\s*(?:codex|claude)\b|shell metacharacter|ERR_PARSE_ARGS|--[\w-]+ must be/im
+const badPath = /(?:invalid|missing|unsupported) (?:workspace|path|cwd|directory)|outside (?:the )?workspace|path escapes|(?:workspace|path|cwd) (?:validation|is invalid|not found|does not exist)|must name a directory|no such file or directory|not a directory/i
+
+export function classifyFailure(message, code, signal) {
+  if ([2, 130, 143, 0xc000013a, -1073741510].includes(code) || signal) return null
+  if (!message || cancelled.test(message) || badArgument.test(message) || badPath.test(message)) return null
+  if (/\b(?:HTTP|status(?: code)?)[: ]+4(?!01|29)\d\d\b|invalid[_ -]request|invalid[_ -]argument|ERR_INVALID_ARG/i.test(message)) return null
+  const account = message.match(accountError)
+  if (account) return { reason: account[0], cooldownMs: 5 * 60 * 1000 }
+  const transient = message.match(transientError)
+  return transient ? { reason: transient[0], cooldownMs: 2 * 60 * 1000 } : null
+}
+
+// Managed CLI exits carry the decision without reclassifying model output or token counts.
+export const UNAVAILABLE = 69
+export const RETRYABLE = 75
+
+export function aboveClaudeReserve(limits, reserve, now) {
+  const active = window => window && (!window.resetsAt || window.resetsAt > now)
+  if (active(limits?.s) && limits.s.used >= 100) return false
+  return !(active(limits?.p) && 100 - limits.p.used <= reserve)
+}
 
 const TIERS = ['easy', 'medium', 'hard']
 const DEFAULT_MODELS = {
@@ -82,7 +108,7 @@ function isInsideOrEqual(target, root) {
 
 function readJsonSafe(path) {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'))
+    return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
   } catch {
     return null
   }
@@ -97,7 +123,22 @@ function readOffState() {
   }
 }
 
-function selectCliProvider(cfg, session) {
+function configuredApis(mode, tier) {
+  const apis = []
+  for (const [name, account] of Object.entries(API_ACCOUNTS)) {
+    const cfg = readJsonSafe(join(DATA_DIR, `${name}-api.json`))
+    if (typeof cfg?.apiKey !== 'string' || !cfg.apiKey.trim()) continue
+    const priority = cfg.mode === 'priority' || (name === 'bee' && cfg.mode === 'primary')
+    if (!priority && cfg.mode !== 'fallback') continue
+    const selected = name === 'bee' ? cfg.activeModel : cfg.selectedModel
+    const model = [cfg.routing?.[mode]?.[tier], selected, Array.isArray(cfg.models) && cfg.models[0]]
+      .find(value => typeof value === 'string' && value.trim())?.trim()
+    if (model) apis.push({ name, account, model, priority })
+  }
+  return apis
+}
+
+function selectCliProvider(cfg, session, succeeded) {
   const preferred = cfg.active_cli_provider === 'claude' ? 'claude' : 'codex'
   if (cfg.account_strategy === 'sticky') return preferred
 
@@ -109,8 +150,7 @@ function selectCliProvider(cfg, session) {
     try { unlocked = readUnlockedClaudeAccounts(DATA_DIR) } catch { return 'codex' }
     const available = unlocked.some(account => {
       const cached = limits?.[account.configDir || 'default']?.limits
-      return !Object.hasOwn(claude.cooldowns, account.id) && ![cached?.p, cached?.s].some(
-        window => window?.used >= 100 && window.resetsAt > now)
+      return !Object.hasOwn(claude.cooldowns, account.id) && aboveClaudeReserve(cached, Number(cfg.reserve_percent ?? 30), now)
     })
     if (!available) return 'codex'
     const accounts = readJsonSafe(join(DATA_DIR, 'accounts.json'))?.accounts
@@ -128,8 +168,8 @@ function selectCliProvider(cfg, session) {
   updateRouterJson(join(DATA_DIR, 'session-providers.json'), {}, stored => {
     const now = Date.now()
     const pin = stored?.sessions?.[session]
-    provider = pin?.updatedAt > now - sessionMaxAge && ['codex', 'claude'].includes(pin.provider)
-      ? pin.provider : forNewSession(now)
+    provider = succeeded || (pin?.updatedAt > now - sessionMaxAge && ['codex', 'claude'].includes(pin.provider)
+      ? pin.provider : forNewSession(now))
     const recent = Object.entries(stored?.sessions || {}).filter(([id, value]) => id !== session && value?.updatedAt > now - sessionMaxAge)
       .sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49)
     return { sessions: { [session]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } }
@@ -213,13 +253,13 @@ function runDelegate(argv, prompt, onSpawn) {
       }
     })
 
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (timeoutFallback) {
         finishTimeout()
       } else if (!settled) {
         settled = true
         clearTimeout(timer)
-        resolvePromise({ code: code ?? 1, stdout, stderr, truncated })
+        resolvePromise({ code: code ?? 1, stdout, stderr, truncated, cancelled: signal === 'SIGTERM' || signal === 'SIGINT' })
       }
     })
 
@@ -228,6 +268,7 @@ function runDelegate(argv, prompt, onSpawn) {
 }
 
 async function handleCodexDelegate(args) {
+  const startMs = Date.now()
   const tier = TIERS.includes(args.tier) ? args.tier : 'medium'
   const prompt = typeof args.prompt === 'string' ? args.prompt : ''
   const task = typeof args.task === 'string' ? args.task : ''
@@ -293,7 +334,7 @@ async function handleCodexDelegate(args) {
     }
   }
 
-  if (!existsSync(targetCwd)) {
+  if (!existsSync(targetCwd) || !statSync(targetCwd).isDirectory()) {
     return {
       isError: true,
       content: [{
@@ -317,18 +358,13 @@ async function handleCodexDelegate(args) {
     } catch {}
   }
   const modeKey = writeOn ? 'write' : 'read'
+  const apis = configuredApis(modeKey, tier)
   const cfg = readJsonSafe(CONFIG_PATH) || {}
   const claudeCfg = readJsonSafe(CLAUDE_CLI_PATH) || {}
-  const claudeEnabled = claudeCfg.mode === 'on' || claudeCfg.mode === 'primary' || claudeCfg.mode === 'fallback'
-  const beeCfg = readJsonSafe(BEE_API_PATH) || {}
-  const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
-  const routedBeeModel = beeCfg.routing?.[modeKey]?.[tier]
-  const firstModel = Array.isArray(beeCfg.models) ? beeCfg.models[0] : undefined
-  const beeModel = [routedBeeModel, beeCfg.activeModel, firstModel]
-    .find(value => typeof value === 'string' && value.trim())?.trim()
-  const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
-
-  if (!useBeePrimary && readOffState() === 'disabled') {
+  const routes = providerRoutes(apis, readOffState(), cfg, claudeCfg, sessionInfo.id)
+  const { res, failoverChain } = await runRoutes(routes, startMs, route =>
+    runAttempt({ ...route, cfg, claudeCfg, tier, sessionInfo, task, targetCwd, writeOn, modeKey, prompt }))
+  if (!res) {
     return {
       isError: false,
       content: [{
@@ -338,28 +374,85 @@ async function handleCodexDelegate(args) {
     }
   }
 
+  const failover = failoverChain.length > 1 ? '\n[failover=' + failoverChain.join('->') + ']' : ''
+  const cut = res.truncated ? '\n[output truncated at 4 MiB]' : ''
+  const text = (res.stdout.trim() || res.stderr.trim() || `codex_delegate failed (exit ${res.code})`) + cut + failover
+  return {
+    isError: res.code !== 0,
+    content: [{ type: 'text', text }],
+  }
+}
+
+// Resolve CLI load and session pins only if the priority API did not handle the task.
+export function* providerRoutes(apis, off, cfg, claudeCfg, session) {
+  const priority = apis.find(api => api.priority)
+  if (priority) yield { api: priority, provider: priority.name + '-api' }
+  if (off === 'disabled') return
+  const fallbacks = apis.filter(api => !api.priority)
+  const claudeEnabled = ['on', 'primary', 'fallback'].includes(claudeCfg.mode)
+  if (off === 'enabled' || (off === 'auto' && !fallbacks.length)) {
+    const primary = claudeEnabled ? selectCliProvider(cfg, session) : 'codex'
+    yield { provider: primary }
+    if (claudeEnabled) yield { provider: primary === 'codex' ? 'claude' : 'codex', secondary: true }
+  } else if (off === 'auto' && claudeEnabled) {
+    // The automatic quota pause applies to Codex only.
+    yield { provider: 'claude', secondary: true }
+  }
+  for (const api of fallbacks) yield { api, provider: api.name + '-api' }
+}
+
+export async function runRoutes(routes, startMs, attempt) {
+  const failoverChain = []
+  let res
+  for (const route of routes) {
+    if (res && Date.now() - startMs >= 120_000) break
+    failoverChain.push(route.provider)
+    try {
+      res = await attempt(route)
+    } catch (error) {
+      res = { code: 1, stdout: '', stderr: error.message }
+    }
+    if (res.cancelled || res.code === 130 || res.code === 143) break
+    if (route.api) {
+      if (!res.code || /^Files changed:/m.test(res.stdout) || !classifyFailure(res.stderr, res.code)) break
+    } else {
+      const paused = !res.code && !res.stdout.trim().includes('\n') && /^\[codex is paused:/i.test(res.stdout.trim())
+      if (!paused && res.code !== RETRYABLE && res.code !== UNAVAILABLE) break
+    }
+    if (Date.now() - startMs >= 120_000) break
+  }
+  return { res, failoverChain }
+}
+
+async function runAttempt({ api, provider, secondary, cfg, claudeCfg, tier, sessionInfo, task, targetCwd, writeOn, modeKey, prompt }) {
   const runId = randomUUID()
   let script, model, account
-  const argv = ['--tier', tier, '--session', sessionInfo.id, '--task', task, '--cd', targetCwd, '--ledger', LEDGER_PATH]
-  const provider = useBeePrimary ? 'bee' : claudeEnabled ? selectCliProvider(cfg, sessionInfo.id) : 'codex'
-  if (provider === 'bee') {
-    script = 'bee-delegate.mjs'
-    account = 'Beeknoee API'
-    model = beeModel
-  } else if (provider === 'claude') {
-    const target = resolveClaudeTarget(claudeCfg.routing, modeKey, tier)
-    script = 'claude-delegate.mjs'
-    account = 'Claude CLI'
-    model = target.model
-    argv.push('--run-id', runId, '--effort', target.effort)
+  const directApi = api && api.name !== 'bee'
+  const argv = ['--tier', tier, '--session', sessionInfo.id, '--task', task,
+    directApi ? '--cwd' : '--cd', targetCwd, '--ledger', LEDGER_PATH]
+  if (api) {
+    script = directApi ? 'api-delegate.mjs' : 'bee-delegate.mjs'
+    account = api.account
+    model = api.model
+    if (directApi) argv.push('--provider', api.name, '--mode', modeKey, '--run-id', runId)
   } else {
+    // One managed runner owns the account loop. Only MCP may advance to another provider.
     script = 'codex-delegate.mjs'
-    const target = cfg.routing?.[modeKey]?.[tier]
-    const configured = (field) => [target?.[field], cfg[`${tier}_${field}`]]
-      .find(value => typeof value === 'string' && value.trim() && !/["%&|<>^`\r\n\0]/.test(value))?.trim()
-    model = configured('model') || (writeOn ? DEFAULT_WRITE_MODELS : DEFAULT_MODELS)[tier]
-    const effort = configured('effort') || (writeOn ? 'high' : { easy: 'low', medium: 'medium', hard: 'high' }[tier])
-    argv.push('--run-id', runId, '--effort', effort)
+    argv.push('--mcp-route', secondary ? 'secondary' : 'primary', '--provider', provider, '--run-id', runId)
+    if (provider === 'claude') {
+      const target = resolveClaudeTarget(claudeCfg.routing, modeKey, tier)
+      account = 'Claude CLI'
+      model = target.model
+      argv.push('--effort', target.effort)
+    } else {
+      account = 'Codex CLI'
+      const target = cfg.routing?.[modeKey]?.[tier]
+      const configured = (field) => [target?.[field], cfg[`${tier}_${field}`]]
+        .find(value => typeof value === 'string' && value.trim() && !/["%&|<>^`\r\n\0]/.test(value))?.trim()
+      model = configured('model') || (writeOn ? DEFAULT_WRITE_MODELS : DEFAULT_MODELS)[tier]
+      const effort = configured('effort') || (writeOn ? 'high' : { easy: 'low', medium: 'medium', hard: 'high' }[tier])
+      argv.push('--effort', effort)
+    }
     if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
       argv.push('--reserve', String(cfg.reserve_percent))
     }
@@ -383,14 +476,21 @@ async function handleCodexDelegate(args) {
   const t0 = Date.now()
   logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model, writeOn })
   let res
+  let registered = false
   try {
     res = await runDelegate([join(HERE, script), ...argv], prompt, (pid) => {
-      updateRunningTasks((list) =>
-        list.map((item) => (item.id === runId ? { ...item, pid } : item)),
-      )
+      updateRunningTasks((list) => list.map(item => {
+        if (item.id !== runId) return item
+        registered = true
+        return { ...item, pid }
+      }))
     })
   } finally {
-    updateRunningTasks((list) => list.filter((item) => item.id !== runId))
+    updateRunningTasks((list) => {
+      // Windows taskkill can return an ordinary failure code after the UI removes the task.
+      if (registered && res?.code && !list.some(item => item.id === runId)) res.cancelled = true
+      return list.filter(item => item.id !== runId)
+    })
   }
   logActivity('mcp', 'delegate_end', {
     session: shortId(sessionInfo.id),
@@ -399,13 +499,11 @@ async function handleCodexDelegate(args) {
     code: res.code,
     ms: Date.now() - t0,
   })
-  const cut = res.truncated ? '\n[output truncated at 4 MiB]' : ''
-  const text = (res.stdout.trim() || res.stderr.trim() || `codex_delegate failed (exit ${res.code})`) + cut
-
-  return {
-    isError: res.code !== 0,
-    content: [{ type: 'text', text }],
+  if (secondary && !res.code && !res.cancelled && sessionInfo.id !== 'unknown' && res.stdout.includes(' ok=true:')) {
+    try { selectCliProvider(cfg, sessionInfo.id, provider) } catch {}
   }
+  if (api && res.code && res.stderr.trim()) res.stdout = res.stderr.trim() + '\n' + res.stdout
+  return res
 }
 
 const TOOL_DEF = {
@@ -483,6 +581,9 @@ const APP_ACTION_TOOL_DEF = {
       reservePercent: { type: 'number' },
       runId: { type: 'string' },
       show: { type: 'boolean' },
+      showCard: { type: 'boolean' },
+      provider: { type: 'string' },
+      model: { type: 'string' },
       addonId: { type: 'string' },
       enable: { type: 'boolean' },
     },
@@ -632,27 +733,31 @@ async function handleRequest(req) {
   }
 }
 
-let pending = 0
-let stdinClosed = false
+function startServer() {
+  let pending = 0
+  let stdinClosed = false
 
-const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
-rl.on('line', (line) => {
-  const trimmed = line.trim()
-  if (!trimmed) return
-  let req
-  try {
-    req = JSON.parse(trimmed)
-  } catch {
-    return
-  }
-  pending += 1
-  void handleRequest(req).finally(() => {
-    pending -= 1
-    if (stdinClosed && pending === 0) process.exit(0)
+  const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
+  rl.on('line', (line) => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+    let req
+    try {
+      req = JSON.parse(trimmed)
+    } catch {
+      return
+    }
+    pending += 1
+    void handleRequest(req).finally(() => {
+      pending -= 1
+      if (stdinClosed && pending === 0) process.exit(0)
+    })
   })
-})
 
-rl.on('close', () => {
-  stdinClosed = true
-  if (pending === 0) process.exit(0)
-})
+  rl.on('close', () => {
+    stdinClosed = true
+    if (pending === 0) process.exit(0)
+  })
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) startServer()

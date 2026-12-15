@@ -11,7 +11,6 @@ import { logActivity, shortId } from './logger.mjs'
 
 const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
-const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
 const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
 const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 const ACTIVE_SESSION_PATH = join(DATA_DIR, 'active-session.json')
@@ -173,17 +172,18 @@ function readOffState() {
   }
 }
 
-function isBeePrimaryActive() {
-  try {
-    const bee = JSON.parse(readFileSync(BEE_API_PATH, 'utf8'))
-    if (!bee || bee.mode !== 'primary') return false
-    const hasKey = typeof bee.apiKey === 'string' && bee.apiKey.trim().length > 0
-    const hasModel = (typeof bee.activeModel === 'string' && bee.activeModel.trim().length > 0) ||
-      (Array.isArray(bee.models) && typeof bee.models[0] === 'string' && bee.models[0].trim().length > 0)
-    return hasKey && hasModel
-  } catch {
-    return false
-  }
+function hasActiveApi(offState, writeOn) {
+  return ['bee', 'openai', 'claude'].some(name => {
+    try {
+      const cfg = JSON.parse(readFileSync(join(DATA_DIR, name + '-api.json'), 'utf8').replace(/^\uFEFF/, ''))
+      if (cfg.mode !== 'priority' && !(name === 'bee' && cfg.mode === 'primary') &&
+          !(offState === 'auto' && cfg.mode === 'fallback')) return false
+      const selected = name === 'bee' ? cfg.activeModel : cfg.selectedModel
+      const tiers = cfg.routing?.[writeOn ? 'write' : 'read']
+      return typeof cfg.apiKey === 'string' && cfg.apiKey.trim() &&
+        [selected, cfg.models?.[0], tiers?.easy, tiers?.medium, tiers?.hard].some(id => typeof id === 'string' && id.trim())
+    } catch { return false }
+  })
 }
 
 function readFlagOrDefault(sessionFile, defaultFile) {
@@ -276,7 +276,7 @@ function handlePreInvocation(input) {
   const priorityOn = readPriorityOn(conversationId)
   const writeOn = readWriteOn(conversationId)
   const offState = readOffState()
-  const routerActive = offState === 'enabled' || isBeePrimaryActive()
+  const routerActive = offState === 'enabled' || hasActiveApi(offState, writeOn)
   // Only promote active session & inject once per user turn (invocationNum === 0 = user just sent a message).
   const isFirstOfTurn = invocationNum === 0
   recordActiveSession(input, isFirstOfTurn)

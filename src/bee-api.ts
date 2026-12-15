@@ -8,12 +8,17 @@ import { DATA_DIR } from './state'
 
 export const DEFAULT_BEE_BASE_URL = 'https://platform.beeknoee.com/api/v1'
 export const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
+export const API_PATHS = {
+  bee: BEE_API_PATH,
+  openai: join(DATA_DIR, 'openai-api.json'),
+  claude: join(DATA_DIR, 'claude-api.json'),
+} as const
 
 export type BeeApiMode = 'off' | 'fallback' | 'primary'
 
 export interface BeeApiConfig {
   routing?: BeeModelRouting
-  mode: BeeApiMode
+  mode: BeeApiMode | 'priority'
   baseUrl: string
   apiKey: string
   models: string[]
@@ -64,8 +69,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isMode(value: unknown): value is BeeApiMode {
-  return value === 'off' || value === 'fallback' || value === 'primary'
+function isMode(value: unknown): value is BeeApiConfig['mode'] {
+  return value === 'off' || value === 'fallback' || value === 'primary' || value === 'priority'
 }
 
 export function normalizeBaseUrl(url?: string): string {
@@ -85,7 +90,7 @@ export function maskApiKey(key: string): string {
   return `${key.slice(0, 6)}********************`
 }
 
-function normalizeBeeRouting(value: unknown, fallback = DEFAULT_BEE_ROUTING): BeeModelRouting {
+export function normalizeBeeRouting(value: unknown, fallback = DEFAULT_BEE_ROUTING): BeeModelRouting {
   const routing = isRecord(value) ? value : {}
   return mapRouting((mode, tier) => {
     const tiers = routing[mode]
@@ -126,9 +131,54 @@ export function readBeeApiConfig(): BeeApiConfig {
 }
 
 export function writeBeeApiConfig(cfg: BeeApiConfig): void {
-  const contents = `${JSON.stringify(normalizeConfig(cfg), null, 2)}\n`
+  writeApiConfig(BEE_API_PATH, normalizeConfig(cfg))
+}
+
+// Bee's existing UI uses "primary". Both spellings claim the same priority slot.
+export function writeApiConfig(path: string, config: { mode: string }): void {
   mkdirSync(DATA_DIR, { recursive: true })
-  const tempPath = `${BEE_API_PATH}.${randomUUID()}.tmp`
+  // Desktop and IDE can promote different providers concurrently. Serialize
+  // the entire demotion + promotion, not just the individual file renames.
+  const lock = join(DATA_DIR, 'api-settings.lock')
+  const deadline = Date.now() + 2000
+  for (;;) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 })
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || Date.now() >= deadline) throw error
+      try {
+        const owner = Number(readFileSync(lock, 'utf8'))
+        if (Number.isSafeInteger(owner) && owner > 0) {
+          try { process.kill(owner, 0) } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ESRCH' && readFileSync(lock, 'utf8') === String(owner)) unlinkSync(lock)
+          }
+        }
+      } catch { /* Another writer may already have released the lock. */ }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { writeApiConfigLocked(path, config) } finally { unlinkSync(lock) }
+}
+
+function writeApiConfigLocked(path: string, config: { mode: string }): void {
+  if (config.mode === 'priority' || config.mode === 'primary') {
+    for (const other of Object.values(API_PATHS)) {
+      if (other === path) continue
+      let stored: unknown
+      try {
+        stored = JSON.parse(readFileSync(other, 'utf8').replace(/^\uFEFF/, ''))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) continue
+        throw error
+      }
+      if (isRecord(stored) && (stored.mode === 'priority' || stored.mode === 'primary')) {
+        writeApiConfigLocked(other, { ...stored, mode: 'fallback' })
+      }
+    }
+  }
+  const contents = `${JSON.stringify(config, null, 2)}\n`
+  const tempPath = `${path}.${randomUUID()}.tmp`
   const fd = openSync(tempPath, 'wx', process.platform === 'win32' ? undefined : 0o600)
   try {
     try {
@@ -136,7 +186,7 @@ export function writeBeeApiConfig(cfg: BeeApiConfig): void {
     } finally {
       closeSync(fd)
     }
-    renameSync(tempPath, BEE_API_PATH)
+    renameSync(tempPath, path)
   } catch (error) {
     try {
       unlinkSync(tempPath)
@@ -153,7 +203,7 @@ export function toPublicBeeState(
   catalogModels?: string[],
 ): BeeApiPublicState {
   return {
-    mode: cfg.mode,
+    mode: cfg.mode === 'priority' ? 'primary' : cfg.mode,
     baseUrl: cfg.baseUrl,
     hasApiKey: Boolean(cfg.apiKey),
     maskedKey: maskApiKey(cfg.apiKey),
@@ -178,7 +228,7 @@ function saveUpdate(previous: BeeApiConfig, config: BeeApiConfig): UpdateResult 
 export function updateBeeApiSettings(patch: {
   baseUrl?: string
   apiKey?: string
-  mode?: BeeApiMode
+  mode?: BeeApiConfig['mode']
 }): UpdateResult {
   const previous = readBeeApiConfig()
   const config = { ...previous }
@@ -212,9 +262,9 @@ export function clearBeeApiKey(): BeeApiConfig {
   return config
 }
 
-export function setBeeApiMode(mode: BeeApiMode): BeeApiConfig {
+export function setBeeApiMode(mode: BeeApiConfig['mode']): BeeApiConfig {
   const config = readBeeApiConfig()
-  if (isMode(mode) && mode !== config.mode) {
+  if (isMode(mode) && (mode !== config.mode || mode === 'priority' || mode === 'primary')) {
     config.mode = mode
     writeBeeApiConfig(config)
   }

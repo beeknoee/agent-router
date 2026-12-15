@@ -296,6 +296,16 @@ export function QuotaRing({ pct, tone, size = 14 }: { pct: number; tone: 'green'
   )
 }
 
+export function OpenAiLogo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" aria-hidden="true">
+      {[0, 60, 120, 180, 240, 300].map(angle => (
+        <path key={angle} transform={`rotate(${angle} 12 12)`} d="M12 15.41 4.65 11.16V6.55a5.5 5.5 0 0 1 9.24-4.04" />
+      ))}
+    </svg>
+  )
+}
+
 export function ClaudeLogo() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="#D97757" aria-hidden="true">

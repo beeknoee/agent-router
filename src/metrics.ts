@@ -641,6 +641,8 @@ function summarizeAccounts() {
   const store = readCodexAccountsStore()
   const labelMap = new Map<string, string>()
   labelMap.set('bee-api', 'Bee API')
+  labelMap.set('openai-api', 'OpenAI API')
+  labelMap.set('claude-api', 'Claude API')
   store.accounts.forEach((a, idx) => {
     const info = readCodexAccount(a.codexHome || undefined)
     const shortEmail = info.email ? info.email.split('@')[0] : ''

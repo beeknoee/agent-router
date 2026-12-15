@@ -140,6 +140,9 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.reservePercent !== undefined) args.reservePercent = msg.reservePercent
   if (msg.runId !== undefined) args.runId = msg.runId
   if (msg.show !== undefined) args.show = msg.show
+  if (msg.showCard !== undefined) args.showCard = msg.showCard
+  if (msg.provider !== undefined) args.provider = msg.provider
+  if (msg.model !== undefined) args.model = msg.model
   if (msg.addonId !== undefined) args.addonId = msg.addonId
   if (msg.enable !== undefined) args.enable = msg.enable
   if (msg.routing !== undefined) args.routing = msg.routing

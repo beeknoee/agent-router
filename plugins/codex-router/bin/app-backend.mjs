@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.9.3",
+  version: "0.10.0",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -426,21 +426,21 @@ var EXTRA_WEBVIEW_STRINGS = {
     sectionSwitches: "\u63A7\u5236",
     swOffName: "\u5F00\u542F / \u5173\u95ED",
     swOffSub: "\u9002\u7528\u4E8E\u6240\u6709\u5BF9\u8BDD",
-    swOffTip: "\u4E3A\u6240\u6709\u5BF9\u8BDD\u542F\u7528\u6216\u505C\u7528 Codex \u59D4\u6D3E",
+    swOffTip: "\u542F\u7528\u6216\u505C\u7528 CLI \u4EFB\u52A1\u59D4\u6D3E\uFF08Codex \u548C Claude\uFF09",
     swPriorityName: "\u4F18\u5148\u4F7F\u7528 Codex",
     swPrioritySub: "\u6309\u5BF9\u8BDD\u8BBE\u7F6E \xB7 \u5305\u62EC\u9AD8\u96BE\u5EA6\u4EFB\u52A1",
     swScopeCustom: "\u81EA\u5B9A\u4E49",
     swScopeDefault: "\u9ED8\u8BA4",
-    swPriorityTip: "\u6DFB\u52A0\u4F18\u5148\u4F7F\u7528 Codex \u7684\u63D0\u9192",
+    swPriorityTip: "\u6DFB\u52A0\u4F18\u5148\u4F7F\u7528 Agent Router \u7684\u63D0\u9192",
     swPriorityDefaultLabel: "\u9ED8\u8BA4",
-    swPriorityDefaultTip: "\u65B0\u5BF9\u8BDD\u4ECE\u7B2C\u4E00\u6761\u6D88\u606F\u8D77\u5C31\u4F18\u5148\u4F7F\u7528 Codex",
+    swPriorityDefaultTip: "\u59CB\u7EC8\u4E3A\u65B0\u5BF9\u8BDD\u542F\u7528\u4F18\u5148\u6A21\u5F0F\uFF08\u4ECE\u7B2C\u4E00\u6761\u6D88\u606F\u5F00\u59CB\uFF09",
     swGuardPrefix: "\u4FDD\u7559 ",
     swGuardSub: "\u5168\u5C40 \xB7 \u9884\u7559 5 \u5C0F\u65F6\u989D\u5EA6",
     swGuardTip: "5 \u5C0F\u65F6\u5269\u4F59\u989D\u5EA6\u4E0D\u8DB3\u65F6\u81EA\u52A8\u6682\u505C",
     swModeWrite: "\u5199\u5165",
     swModeRead: "\u53EA\u8BFB",
     swModeSub: "\u6309\u5BF9\u8BDD\u8BBE\u7F6E \xB7 \u9ED8\u8BA4\u53EA\u8BFB",
-    swModeTip: "\u5141\u8BB8 Codex \u7F16\u8F91\u9879\u76EE\u6587\u4EF6",
+    swModeTip: "\u5141\u8BB8\u53D7\u59D4\u6D3E\u7684\u667A\u80FD\u4F53\u7F16\u8F91\u9879\u76EE\u6587\u4EF6",
     swWriteDefaultLabel: "\u9ED8\u8BA4",
     swWriteDefaultTip: "\u65B0\u5BF9\u8BDD\u4ECE\u7B2C\u4E00\u6761\u6D88\u606F\u8D77\u5C31\u542F\u7528\u5199\u5165\u6A21\u5F0F",
     sectionTokens: "Token \u7EDF\u8BA1",
@@ -530,21 +530,21 @@ var EXTRA_WEBVIEW_STRINGS = {
     sectionSwitches: "Controles",
     swOffName: "Activar / desactivar",
     swOffSub: "Se aplica a todas las conversaciones",
-    swOffTip: "Activar o desactivar la delegaci\xF3n a Codex en todas las conversaciones",
+    swOffTip: "Activar o desactivar la delegaci\xF3n a las CLI de Codex y Claude",
     swPriorityName: "Prioridad",
     swPrioritySub: "Por chat \xB7 incluye tareas dif\xEDciles",
     swScopeCustom: "Personalizado",
     swScopeDefault: "Predeterminado",
-    swPriorityTip: "A\xF1adir un recordatorio para dar prioridad a Codex",
+    swPriorityTip: "A\xF1adir un recordatorio para dar prioridad a Agent Router",
     swPriorityDefaultLabel: "Por defecto",
-    swPriorityDefaultTip: "Dar siempre prioridad a Codex en las conversaciones nuevas desde el primer mensaje",
+    swPriorityDefaultTip: "Activar siempre la prioridad en las conversaciones nuevas desde el primer mensaje",
     swGuardPrefix: "Reservar ",
     swGuardSub: "Global \xB7 reserva cuota de 5 h",
     swGuardTip: "Pausar autom\xE1ticamente cuando quede poca cuota de 5 h",
     swModeWrite: "Escritura",
     swModeRead: "Solo lectura",
     swModeSub: "Por conversaci\xF3n \xB7 solo lectura por defecto",
-    swModeTip: "Permitir que Codex edite archivos del proyecto",
+    swModeTip: "Permitir que los agentes delegados editen archivos del proyecto",
     swWriteDefaultLabel: "Por defecto",
     swWriteDefaultTip: "Activar siempre el modo de escritura en las conversaciones nuevas desde el primer mensaje",
     sectionTokens: "Tokens",
@@ -634,21 +634,21 @@ var EXTRA_WEBVIEW_STRINGS = {
     sectionSwitches: "Contr\xF4les",
     swOffName: "Activer / d\xE9sactiver",
     swOffSub: "Pour toutes les conversations",
-    swOffTip: "Activer ou d\xE9sactiver la d\xE9l\xE9gation \xE0 Codex pour toutes les conversations",
+    swOffTip: "Activer ou d\xE9sactiver la d\xE9l\xE9gation aux CLI de Codex et de Claude",
     swPriorityName: "Priorit\xE9",
     swPrioritySub: "Par conversation \xB7 t\xE2ches difficiles incluses",
     swScopeCustom: "Personnalis\xE9",
     swScopeDefault: "Par d\xE9faut",
-    swPriorityTip: "Ajouter un rappel pour donner la priorit\xE9 \xE0 Codex",
+    swPriorityTip: "Ajouter un rappel pour donner la priorit\xE9 \xE0 Agent Router",
     swPriorityDefaultLabel: "Par d\xE9faut",
-    swPriorityDefaultTip: "Toujours donner la priorit\xE9 \xE0 Codex d\xE8s le premier message d\u2019une nouvelle conversation",
+    swPriorityDefaultTip: "Toujours activer la priorit\xE9 d\xE8s le premier message de chaque nouvelle conversation",
     swGuardPrefix: "R\xE9server ",
     swGuardSub: "Global \xB7 r\xE9serve du quota sur 5 h",
     swGuardTip: "Mettre en pause automatiquement quand le quota restant sur 5 h est faible",
     swModeWrite: "\xC9criture",
     swModeRead: "Lecture seule",
     swModeSub: "Par conversation \xB7 lecture seule par d\xE9faut",
-    swModeTip: "Autoriser Codex \xE0 modifier les fichiers du projet",
+    swModeTip: "Autoriser les agents d\xE9l\xE9gu\xE9s \xE0 modifier les fichiers du projet",
     swWriteDefaultLabel: "Par d\xE9faut",
     swWriteDefaultTip: "Toujours activer le mode \xE9criture d\xE8s le premier message d\u2019une nouvelle conversation",
     sectionTokens: "Tokens",
@@ -667,8 +667,12 @@ var UI_NEW_STRINGS = {
     runningTaskLabel: "Task: ",
     runningSessionLabel: "Session: ",
     settingsTitle: "Settings",
-    settingsTip: "Settings & Beeknoee API",
+    settingsTip: "Settings",
     languageLabel: "Language",
+    swOffInfo: "Controls Codex CLI and Claude CLI across all conversations. APIs in Primary mode stay available when switched off.",
+    beeModeFallbackTip: "Automatically switch to this API when CLI accounts (Codex / Claude) hit the reserve limit or are locked.",
+    beeModePrimaryTip: "Use the selected API model directly instead of Codex / Claude CLI.",
+    tipCalls: "Total calls",
     beeSectionHint: "Beeknoee endpoint is pre-configured \u2014 paste your API Key to use as fallback or route other models.",
     beeModeLabel: "Routing Mode",
     beeModeOff: "Off",
@@ -698,8 +702,12 @@ var UI_NEW_STRINGS = {
     runningTaskLabel: "L\u1EC7nh: ",
     runningSessionLabel: "Phi\xEAn: ",
     settingsTitle: "C\xE0i \u0111\u1EB7t",
-    settingsTip: "C\xE0i \u0111\u1EB7t & Beeknoee API",
+    settingsTip: "C\xE0i \u0111\u1EB7t",
     languageLabel: "Ng\xF4n ng\u1EEF",
+    swOffInfo: "\xC1p d\u1EE5ng cho Codex CLI v\xE0 Claude CLI trong m\u1ECDi h\u1ED9i tho\u1EA1i. C\xE1c API \u1EDF ch\u1EBF \u0111\u1ED9 \u01AFu ti\xEAn v\u1EABn ho\u1EA1t \u0111\u1ED9ng khi t\u1EAFt.",
+    beeModeFallbackTip: "T\u1EF1 \u0111\u1ED9ng chuy\u1EC3n sang API khi c\xE1c t\xE0i kho\u1EA3n CLI (Codex / Claude) ch\u1EA1m ng\u01B0\u1EE1ng b\u1EA3o v\u1EC7 ho\u1EB7c b\u1ECB kho\xE1.",
+    beeModePrimaryTip: "G\u1ECDi th\u1EB3ng model API \u0111ang ch\u1ECDn thay v\xEC Codex / Claude CLI.",
+    tipCalls: "T\u1ED5ng s\u1ED1 l\u01B0\u1EE3t g\u1ECDi",
     beeSectionHint: "Endpoint Beeknoee \u0111\xE3 \u0111\u01B0\u1EE3c c\xE0i s\u1EB5n \u2014 d\xE1n API Key \u0111\u1EC3 d\xF9ng khi h\u1EBFt quota Codex ho\u1EB7c \u0111i\u1EC1u ph\u1ED1i model kh\xE1c.",
     beeModeLabel: "Ch\u1EBF \u0111\u1ED9 \u0111i\u1EC1u ph\u1ED1i",
     beeModeOff: "T\u1EAFt",
@@ -729,8 +737,12 @@ var UI_NEW_STRINGS = {
     runningTaskLabel: "\u4EFB\u52A1\uFF1A",
     runningSessionLabel: "\u4F1A\u8BDD\uFF1A",
     settingsTitle: "\u8BBE\u7F6E",
-    settingsTip: "\u8BBE\u7F6E\u4E0E Beeknoee API",
+    settingsTip: "\u8BBE\u7F6E",
     languageLabel: "\u8BED\u8A00",
+    swOffInfo: "\u63A7\u5236\u6240\u6709\u5BF9\u8BDD\u4E2D\u7684 Codex CLI \u548C Claude CLI\u3002\u5173\u95ED\u540E\uFF0C\u5904\u4E8E\u4F18\u5148\u6A21\u5F0F\u7684 API \u4ECD\u7136\u53EF\u7528\u3002",
+    beeModeFallbackTip: "\u5F53 CLI \u8D26\u53F7\uFF08Codex \u6216 Claude\uFF09\u7684\u5269\u4F59\u989D\u5EA6\u964D\u81F3\u9884\u7559\u9608\u503C\u6216\u8D26\u53F7\u88AB\u9501\u5B9A\u65F6\uFF0C\u81EA\u52A8\u5207\u6362\u5230\u6B64 API\u3002",
+    beeModePrimaryTip: "\u76F4\u63A5\u4F7F\u7528\u6240\u9009\u7684 API \u6A21\u578B\uFF0C\u4EE3\u66FF Codex CLI \u6216 Claude CLI\u3002",
+    tipCalls: "\u603B\u8C03\u7528\u6B21\u6570",
     beeSectionHint: "\u5DF2\u9884\u8BBE Beeknoee \u63A5\u53E3\u5730\u5740\u3002\u7C98\u8D34 API \u5BC6\u94A5\uFF0C\u5373\u53EF\u5728 Codex \u989D\u5EA6\u7528\u5C3D\u65F6\u5207\u6362\u5230 Beeknoee\uFF0C\u6216\u901A\u8FC7\u5B83\u8C03\u7528\u5176\u4ED6\u6A21\u578B\u3002",
     beeModeLabel: "\u8DEF\u7531\u6A21\u5F0F",
     beeModeOff: "\u5173\u95ED",
@@ -760,8 +772,12 @@ var UI_NEW_STRINGS = {
     runningTaskLabel: "Tarea: ",
     runningSessionLabel: "Sesi\xF3n: ",
     settingsTitle: "Ajustes",
-    settingsTip: "Ajustes y API de Beeknoee",
+    settingsTip: "Configuraci\xF3n",
     languageLabel: "Idioma",
+    swOffInfo: "Controla Codex CLI y Claude CLI en todas las conversaciones. Al desactivarlos, las API en modo prioritario siguen disponibles.",
+    beeModeFallbackTip: "Cambiar autom\xE1ticamente a esta API cuando las cuentas de CLI (Codex o Claude) alcancen el umbral de reserva o est\xE9n bloqueadas.",
+    beeModePrimaryTip: "Usar directamente el modelo de API seleccionado en lugar de Codex CLI o Claude CLI.",
+    tipCalls: "Total de llamadas",
     beeSectionHint: "La URL de la API de Beeknoee ya est\xE1 configurada. Pega tu clave de API para usar Beeknoee como respaldo o enviar solicitudes a otros modelos.",
     beeModeLabel: "Modo de enrutamiento",
     beeModeOff: "Desactivado",
@@ -791,8 +807,12 @@ var UI_NEW_STRINGS = {
     runningTaskLabel: "T\xE2che\xA0: ",
     runningSessionLabel: "Session\xA0: ",
     settingsTitle: "Param\xE8tres",
-    settingsTip: "Param\xE8tres et API Beeknoee",
+    settingsTip: "Param\xE8tres",
     languageLabel: "Langue",
+    swOffInfo: "Contr\xF4le Codex CLI et Claude CLI dans toutes les conversations. Les API en mode prioritaire restent disponibles apr\xE8s la d\xE9sactivation des CLI.",
+    beeModeFallbackTip: "Basculer automatiquement vers cette API lorsque les comptes CLI (Codex ou Claude) atteignent le seuil de r\xE9serve ou sont verrouill\xE9s.",
+    beeModePrimaryTip: "Utiliser directement le mod\xE8le d\u2019API s\xE9lectionn\xE9 \xE0 la place de Codex CLI ou de Claude CLI.",
+    tipCalls: "Nombre total d\u2019appels",
     beeSectionHint: "L\u2019adresse de l\u2019API Beeknoee est pr\xE9configur\xE9e. Collez votre cl\xE9 API pour utiliser Beeknoee en secours ou acheminer des requ\xEAtes vers d\u2019autres mod\xE8les.",
     beeModeLabel: "Mode de routage",
     beeModeOff: "D\xE9sactiv\xE9",
@@ -1088,8 +1108,24 @@ var UPGRADE8_STRINGS = {
     swSmartInfo: "Routage multi-comptes intelligent par session.\n\u2022 ACTIV\xC9 : Garde chaque conversation \xE9pingl\xE9e \xE0 son compte pour maximiser le cache de prompts, tout en dirigeant les nouveaux chats ou t\xE2ches parall\xE8les vers le compte ayant le plus de quota restant (prot\xE8ge la limite hebdomadaire et met en pause les 429).\n\u2022 D\xC9SACTIV\xC9 : Mode fixe \u2014 toutes les conversations utilisent un seul compte s\xE9lectionn\xE9 jusqu\u2019au basculement automatique."
   }
 };
+var DOCTOR_CHECK_NAMES = {
+  doctorCheckNode: "Node / npm",
+  doctorCheckCodex: "Codex CLI",
+  doctorCheckClaude: "Claude CLI"
+};
 var UPGRADE9_STRINGS = {
   en: {
+    ...DOCTOR_CHECK_NAMES,
+    doctorTitle: "System Doctor",
+    doctorHint: "Quickly check Node/npm, Codex & Claude CLI, APIs, stale locks, and config files.",
+    doctorRunBtn: "Run Check",
+    doctorFixBtn: "Auto-fix",
+    doctorCheckApis: "APIs",
+    doctorCheckLocks: "Locks & Tasks",
+    doctorCheckConfig: "Config",
+    doctorOk: "OK",
+    doctorWarn: "Warning",
+    doctorErr: "Error",
     scopeHistory: "History",
     noHistoryYet: "No calls yet.",
     updateAvailableTip: "A plugin update is available",
@@ -1125,6 +1161,17 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "Copied \u2713"
   },
   vi: {
+    ...DOCTOR_CHECK_NAMES,
+    doctorTitle: "Ch\u1EA9n \u0111o\xE1n h\u1EC7 th\u1ED1ng",
+    doctorHint: "Ki\u1EC3m tra nhanh Node/npm, Codex & Claude CLI, API, lock k\u1EB9t v\xE0 file c\u1EA5u h\xECnh.",
+    doctorRunBtn: "Ch\u1EA9n \u0111o\xE1n",
+    doctorFixBtn: "T\u1EF1 s\u1EEDa",
+    doctorCheckApis: "API",
+    doctorCheckLocks: "Lock & Ti\u1EBFn tr\xECnh",
+    doctorCheckConfig: "C\u1EA5u h\xECnh",
+    doctorOk: "B\xECnh th\u01B0\u1EDDng",
+    doctorWarn: "C\u1EA3nh b\xE1o",
+    doctorErr: "L\u1ED7i",
     scopeHistory: "L\u1ECBch s\u1EED",
     noHistoryYet: "Ch\u01B0a c\xF3 l\u01B0\u1EE3t g\u1ECDi n\xE0o.",
     updateAvailableTip: "\u0110\xE3 c\xF3 b\u1EA3n c\u1EADp nh\u1EADt cho plugin",
@@ -1160,6 +1207,17 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "\u0110\xE3 sao ch\xE9p \u2713"
   },
   zh: {
+    ...DOCTOR_CHECK_NAMES,
+    doctorTitle: "\u7CFB\u7EDF\u8BCA\u65AD",
+    doctorHint: "\u5FEB\u901F\u68C0\u67E5 Node/npm\u3001Codex \u548C Claude CLI\u3001API\u3001\u6B8B\u7559\u9501\u53CA\u914D\u7F6E\u6587\u4EF6\u3002",
+    doctorRunBtn: "\u8FD0\u884C\u8BCA\u65AD",
+    doctorFixBtn: "\u4E00\u952E\u4FEE\u590D",
+    doctorCheckApis: "API",
+    doctorCheckLocks: "\u9501\u4E0E\u4EFB\u52A1",
+    doctorCheckConfig: "\u914D\u7F6E",
+    doctorOk: "\u6B63\u5E38",
+    doctorWarn: "\u8B66\u544A",
+    doctorErr: "\u9519\u8BEF",
     scopeHistory: "\u5386\u53F2",
     noHistoryYet: "\u6682\u65E0\u8C03\u7528\u8BB0\u5F55\u3002",
     updateAvailableTip: "\u63D2\u4EF6\u6709\u53EF\u7528\u66F4\u65B0",
@@ -1195,6 +1253,17 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "\u5DF2\u590D\u5236 \u2713"
   },
   es: {
+    ...DOCTOR_CHECK_NAMES,
+    doctorTitle: "Diagn\xF3stico",
+    doctorHint: "Comprueba r\xE1pidamente Node/npm, las CLI de Codex y Claude, las API, los bloqueos obsoletos y los archivos de configuraci\xF3n.",
+    doctorRunBtn: "Comprobar",
+    doctorFixBtn: "Reparar",
+    doctorCheckApis: "API",
+    doctorCheckLocks: "Bloqueos y tareas",
+    doctorCheckConfig: "Configuraci\xF3n",
+    doctorOk: "Correcto",
+    doctorWarn: "Advertencia",
+    doctorErr: "Error",
     scopeHistory: "Historial",
     noHistoryYet: "A\xFAn no hay llamadas.",
     updateAvailableTip: "Hay una actualizaci\xF3n del complemento disponible",
@@ -1230,6 +1299,17 @@ var UPGRADE9_STRINGS = {
     installCopiedBtn: "Copiado \u2713"
   },
   fr: {
+    ...DOCTOR_CHECK_NAMES,
+    doctorTitle: "Diagnostic",
+    doctorHint: "V\xE9rifiez rapidement Node/npm, les CLI de Codex et Claude, les API, les verrous obsol\xE8tes et les fichiers de configuration.",
+    doctorRunBtn: "V\xE9rifier",
+    doctorFixBtn: "R\xE9parer",
+    doctorCheckApis: "API",
+    doctorCheckLocks: "Verrous et t\xE2ches",
+    doctorCheckConfig: "Configuration",
+    doctorOk: "OK",
+    doctorWarn: "Avertissement",
+    doctorErr: "Erreur",
     scopeHistory: "Historique",
     noHistoryYet: "Aucun appel pour le moment.",
     updateAvailableTip: "Une mise \xE0 jour de l\u2019extension est disponible",
@@ -1263,6 +1343,44 @@ var UPGRADE9_STRINGS = {
     installOpenDocs: "Ouvrir la documentation officielle",
     installCopyBtn: "Copier",
     installCopiedBtn: "Copi\xE9 \u2713"
+  }
+};
+var PROVIDER_API_NAMES = {
+  openaiApiTitle: "OPENAI API",
+  claudeApiTitle: "CLAUDE API",
+  tabOpenaiApi: "OpenAI API",
+  tabClaudeApi: "Claude API"
+};
+var PROVIDER_API_STRINGS = {
+  en: {
+    ...PROVIDER_API_NAMES,
+    showOpenaiCardLabel: "Show OpenAI API card",
+    showClaudeCardLabel: "Show Claude API card",
+    apiConnectedLabel: "Connected"
+  },
+  vi: {
+    ...PROVIDER_API_NAMES,
+    showOpenaiCardLabel: "Hi\u1EC7n th\u1EBB OpenAI API",
+    showClaudeCardLabel: "Hi\u1EC7n th\u1EBB Claude API",
+    apiConnectedLabel: "\u0110\xE3 k\u1EBFt n\u1ED1i"
+  },
+  zh: {
+    ...PROVIDER_API_NAMES,
+    showOpenaiCardLabel: "\u663E\u793A OpenAI API \u5361\u7247",
+    showClaudeCardLabel: "\u663E\u793A Claude API \u5361\u7247",
+    apiConnectedLabel: "\u5DF2\u8FDE\u63A5"
+  },
+  es: {
+    ...PROVIDER_API_NAMES,
+    showOpenaiCardLabel: "Mostrar la tarjeta de OpenAI API",
+    showClaudeCardLabel: "Mostrar la tarjeta de Claude API",
+    apiConnectedLabel: "Conectado"
+  },
+  fr: {
+    ...PROVIDER_API_NAMES,
+    showOpenaiCardLabel: "Afficher la carte OpenAI API",
+    showClaudeCardLabel: "Afficher la carte Claude API",
+    apiConnectedLabel: "Connect\xE9"
   }
 };
 
@@ -1401,7 +1519,7 @@ var WEBVIEW_STRINGS = {
     loading: "Loading Agent Router...",
     expandTip: "Expand details",
     compactTip: "Compact view (quick look)",
-    langSwitchTip: "Switch language (EN / VI)",
+    langSwitchTip: "Switch language",
     refresh: "Refresh",
     updatedAtTip: "Updated at ",
     accountLabel: "Account: ",
@@ -1480,21 +1598,21 @@ var WEBVIEW_STRINGS = {
     sectionSwitches: "Controls",
     swOffName: "On / Off",
     swOffSub: "Applies to all conversations",
-    swOffTip: "Toggle Codex delegation globally",
+    swOffTip: "Toggle CLI delegation (Codex & Claude)",
     swPriorityName: "Priority",
     swPrioritySub: "Per chat \xB7 includes hard tasks",
     swScopeCustom: "Custom",
     swScopeDefault: "Default",
-    swPriorityTip: "Inject Codex priority reminder",
+    swPriorityTip: "Inject Agent Router priority reminder",
     swPriorityDefaultLabel: "Default",
-    swPriorityDefaultTip: "Always enable Codex Priority for new conversations (from the very first message)",
+    swPriorityDefaultTip: "Always enable Priority for new conversations (from the very first message)",
     swGuardPrefix: "Keep ",
     swGuardSub: "Global \xB7 reserve 5h quota",
     swGuardTip: "Auto-pause when 5h quota is low",
     swModeWrite: "Write",
     swModeRead: "Read-only",
     swModeSub: "Per conversation \xB7 read-only by default",
-    swModeTip: "Allow Codex to edit project files",
+    swModeTip: "Allow delegated agents to edit project files",
     swWriteDefaultLabel: "Default",
     swWriteDefaultTip: "Always enable Write mode for new conversations (from the very first message)",
     sectionTokens: "Tokens",
@@ -1506,13 +1624,14 @@ var WEBVIEW_STRINGS = {
     ...UPGRADE6_STRINGS.en,
     ...UPGRADE7_STRINGS.en,
     ...UPGRADE8_STRINGS.en,
-    ...UPGRADE9_STRINGS.en
+    ...UPGRADE9_STRINGS.en,
+    ...PROVIDER_API_STRINGS.en
   },
   vi: {
     loading: "\u0110ang t\u1EA3i d\u1EEF li\u1EC7u Agent Router...",
     expandTip: "M\u1EDF r\u1ED9ng chi ti\u1EBFt",
     compactTip: "Thu g\u1ECDn (xem nhanh)",
-    langSwitchTip: "\u0110\u1ED5i ng\xF4n ng\u1EEF (EN / VI)",
+    langSwitchTip: "\u0110\u1ED5i ng\xF4n ng\u1EEF",
     refresh: "L\xE0m m\u1EDBi",
     updatedAtTip: "C\u1EADp nh\u1EADt l\xFAc ",
     accountLabel: "T\xE0i kho\u1EA3n: ",
@@ -1591,21 +1710,21 @@ var WEBVIEW_STRINGS = {
     sectionSwitches: "\u0110i\u1EC1u khi\u1EC3n",
     swOffName: "B\u1EADt / t\u1EAFt",
     swOffSub: "\xC1p d\u1EE5ng m\u1ECDi h\u1ED9i tho\u1EA1i",
-    swOffTip: "B\u1EADt/t\u1EAFt giao vi\u1EC7c cho Codex",
+    swOffTip: "B\u1EADt/t\u1EAFt \u0111i\u1EC1u ph\u1ED1i CLI (Codex & Claude)",
     swPriorityName: "\u01AFu ti\xEAn",
     swPrioritySub: "Theo h\u1ED9i tho\u1EA1i \xB7 giao c\u1EA3 vi\u1EC7c kh\xF3",
     swScopeCustom: "Ri\xEAng h\u1ED9i tho\u1EA1i",
     swScopeDefault: "Theo m\u1EB7c \u0111\u1ECBnh",
-    swPriorityTip: "Ch\xE8n ghi ch\xFA \u01B0u ti\xEAn Codex",
+    swPriorityTip: "Ch\xE8n ghi ch\xFA \u01B0u ti\xEAn d\xF9ng Agent Router",
     swPriorityDefaultLabel: "M\u1EB7c \u0111\u1ECBnh",
-    swPriorityDefaultTip: "Lu\xF4n b\u1EADt \u01AFu ti\xEAn Codex cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",
+    swPriorityDefaultTip: "Lu\xF4n b\u1EADt \u01AFu ti\xEAn cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",
     swGuardPrefix: "Gi\u1EEF ",
     swGuardSub: "M\u1ECDi h\u1ED9i tho\u1EA1i \xB7 gi\u1EEF ph\u1EA7n h\u1EA1n m\u1EE9c 5h",
     swGuardTip: "T\u1EF1 t\u1EA1m d\u1EEBng khi h\u1EA1n m\u1EE9c 5h th\u1EA5p",
     swModeWrite: "Cho s\u1EEDa",
     swModeRead: "Ch\u1EC9 \u0111\u1ECDc",
     swModeSub: "Theo h\u1ED9i tho\u1EA1i \xB7 m\u1EB7c \u0111\u1ECBnh ch\u1EC9 \u0111\u1ECDc",
-    swModeTip: "Cho ph\xE9p Codex s\u1EEDa file trong d\u1EF1 \xE1n",
+    swModeTip: "Cho ph\xE9p Agent s\u1EEDa file trong d\u1EF1 \xE1n",
     swWriteDefaultLabel: "M\u1EB7c \u0111\u1ECBnh",
     swWriteDefaultTip: "Lu\xF4n b\u1EADt Ch\u1EBF \u0111\u1ED9 S\u1EEDa cho m\u1ECDi phi\xEAn chat m\u1EDBi (ngay t\u1EEB c\xE2u \u0111\u1EA7u ti\xEAn)",
     sectionTokens: "Token",
@@ -1617,7 +1736,8 @@ var WEBVIEW_STRINGS = {
     ...UPGRADE6_STRINGS.vi,
     ...UPGRADE7_STRINGS.vi,
     ...UPGRADE8_STRINGS.vi,
-    ...UPGRADE9_STRINGS.vi
+    ...UPGRADE9_STRINGS.vi,
+    ...PROVIDER_API_STRINGS.vi
   },
   zh: {
     ...EXTRA_WEBVIEW_STRINGS.zh,
@@ -1627,7 +1747,8 @@ var WEBVIEW_STRINGS = {
     ...UPGRADE6_STRINGS.zh,
     ...UPGRADE7_STRINGS.zh,
     ...UPGRADE8_STRINGS.zh,
-    ...UPGRADE9_STRINGS.zh
+    ...UPGRADE9_STRINGS.zh,
+    ...PROVIDER_API_STRINGS.zh
   },
   es: {
     ...EXTRA_WEBVIEW_STRINGS.es,
@@ -1637,7 +1758,8 @@ var WEBVIEW_STRINGS = {
     ...UPGRADE6_STRINGS.es,
     ...UPGRADE7_STRINGS.es,
     ...UPGRADE8_STRINGS.es,
-    ...UPGRADE9_STRINGS.es
+    ...UPGRADE9_STRINGS.es,
+    ...PROVIDER_API_STRINGS.es
   },
   fr: {
     ...EXTRA_WEBVIEW_STRINGS.fr,
@@ -1647,7 +1769,8 @@ var WEBVIEW_STRINGS = {
     ...UPGRADE6_STRINGS.fr,
     ...UPGRADE7_STRINGS.fr,
     ...UPGRADE8_STRINGS.fr,
-    ...UPGRADE9_STRINGS.fr
+    ...UPGRADE9_STRINGS.fr,
+    ...PROVIDER_API_STRINGS.fr
   }
 };
 
@@ -2156,23 +2279,13 @@ function readRunningTasks() {
     const arr = JSON.parse(readFileSync(RUNNING_PATH, "utf8"));
     if (!Array.isArray(arr)) return [];
     const now = Date.now();
-    const alive = arr.filter(
+    return arr.filter(
       (item) => {
         if (!item || typeof item.id !== "string" || typeof item.startedAt !== "number") return false;
-        if (now - item.startedAt >= STALE_RUNNING_MS) return false;
-        if (typeof item.pid === "number" && Number.isInteger(item.pid) && item.pid > 0 && !isPidAlive(item.pid)) {
-          return false;
-        }
-        return true;
+        if (typeof item.pid === "number" && Number.isInteger(item.pid) && item.pid > 0) return isPidAlive(item.pid);
+        return now - item.startedAt < STALE_RUNNING_MS;
       }
     );
-    if (alive.length !== arr.length) {
-      try {
-        writeFileSync(RUNNING_PATH, JSON.stringify(alive), "utf8");
-      } catch {
-      }
-    }
-    return alive;
   } catch {
     return [];
   }
@@ -2316,8 +2429,8 @@ var execOptions = { shell: process.platform === "win32", windowsHide: true, cwd:
 var pending = /* @__PURE__ */ new Map();
 function compareSemver(a, b) {
   const parse = (version) => {
-    const clean = version.trim().replace(/^v/i, "").split("+", 1)[0];
-    const [core, pre = ""] = clean.split("-", 2);
+    const clean2 = version.trim().replace(/^v/i, "").split("+", 1)[0];
+    const [core, pre = ""] = clean2.split("-", 2);
     return { nums: core.split(".").map(Number), pre };
   };
   const left = parse(a);
@@ -2434,11 +2547,24 @@ async function updateCliTool(tool) {
   return job;
 }
 
-// src/claude-cli.ts
-import { execFile as execFile3, spawn } from "node:child_process";
+// src/doctor.ts
+import { execFile as execFile5 } from "node:child_process";
+import { lstatSync, readdirSync as readdirSync2, readFileSync as readFileSync8, renameSync as renameSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync6 } from "node:fs";
+import { homedir as homedir6 } from "node:os";
+import { join as join7 } from "node:path";
+import { promisify as promisify2 } from "node:util";
+
+// src/bee-api.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { mkdirSync as mkdirSync4, readdirSync, readFileSync as readFileSync4, renameSync as renameSync4, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
+import {
+  closeSync as closeSync2,
+  mkdirSync as mkdirSync4,
+  openSync as openSync2,
+  readFileSync as readFileSync4,
+  renameSync as renameSync4,
+  unlinkSync,
+  writeFileSync as writeFileSync4
+} from "node:fs";
 import { join as join4 } from "node:path";
 
 // src/routing.ts
@@ -2567,787 +2693,19 @@ function readCodexModelCatalog(codexHome, routing = readCodexModelRouting()) {
   return Array.from(catalog, ([slug, efforts]) => ({ slug, efforts }));
 }
 
-// src/subscription-date.ts
-function parseSubscriptionDate(value) {
-  if (typeof value !== "string" || !value.trim()) return;
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return;
-  const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
-  if (day && new Date(day).getUTCDate() !== Number(day.slice(8))) return;
-  return date;
-}
-
-// src/claude-cli.ts
-var CLAUDE_MODEL_OPTIONS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
-var CLAUDE_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"];
-var DEFAULT_CLAUDE_ROUTING = {
-  read: {
-    easy: { model: "claude-haiku-5-5", effort: "low" },
-    medium: { model: "claude-sonnet-5-5", effort: "medium" },
-    hard: { model: "claude-opus-5-5", effort: "high" }
-  },
-  write: {
-    easy: { model: "claude-sonnet-5-5", effort: "high" },
-    medium: { model: "claude-sonnet-5-5", effort: "high" },
-    hard: { model: "claude-opus-5-5", effort: "high" }
-  }
+// src/bee-api.ts
+var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
+var BEE_API_PATH = join4(DATA_DIR, "bee-api.json");
+var API_PATHS = {
+  bee: BEE_API_PATH,
+  openai: join4(DATA_DIR, "openai-api.json"),
+  claude: join4(DATA_DIR, "claude-api.json")
 };
-var CLAUDE_CLI_PATH = join4(DATA_DIR, "claude-cli.json");
-var CLAUDE_ACCOUNTS_PATH = join4(DATA_DIR, "claude-accounts.json");
-var LIMITS_CACHE_PATH = join4(DATA_DIR, "claude-limits-cache.json");
-var SESSION_PATH = join4(DATA_DIR, "claude-session-accounts.json");
-var PROVIDERS_PATH = join4(DATA_DIR, "session-providers.json");
-var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
-var BARE_ALIAS_MAP = {
-  opus: "claude-opus-5-5",
-  sonnet: "claude-sonnet-5-5",
-  haiku: "claude-haiku-5-5",
-  fable: "claude-fable-5-2"
-};
-function resolveRouting2(routing, fallback = DEFAULT_CLAUDE_ROUTING) {
-  return mapRouting((mode, tier) => {
-    const target = routing?.[mode]?.[tier];
-    const rawModel = typeof target === "string" ? target : target?.model;
-    const trimmed = typeof rawModel === "string" ? rawModel.trim() : "";
-    const migrated = BARE_ALIAS_MAP[trimmed.toLowerCase()] || trimmed;
-    const effort = typeof target === "object" ? target?.effort : void 0;
-    return {
-      model: migrated || fallback[mode][tier].model,
-      effort: CLAUDE_EFFORT_OPTIONS.find((level) => level === effort) ?? fallback[mode][tier].effort
-    };
-  });
-}
-function normalizeMode(mode) {
-  return mode === "off" ? "off" : "on";
-}
-function readClaudeCliConfig() {
-  let cfg = {};
-  try {
-    cfg = JSON.parse(readFileSync4(CLAUDE_CLI_PATH, "utf8")) ?? {};
-  } catch {
-  }
-  return {
-    mode: normalizeMode(cfg.mode),
-    showCard: cfg.showCard !== false,
-    routing: resolveRouting2(cfg.routing)
-  };
-}
-function writeJson(path, value) {
-  mkdirSync4(DATA_DIR, { recursive: true });
-  const temp = `${path}.${randomUUID4()}.tmp`;
-  writeFileSync4(temp, JSON.stringify(value, null, 2) + "\n", "utf8");
-  renameSync4(temp, path);
-}
-function saveConfig(cfg) {
-  writeJson(CLAUDE_CLI_PATH, cfg);
-  return cfg;
-}
-function setClaudeCliMode(mode) {
-  return saveConfig({ ...readClaudeCliConfig(), mode: normalizeMode(mode) });
-}
-function setClaudeShowCard(show) {
-  return saveConfig({ ...readClaudeCliConfig(), showCard: show });
-}
-function saveClaudeModelRouting(routing) {
-  const cfg = readClaudeCliConfig();
-  return saveConfig({ ...cfg, routing: resolveRouting2(routing, cfg.routing) });
-}
-function resetClaudeModelRouting() {
-  return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING);
-}
-var claudeCatalog = cacheModelCatalog((configDir) => {
-  const models = /* @__PURE__ */ new Set();
-  const dirs = [...new Set([configDir, join4(homedir4(), ".claude")].filter((d) => Boolean(d)))];
-  for (const baseDir of dirs) {
-    try {
-      const catDir = join4(baseDir, "cache", "model-catalog");
-      const files = readdirSync(catDir).filter((f) => f.endsWith(".json"));
-      const parsed = [];
-      for (const file of files) {
-        try {
-          const data = JSON.parse(readFileSync4(join4(catDir, file), "utf8"));
-          const list = data?.catalog?.config?.models;
-          if (!Array.isArray(list)) continue;
-          const ids = list.map((m) => typeof m?.id === "string" ? m.id.trim() : "").filter((id) => id.startsWith("claude-") && !id.includes("/"));
-          if (ids.length > 0) {
-            parsed.push({
-              isCc: file.endsWith("-cc.json") || data?.catalog?.surface === "cc",
-              fetchedAt: typeof data?.fetchedAt === "number" ? data.fetchedAt : 0,
-              ids
-            });
-          }
-        } catch {
-        }
-      }
-      parsed.sort((a, b) => Number(b.isCc) - Number(a.isCc) || b.fetchedAt - a.fetchedAt);
-      if (parsed.length > 0) {
-        for (const id of parsed[0].ids) models.add(id);
-        break;
-      }
-    } catch {
-    }
-  }
-  if (models.size === 0) {
-    for (const model of CLAUDE_MODEL_OPTIONS) models.add(model);
-    try {
-      const stats = JSON.parse(readFileSync4(join4(configDir || join4(homedir4(), ".claude"), "stats-cache.json"), "utf8"));
-      for (const model of Object.keys(stats?.modelUsage || {})) {
-        if (model.startsWith("claude-") && !model.includes("/")) models.add(model);
-      }
-    } catch {
-    }
-  }
-  return models;
-});
-function readClaudeModelCatalog(configDir, routing = readClaudeCliConfig().routing) {
-  const models = new Set(claudeCatalog(configDir));
-  for (const tiers of Object.values(routing)) {
-    for (const { model } of Object.values(tiers)) {
-      if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model);
-    }
-  }
-  return [...models];
-}
-function withLock(path, action) {
-  mkdirSync4(DATA_DIR, { recursive: true });
-  const lock = path + ".lock";
-  const deadline = Date.now() + 2e3;
-  for (; ; ) {
-    try {
-      writeFileSync4(lock, "", { flag: "wx" });
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
-      const stat = statSync2(lock, { throwIfNoEntry: false });
-      if (stat && Date.now() - stat.mtimeMs > 6e4) {
-        try {
-          unlinkSync(lock);
-        } catch {
-        }
-      } else {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-      }
-    }
-  }
-  try {
-    return action();
-  } finally {
-    unlinkSync(lock);
-  }
-}
-function readStoredObject(path, initial) {
-  try {
-    return JSON.parse(readFileSync4(path, "utf8")) ?? initial;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return initial;
-  }
-}
-function setActiveCliProvider(provider) {
-  withLock(CONFIG_PATH, () => {
-    writeJson(CONFIG_PATH, { ...readStoredObject(CONFIG_PATH, {}), active_cli_provider: provider });
-  });
-}
-function pinSessionProvider(sessionId, provider) {
-  if (!sessionId || sessionId === "unknown") return;
-  withLock(PROVIDERS_PATH, () => {
-    const { sessions } = readStoredObject(PROVIDERS_PATH, { sessions: {} });
-    const now = Date.now();
-    const recent = Object.entries(sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
-    writeJson(PROVIDERS_PATH, { sessions: { [sessionId]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } });
-  });
-}
-function readClaudeAccountsStore() {
-  const defaultAccount = { id: "default", label: "Claude #1", configDir: "" };
-  const accounts = [];
-  let defaultIndex;
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync4(CLAUDE_ACCOUNTS_PATH, "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return { activeId: "default", accounts: [defaultAccount] };
-  }
-  if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
-  for (const item of parsed.accounts) {
-    if (item?.id === "default") {
-      defaultIndex ??= accounts.length;
-      defaultAccount.locked = item.locked === true;
-    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
-      const configDir = typeof item.configDir === "string" && item.configDir.trim();
-      accounts.push({
-        id: item.id,
-        label: `Claude #${accounts.length + 1}`,
-        configDir: configDir || join4(DATA_DIR, "claude-profiles", item.id),
-        locked: item.locked === true
-      });
-    }
-  }
-  accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
-  numberClaudeAccounts(accounts);
-  const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
-  return { activeId, accounts };
-}
-function editAccounts(edit) {
-  return withLock(CLAUDE_ACCOUNTS_PATH, () => {
-    const store = readClaudeAccountsStore();
-    const result = edit(store);
-    if (result.ok) writeJson(CLAUDE_ACCOUNTS_PATH, store);
-    return { ...result, store };
-  });
-}
-function addClaudeAccount() {
-  return editAccounts((store) => {
-    if (store.accounts.length >= 10) return { ok: false };
-    const id = randomUUID4();
-    const configDir = join4(DATA_DIR, "claude-profiles", id);
-    mkdirSync4(configDir, { recursive: true });
-    const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir };
-    store.accounts.push(account);
-    return { ok: true, account };
-  });
-}
-function numberClaudeAccounts(accounts) {
-  accounts.forEach((account, i) => {
-    account.label = `Claude #${i + 1}`;
-  });
-}
-function reorderClaudeAccounts(order) {
-  return editAccounts((store) => {
-    store.accounts = accountsInOrder(store.accounts, order);
-    numberClaudeAccounts(store.accounts);
-    return { ok: true };
-  });
-}
-function removeClaudeAccount(id) {
-  return editAccounts((store) => {
-    const index = store.accounts.findIndex((a) => a.id === id);
-    if (id === "default" || index < 0) return { ok: false };
-    store.accounts.splice(index, 1);
-    numberClaudeAccounts(store.accounts);
-    if (store.activeId === id) store.activeId = store.accounts.find((a) => !a.locked)?.id ?? "default";
-    return { ok: true };
-  });
-}
-function setActiveClaudeAccount(id) {
-  return editAccounts((store) => {
-    const account = store.accounts.find((a) => a.id === id);
-    if (!account || account.locked) return { ok: false, reason: account ? "locked" : "missing" };
-    store.activeId = id;
-    return { ok: true };
-  });
-}
-function toggleClaudeAccountLock(id) {
-  return editAccounts((store) => {
-    const account = store.accounts.find((a) => a.id === id);
-    if (!account) return { ok: false, locked: false, label: id };
-    account.locked = !account.locked;
-    if (store.accounts.find((a) => a.id === store.activeId)?.locked) {
-      store.activeId = store.accounts.find((a) => !a.locked)?.id ?? store.activeId;
-    }
-    return { ok: true, locked: account.locked, label: account.label };
-  });
-}
-function readSessions() {
-  try {
-    return JSON.parse(readFileSync4(SESSION_PATH, "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return { sessions: {}, cooldowns: {}, inFlight: [] };
-  }
-}
-function readClaudeSessionAccountId(sessionId) {
-  try {
-    const pin = readSessions().sessions?.[sessionId];
-    if (typeof pin?.accountId === "string" && pin.updatedAt > Date.now() - SESSION_MAX_AGE2) return pin.accountId;
-  } catch {
-  }
-  return "";
-}
-function pinClaudeSessionAccount(sessionId, accountId) {
-  if (!sessionId || sessionId === "unknown" || !accountId) return;
-  withLock(SESSION_PATH, () => {
-    const store = readSessions();
-    const now = Date.now();
-    const recent = Object.entries(store.sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
-    store.sessions = { ...Object.fromEntries(recent), [sessionId]: { accountId, updatedAt: now } };
-    writeJson(SESSION_PATH, store);
-  });
-}
-function profileEnv(configDir) {
-  return configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
-}
-function usageWindow(window, mins) {
-  if (typeof window?.utilization !== "number" || !Number.isFinite(window.utilization) || typeof window.resets_at !== "string") return;
-  const resetsAt = Date.parse(window.resets_at);
-  if (Number.isFinite(resetsAt)) return { used: window.utilization, resetsAt, mins };
-}
-function readLimitsCache() {
-  try {
-    const parsed = JSON.parse(readFileSync4(LIMITS_CACHE_PATH, "utf8"));
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-function writeLimitsCache(cache) {
-  try {
-    writeJson(LIMITS_CACHE_PATH, cache);
-  } catch {
-  }
-}
-async function fetchClaudeLimits(configDir) {
-  const cacheKey = configDir || "default";
-  const cache = readLimitsCache();
-  const cached = cache[cacheKey];
-  const now = Date.now();
-  if (cached && now < cached.nextFetchAfter) {
-    return cached.limits;
-  }
-  try {
-    const credentials = JSON.parse(readFileSync4(join4(configDir || join4(homedir4(), ".claude"), ".credentials.json"), "utf8"));
-    const token = credentials?.claudeAiOauth?.accessToken;
-    if (typeof token !== "string" || !token) return cached?.limits;
-    const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "anthropic-beta": "oauth-2025-04-20",
-        "User-Agent": "claude-code/2.1"
-      },
-      signal: AbortSignal.timeout(4e3),
-      redirect: "error"
-    });
-    if (res.status === 429) {
-      const retrySec = Number(res.headers.get("retry-after"));
-      const waitMs = Number.isFinite(retrySec) && retrySec > 0 ? Math.max(retrySec * 1e3, 5 * 60 * 1e3) : 5 * 60 * 1e3;
-      cache[cacheKey] = { limits: cached?.limits, nextFetchAfter: now + waitMs };
-      writeLimitsCache(cache);
-      return cached?.limits;
-    }
-    if (!res.ok) {
-      cache[cacheKey] = { limits: cached?.limits, nextFetchAfter: now + 60 * 1e3 };
-      writeLimitsCache(cache);
-      return cached?.limits;
-    }
-    const usage = await res.json();
-    const p = usageWindow(usage?.five_hour, 300);
-    const s = usageWindow(usage?.seven_day, 10080);
-    const limits = p || s ? { at: now, p, s } : cached?.limits;
-    cache[cacheKey] = { limits, nextFetchAfter: now + 3 * 60 * 1e3 };
-    writeLimitsCache(cache);
-    return limits;
-  } catch {
-    return cached?.limits;
-  }
-}
-function readClaudeSubscription(configDir) {
-  const dirs = configDir ? [configDir] : [join4(homedir4(), ".claude"), homedir4()];
-  for (const dir of dirs) {
-    try {
-      const { oauthAccount } = JSON.parse(readFileSync4(join4(dir, ".claude.json"), "utf8"));
-      const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt);
-      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
-      const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt);
-      if (!renewal) continue;
-      const day = renewal.getUTCDate();
-      const now = Date.now();
-      while (renewal.getTime() <= now) {
-        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0);
-        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()));
-      }
-      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true };
-    } catch {
-    }
-  }
-  return {};
-}
-function probeClaudeCliStatus(configDir) {
-  return new Promise((resolve) => {
-    execFile3("claude", ["auth", "status"], {
-      shell: process.platform === "win32",
-      timeout: 6e3,
-      windowsHide: true,
-      env: profileEnv(configDir)
-    }, async (err, stdout, stderr) => {
-      if (err?.code === "ENOENT" || err?.code === 127 || err?.code === 9009) return resolve({ status: "missing" });
-      try {
-        const parsed = JSON.parse(stdout);
-        if (parsed?.loggedIn === true) {
-          const { email, planTier, subscriptionType, authMethod } = parsed;
-          const limits = await fetchClaudeLimits(configDir);
-          const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
-          return resolve({ status: "ok", account, limits });
-        }
-        if (parsed?.loggedIn === false) return resolve({ status: "login" });
-      } catch {
-      }
-      const missing = err && /'claude' is not recognized|not found/i.test(`${stderr}
-${stdout}`);
-      resolve({ status: missing ? "missing" : "unknown" });
-    });
-  });
-}
-async function probeAllClaudeAccounts() {
-  const { activeId, accounts } = readClaudeAccountsStore();
-  const slots = await Promise.all(accounts.map(async (account) => ({
-    ...account,
-    locked: !!account.locked,
-    isDefault: account.id === "default",
-    isActive: account.id === activeId,
-    ...await probeClaudeCliStatus(account.configDir)
-  })));
-  return { activeId, slots };
-}
-function toPublicClaudeState(cfg, probe2, accounts) {
-  const active = accounts?.slots.find((slot) => slot.id === accounts.activeId);
-  const current = active ?? probe2;
-  return {
-    ...cfg,
-    status: current?.status ?? "unknown",
-    account: current?.account,
-    limits: current?.limits,
-    ...accounts && { accounts: accounts.slots, activeAccountId: accounts.activeId },
-    catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing)
-  };
-}
-function runClaudeLogout(configDir) {
-  return new Promise((resolve) => {
-    execFile3("claude", ["auth", "logout"], {
-      shell: process.platform === "win32",
-      timeout: 1e4,
-      windowsHide: true,
-      env: profileEnv(configDir)
-    }, (err) => resolve(err ? { ok: false, message: "Claude logout failed." } : { ok: true, message: "Signed out of Claude." }));
-  });
-}
-
-// src/addons.ts
-import { execFile as execFile4 } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync as mkdirSync5,
-  mkdtempSync,
-  readFileSync as readFileSync5,
-  renameSync as renameSync5,
-  rmSync as rmSync3,
-  writeFileSync as writeFileSync5
-} from "node:fs";
-import { homedir as homedir5 } from "node:os";
-import { dirname as dirname2, join as join5 } from "node:path";
-var CATALOG = {
-  context7: {
-    name: "Context7",
-    kind: "mcp",
-    repoUrl: "https://github.com/upstash/context7",
-    config: { command: "npx", args: ["-y", "@upstash/context7-mcp"] }
-  },
-  codegraph: {
-    name: "CodeGraph",
-    kind: "mcp",
-    repoUrl: "https://github.com/colbymchenry/codegraph",
-    config: { command: "npx", args: ["-y", "@colbymchenry/codegraph", "serve", "--mcp"] }
-  },
-  superpowers: {
-    name: "Superpowers",
-    kind: "plugin",
-    repoUrl: "https://github.com/obra/superpowers"
-  },
-  "frontend-design": {
-    name: "Frontend Design",
-    kind: "skill",
-    repoUrl: "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
-    rawUrl: "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md"
-  }
-};
-var AGY_DIR = join5(homedir5(), ".gemini", "antigravity");
-var MCP_CONFIG_PATH = join5(AGY_DIR, "mcp_config.json");
-var ACTIVE_SKILL_DIR = join5(AGY_DIR, "skills", "frontend-design");
-var DISABLED_SKILL_DIR = join5(DATA_DIR, "disabled-skills", "frontend-design");
-var MAX_SKILL_BYTES = 256 * 1024;
-var lastErrors = /* @__PURE__ */ new Map();
-function resolveAgyCandidates() {
-  const candidates = [];
-  if (process.platform === "win32") {
-    const localAppData = process.env.LOCALAPPDATA || join5(homedir5(), "AppData", "Local");
-    candidates.push(join5(localAppData, "agy", "bin", "agy.exe"));
-    candidates.push(join5(homedir5(), ".gemini", "bin", "agy.exe"));
-  } else {
-    candidates.push(join5(homedir5(), ".gemini", "bin", "agy"));
-    candidates.push("/usr/local/bin/agy");
-  }
-  const existing = candidates.filter((p) => existsSync(p));
-  return [...existing, "agy"];
-}
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
-}
-function readMcpConfig() {
-  let text;
-  try {
-    text = readFileSync5(MCP_CONFIG_PATH, "utf8");
-  } catch (error) {
-    if (isRecord(error) && error.code === "ENOENT") return { mcpServers: {} };
-    throw error;
-  }
-  if (!text.trim()) return { mcpServers: {} };
-  const parsed = JSON.parse(text);
-  if (!isRecord(parsed)) throw new Error("Expected an object in mcp_config.json.");
-  const servers = parsed.mcpServers;
-  if (servers === void 0) return { ...parsed, mcpServers: {} };
-  if (!isRecord(servers)) throw new Error("Expected mcpServers to be an object.");
-  return { ...parsed, mcpServers: servers };
-}
-function writeAtomically(path, contents) {
-  const parent = dirname2(path);
-  mkdirSync5(parent, { recursive: true });
-  const tempDir = mkdtempSync(join5(parent, ".addon-"));
-  try {
-    const tempFile = join5(tempDir, "contents");
-    writeFileSync5(tempFile, contents, { encoding: "utf8", mode: 384 });
-    renameSync5(tempFile, path);
-  } finally {
-    rmSync3(tempDir, { recursive: true, force: true });
-  }
-}
-function writeMcpConfig(obj) {
-  writeAtomically(MCP_CONFIG_PATH, `${JSON.stringify(obj, null, 2)}
-`);
-}
-async function runAgyPlugin(args, timeoutMs = 45e3) {
-  function run(file) {
-    return new Promise((resolve) => {
-      execFile4(
-        file,
-        args,
-        { encoding: "utf8", timeout: timeoutMs, windowsHide: true, shell: false },
-        (error, stdout, stderr) => {
-          resolve({
-            ok: error === null,
-            stdout,
-            stderr: stderr.trim() || error?.message || "",
-            missing: error?.code === "ENOENT"
-          });
-        }
-      );
-    });
-  }
-  let lastResult = { ok: false, stdout: "", stderr: "Antigravity CLI (agy) not found." };
-  for (const candidate of resolveAgyCandidates()) {
-    const result = await run(candidate);
-    lastResult = { ok: result.ok, stdout: result.stdout, stderr: result.stderr };
-    if (!result.missing) return lastResult;
-  }
-  return lastResult;
-}
-async function readSuperpowersStatus() {
-  const result = await runAgyPlugin(["plugin", "list", "--json"], 8e3);
-  if (!result.ok) throw new Error(result.stderr || "Could not list Antigravity plugins.");
-  const items = JSON.parse(result.stdout);
-  if (!Array.isArray(items)) throw new Error("Expected a JSON array from agy plugin list.");
-  for (const item of items) {
-    if (isRecord(item) && typeof item.name === "string" && item.name.toLowerCase().includes("superpowers")) {
-      return {
-        installed: true,
-        enabled: typeof item.enabled === "boolean" ? item.enabled : item.disabled !== true,
-        pluginName: item.name
-      };
-    }
-  }
-  return { installed: false, enabled: false, pluginName: "superpowers" };
-}
-function hasSkill(directory) {
-  return existsSync(join5(directory, "SKILL.md"));
-}
-async function readAllAddonsStatus() {
-  const states = Object.keys(CATALOG).map((id) => {
-    const { name, kind, repoUrl } = CATALOG[id];
-    return { id, name, kind, repoUrl, installed: false, enabled: false };
-  });
-  const mcpStates = states.filter((state) => state.kind === "mcp");
-  try {
-    const cfg = readMcpConfig();
-    for (const state of mcpStates) {
-      state.installed = state.enabled = Boolean(cfg.mcpServers[state.id]);
-    }
-  } catch (error) {
-    for (const state of mcpStates) state.error = errorMessage(error);
-  }
-  for (const state of states) {
-    if (state.id === "superpowers") {
-      try {
-        const status = await readSuperpowersStatus();
-        state.installed = status.installed;
-        state.enabled = status.enabled;
-      } catch (error) {
-        state.error = errorMessage(error);
-      }
-    } else if (state.id === "frontend-design") {
-      state.enabled = hasSkill(ACTIVE_SKILL_DIR);
-      state.installed = state.enabled || hasSkill(DISABLED_SKILL_DIR);
-    }
-    if (!state.error && lastErrors.has(state.id)) {
-      state.error = lastErrors.get(state.id);
-    }
-  }
-  return states;
-}
-async function downloadSkill() {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1e4);
-  try {
-    const response = await fetch(CATALOG["frontend-design"].rawUrl, {
-      signal: controller.signal
-    });
-    if (response.status !== 200) throw new Error(`Skill download returned HTTP ${response.status}.`);
-    if (!response.body) throw new Error("Skill download was empty.");
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    try {
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        size += part.value.byteLength;
-        if (size > MAX_SKILL_BYTES) throw new Error("Skill download exceeded 256 KB.");
-        chunks.push(part.value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-    if (!text.trim()) throw new Error("Skill download was empty.");
-    return text;
-  } finally {
-    clearTimeout(timer);
-    controller.abort();
-  }
-}
-function moveSkill(source, destination) {
-  const parent = dirname2(destination);
-  mkdirSync5(parent, { recursive: true });
-  if (existsSync(destination)) {
-    rmSync3(destination, { recursive: true, force: true });
-  }
-  try {
-    renameSync5(source, destination);
-    return;
-  } catch (error) {
-    const code = isRecord(error) ? error.code : void 0;
-    if (code !== "EXDEV" && code !== "EPERM" && code !== "EEXIST") throw error;
-  }
-  const tempDir = mkdtempSync(join5(parent, ".addon-"));
-  try {
-    const copy = join5(tempDir, "frontend-design");
-    cpSync(source, copy, { recursive: true, verbatimSymlinks: true });
-    if (existsSync(destination)) {
-      rmSync3(destination, { recursive: true, force: true });
-    }
-    renameSync5(copy, destination);
-    rmSync3(source, { recursive: true, force: true });
-  } finally {
-    rmSync3(tempDir, { recursive: true, force: true });
-  }
-}
-async function applyAction(id, action) {
-  const enable = action === "enable";
-  switch (id) {
-    case "context7":
-    case "codegraph": {
-      const cfg = readMcpConfig();
-      if (enable) {
-        cfg.mcpServers[id] = CATALOG[id].config;
-        writeMcpConfig(cfg);
-      } else if (Object.hasOwn(cfg.mcpServers, id)) {
-        delete cfg.mcpServers[id];
-        writeMcpConfig(cfg);
-      }
-      break;
-    }
-    case "superpowers": {
-      const { installed, pluginName } = await readSuperpowersStatus();
-      let result;
-      if (installed) {
-        result = await runAgyPlugin(["plugin", action, pluginName]);
-      } else if (enable) {
-        result = await runAgyPlugin(["plugin", "install", CATALOG.superpowers.repoUrl], 9e4);
-      }
-      if (result && !result.ok) {
-        throw new Error(result.stderr || result.stdout || `Superpowers ${action} failed.`);
-      }
-      break;
-    }
-    case "frontend-design": {
-      if (action === "uninstall") {
-        for (const dir of [ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR]) {
-          rmSync3(dir, { recursive: true, force: true });
-        }
-      } else if (enable && !hasSkill(ACTIVE_SKILL_DIR)) {
-        if (hasSkill(DISABLED_SKILL_DIR)) {
-          moveSkill(DISABLED_SKILL_DIR, ACTIVE_SKILL_DIR);
-        } else {
-          const text = await downloadSkill();
-          writeAtomically(join5(ACTIVE_SKILL_DIR, "SKILL.md"), text);
-        }
-      } else if (!enable && hasSkill(ACTIVE_SKILL_DIR)) {
-        moveSkill(ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR);
-      }
-      break;
-    }
-  }
-  const outcome = { enable: "enabled", disable: "disabled", uninstall: "uninstalled" }[action];
-  return { ok: true, message: `${CATALOG[id].name} ${outcome}.` };
-}
-var pending2 = /* @__PURE__ */ new Map();
-async function changeAddon(id, action) {
-  if (!Object.hasOwn(CATALOG, id)) {
-    return { ok: false, message: `Unknown add-on: ${String(id)}` };
-  }
-  const operation = Promise.resolve(pending2.get(id)).then(async () => {
-    const res = await applyAction(id, action);
-    lastErrors.delete(id);
-    return res;
-  }).catch((error) => {
-    const msg = errorMessage(error);
-    lastErrors.set(id, msg);
-    return { ok: false, message: msg };
-  });
-  pending2.set(id, operation);
-  try {
-    return await operation;
-  } finally {
-    if (pending2.get(id) === operation) pending2.delete(id);
-  }
-}
-async function toggleAddon(id, enable) {
-  return changeAddon(id, enable ? "enable" : "disable");
-}
-async function uninstallAddon(id) {
-  return changeAddon(id, "uninstall");
-}
-
-// src/bee-api.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
-import {
-  closeSync as closeSync2,
-  mkdirSync as mkdirSync6,
-  openSync as openSync2,
-  readFileSync as readFileSync6,
-  renameSync as renameSync6,
-  unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync6
-} from "node:fs";
-import { join as join6 } from "node:path";
-var DEFAULT_BEE_BASE_URL = "https://platform.beeknoee.com/api/v1";
-var BEE_API_PATH = join6(DATA_DIR, "bee-api.json");
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function isMode(value) {
-  return value === "off" || value === "fallback" || value === "primary";
+  return value === "off" || value === "fallback" || value === "primary" || value === "priority";
 }
 function normalizeBaseUrl(url) {
   const value = url?.trim().replace(/\/+$/, "") ?? "";
@@ -3365,16 +2723,16 @@ function maskApiKey(key) {
   return `${key.slice(0, 6)}********************`;
 }
 function normalizeBeeRouting(value, fallback = DEFAULT_BEE_ROUTING) {
-  const routing = isRecord2(value) ? value : {};
+  const routing = isRecord(value) ? value : {};
   return mapRouting((mode, tier) => {
     const tiers = routing[mode];
-    const model = isRecord2(tiers) ? tiers[tier] : void 0;
+    const model = isRecord(tiers) ? tiers[tier] : void 0;
     if (model === void 0) return fallback[mode][tier];
     return typeof model === "string" ? model.trim() : "";
   });
 }
 function normalizeConfig(value) {
-  const raw = isRecord2(value) ? value : {};
+  const raw = isRecord(value) ? value : {};
   const ids = /* @__PURE__ */ new Set();
   if (Array.isArray(raw.models)) {
     for (const item of raw.models) {
@@ -3395,27 +2753,63 @@ function normalizeConfig(value) {
 }
 function readBeeApiConfig() {
   try {
-    return normalizeConfig(JSON.parse(readFileSync6(BEE_API_PATH, "utf8")));
+    return normalizeConfig(JSON.parse(readFileSync4(BEE_API_PATH, "utf8")));
   } catch {
     return normalizeConfig(void 0);
   }
 }
 function writeBeeApiConfig(cfg) {
-  const contents = `${JSON.stringify(normalizeConfig(cfg), null, 2)}
+  writeApiConfig(BEE_API_PATH, normalizeConfig(cfg));
+}
+function writeApiConfig(path, config) {
+  mkdirSync4(DATA_DIR, { recursive: true });
+  const lock = join4(DATA_DIR, "api-settings.lock");
+  const deadline = Date.now() + 2e3;
+  for (; ; ) {
+    try {
+      writeFileSync4(lock, String(process.pid), { flag: "wx", mode: 384 });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    writeApiConfigLocked(path, config);
+  } finally {
+    unlinkSync(lock);
+  }
+}
+function writeApiConfigLocked(path, config) {
+  if (config.mode === "priority" || config.mode === "primary") {
+    for (const other of Object.values(API_PATHS)) {
+      if (other === path) continue;
+      let stored;
+      try {
+        stored = JSON.parse(readFileSync4(other, "utf8").replace(/^\uFEFF/, ""));
+      } catch (error) {
+        if (error.code === "ENOENT" || error instanceof SyntaxError) continue;
+        throw error;
+      }
+      if (isRecord(stored) && (stored.mode === "priority" || stored.mode === "primary")) {
+        writeApiConfigLocked(other, { ...stored, mode: "fallback" });
+      }
+    }
+  }
+  const contents = `${JSON.stringify(config, null, 2)}
 `;
-  mkdirSync6(DATA_DIR, { recursive: true });
-  const tempPath = `${BEE_API_PATH}.${randomUUID5()}.tmp`;
+  const tempPath = `${path}.${randomUUID4()}.tmp`;
   const fd = openSync2(tempPath, "wx", process.platform === "win32" ? void 0 : 384);
   try {
     try {
-      writeFileSync6(fd, contents, "utf8");
+      writeFileSync4(fd, contents, "utf8");
     } finally {
       closeSync2(fd);
     }
-    renameSync6(tempPath, BEE_API_PATH);
+    renameSync4(tempPath, path);
   } catch (error) {
     try {
-      unlinkSync2(tempPath);
+      unlinkSync(tempPath);
     } catch {
     }
     throw error;
@@ -3423,7 +2817,7 @@ function writeBeeApiConfig(cfg) {
 }
 function toPublicBeeState(cfg, account, catalogModels) {
   return {
-    mode: cfg.mode,
+    mode: cfg.mode === "priority" ? "primary" : cfg.mode,
     baseUrl: cfg.baseUrl,
     hasApiKey: Boolean(cfg.apiKey),
     maskedKey: maskApiKey(cfg.apiKey),
@@ -3474,7 +2868,7 @@ function clearBeeApiKey() {
 }
 function setBeeApiMode(mode) {
   const config = readBeeApiConfig();
-  if (isMode(mode) && mode !== config.mode) {
+  if (isMode(mode) && (mode !== config.mode || mode === "priority" || mode === "primary")) {
     config.mode = mode;
     writeBeeApiConfig(config);
   }
@@ -3564,7 +2958,7 @@ async function fetchBeeAccountInfo(cfg) {
     ]);
     if (response.status === 200) {
       const body = response.body;
-      if (!isRecord2(body)) {
+      if (!isRecord(body)) {
         return { at: Date.now(), error: "Invalid account response" };
       }
       const account = { at: Date.now() };
@@ -3573,13 +2967,13 @@ async function fetchBeeAccountInfo(cfg) {
         if (typeof value === "string") account[field] = value;
       }
       if (body.planExpiresAt === null) account.planExpiresAt = null;
-      if (isRecord2(body.balance)) {
+      if (isRecord(body.balance)) {
         for (const field of ["totalVND", "realVND", "bonusVND"]) {
           const amount = finiteAmount(body.balance[field]);
           if (amount !== void 0) account[field] = amount;
         }
       }
-      if (statsRes.status === 200 && isRecord2(statsRes.body)) {
+      if (statsRes.status === 200 && isRecord(statsRes.body)) {
         const s7 = finiteAmount(statsRes.body.last7DaysCostVND);
         const sTot = finiteAmount(statsRes.body.totalCostVND);
         const sReq = finiteAmount(statsRes.body.totalRequests);
@@ -3604,10 +2998,10 @@ async function fetchBeeCatalogModels(cfg) {
   if (!cfg.apiKey) return [];
   try {
     const { body } = await beeGet(cfg, "/models", true);
-    if (!isRecord2(body) || !Array.isArray(body.data)) return [];
+    if (!isRecord(body) || !Array.isArray(body.data)) return [];
     const ids = /* @__PURE__ */ new Set();
     for (const model of body.data) {
-      if (isRecord2(model) && typeof model.id === "string") {
+      if (isRecord(model) && typeof model.id === "string") {
         const id = model.id.trim();
         if (id) ids.add(id);
       }
@@ -3656,51 +3050,472 @@ async function testBeeApiConnection(input) {
   };
 }
 
-// src/logger.ts
-import { appendFileSync, mkdirSync as mkdirSync7, renameSync as renameSync7, statSync as statSync3, unlinkSync as unlinkSync3 } from "node:fs";
-import { homedir as homedir6 } from "node:os";
-import { join as join7 } from "node:path";
-var LOG_DIR = join7(homedir6(), ".gemini", "codex-router", "logs");
-var ACTIVITY_LOG_PATH = join7(LOG_DIR, "activity.jsonl");
-var BACKUP_LOG_PATH = join7(LOG_DIR, "activity.1.jsonl");
-var MAX_BYTES = 512 * 1024;
-function shortId(id) {
-  if (!id) return "";
-  return id.slice(0, 8);
+// src/claude-cli.ts
+import { execFile as execFile3, spawn } from "node:child_process";
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { mkdirSync as mkdirSync5, readdirSync, readFileSync as readFileSync5, renameSync as renameSync5, statSync as statSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join5 } from "node:path";
+
+// src/subscription-date.ts
+function parseSubscriptionDate(value) {
+  if (typeof value !== "string" || !value.trim()) return;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return;
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+  if (day && new Date(day).getUTCDate() !== Number(day.slice(8))) return;
+  return date;
 }
-function logActivity(src, event, fields = {}) {
+
+// src/claude-cli.ts
+var CLAUDE_MODEL_OPTIONS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+var CLAUDE_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"];
+var DEFAULT_CLAUDE_ROUTING = {
+  read: {
+    easy: { model: "claude-haiku-5-5", effort: "low" },
+    medium: { model: "claude-sonnet-5-5", effort: "medium" },
+    hard: { model: "claude-opus-5-5", effort: "high" }
+  },
+  write: {
+    easy: { model: "claude-sonnet-5-5", effort: "high" },
+    medium: { model: "claude-sonnet-5-5", effort: "high" },
+    hard: { model: "claude-opus-5-5", effort: "high" }
+  }
+};
+var CLAUDE_CLI_PATH = join5(DATA_DIR, "claude-cli.json");
+var CLAUDE_ACCOUNTS_PATH = join5(DATA_DIR, "claude-accounts.json");
+var LIMITS_CACHE_PATH = join5(DATA_DIR, "claude-limits-cache.json");
+var SESSION_PATH = join5(DATA_DIR, "claude-session-accounts.json");
+var PROVIDERS_PATH = join5(DATA_DIR, "session-providers.json");
+var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
+var BARE_ALIAS_MAP = {
+  opus: "claude-opus-5-5",
+  sonnet: "claude-sonnet-5-5",
+  haiku: "claude-haiku-5-5",
+  fable: "claude-fable-5-2"
+};
+function resolveRouting2(routing, fallback = DEFAULT_CLAUDE_ROUTING) {
+  return mapRouting((mode, tier) => {
+    const target = routing?.[mode]?.[tier];
+    const rawModel = typeof target === "string" ? target : target?.model;
+    const trimmed = typeof rawModel === "string" ? rawModel.trim() : "";
+    const migrated = BARE_ALIAS_MAP[trimmed.toLowerCase()] || trimmed;
+    const effort = typeof target === "object" ? target?.effort : void 0;
+    return {
+      model: migrated || fallback[mode][tier].model,
+      effort: CLAUDE_EFFORT_OPTIONS.find((level) => level === effort) ?? fallback[mode][tier].effort
+    };
+  });
+}
+function normalizeMode(mode) {
+  return mode === "off" ? "off" : "on";
+}
+function readClaudeCliConfig() {
+  let cfg = {};
   try {
-    mkdirSync7(LOG_DIR, { recursive: true });
+    cfg = JSON.parse(readFileSync5(CLAUDE_CLI_PATH, "utf8")) ?? {};
+  } catch {
+  }
+  return {
+    mode: normalizeMode(cfg.mode),
+    showCard: cfg.showCard !== false,
+    routing: resolveRouting2(cfg.routing)
+  };
+}
+function writeJson(path, value) {
+  mkdirSync5(DATA_DIR, { recursive: true });
+  const temp = `${path}.${randomUUID5()}.tmp`;
+  writeFileSync5(temp, JSON.stringify(value, null, 2) + "\n", "utf8");
+  renameSync5(temp, path);
+}
+function saveConfig(cfg) {
+  writeJson(CLAUDE_CLI_PATH, cfg);
+  return cfg;
+}
+function setClaudeCliMode(mode) {
+  return saveConfig({ ...readClaudeCliConfig(), mode: normalizeMode(mode) });
+}
+function setClaudeShowCard(show) {
+  return saveConfig({ ...readClaudeCliConfig(), showCard: show });
+}
+function saveClaudeModelRouting(routing) {
+  const cfg = readClaudeCliConfig();
+  return saveConfig({ ...cfg, routing: resolveRouting2(routing, cfg.routing) });
+}
+function resetClaudeModelRouting() {
+  return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING);
+}
+var claudeCatalog = cacheModelCatalog((configDir) => {
+  const models = /* @__PURE__ */ new Set();
+  const dirs = [...new Set([configDir, join5(homedir4(), ".claude")].filter((d) => Boolean(d)))];
+  for (const baseDir of dirs) {
     try {
-      const st = statSync3(ACTIVITY_LOG_PATH);
-      if (st.size >= MAX_BYTES) {
+      const catDir = join5(baseDir, "cache", "model-catalog");
+      const files = readdirSync(catDir).filter((f) => f.endsWith(".json"));
+      const parsed = [];
+      for (const file of files) {
         try {
-          unlinkSync3(BACKUP_LOG_PATH);
-        } catch {
-        }
-        try {
-          renameSync7(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+          const data = JSON.parse(readFileSync5(join5(catDir, file), "utf8"));
+          const list = data?.catalog?.config?.models;
+          if (!Array.isArray(list)) continue;
+          const ids = list.map((m) => typeof m?.id === "string" ? m.id.trim() : "").filter((id) => id.startsWith("claude-") && !id.includes("/"));
+          if (ids.length > 0) {
+            parsed.push({
+              isCc: file.endsWith("-cc.json") || data?.catalog?.surface === "cc",
+              fetchedAt: typeof data?.fetchedAt === "number" ? data.fetchedAt : 0,
+              ids
+            });
+          }
         } catch {
         }
       }
+      parsed.sort((a, b) => Number(b.isCc) - Number(a.isCc) || b.fetchedAt - a.fetchedAt);
+      if (parsed.length > 0) {
+        for (const id of parsed[0].ids) models.add(id);
+        break;
+      }
     } catch {
     }
-    const entry = {
-      ts: (/* @__PURE__ */ new Date()).toISOString(),
-      src,
-      event,
-      ...fields
-    };
-    appendFileSync(ACTIVITY_LOG_PATH, JSON.stringify(entry) + "\n", "utf8");
+  }
+  if (models.size === 0) {
+    for (const model of CLAUDE_MODEL_OPTIONS) models.add(model);
+    try {
+      const stats = JSON.parse(readFileSync5(join5(configDir || join5(homedir4(), ".claude"), "stats-cache.json"), "utf8"));
+      for (const model of Object.keys(stats?.modelUsage || {})) {
+        if (model.startsWith("claude-") && !model.includes("/")) models.add(model);
+      }
+    } catch {
+    }
+  }
+  return models;
+});
+function readClaudeModelCatalog(configDir, routing = readClaudeCliConfig().routing) {
+  const models = new Set(claudeCatalog(configDir));
+  for (const tiers of Object.values(routing)) {
+    for (const { model } of Object.values(tiers)) {
+      if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model);
+    }
+  }
+  return [...models];
+}
+function withLock(path, action) {
+  mkdirSync5(DATA_DIR, { recursive: true });
+  const lock = path + ".lock";
+  const deadline = Date.now() + 2e3;
+  for (; ; ) {
+    try {
+      writeFileSync5(lock, "", { flag: "wx" });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
+      const stat = statSync2(lock, { throwIfNoEntry: false });
+      if (stat && Date.now() - stat.mtimeMs > 6e4) {
+        try {
+          unlinkSync2(lock);
+        } catch {
+        }
+      } else {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+  }
+  try {
+    return action();
+  } finally {
+    unlinkSync2(lock);
+  }
+}
+function readStoredObject(path, initial) {
+  try {
+    return JSON.parse(readFileSync5(path, "utf8")) ?? initial;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return initial;
+  }
+}
+function setActiveCliProvider(provider) {
+  withLock(CONFIG_PATH, () => {
+    writeJson(CONFIG_PATH, { ...readStoredObject(CONFIG_PATH, {}), active_cli_provider: provider });
+  });
+}
+function pinSessionProvider(sessionId, provider) {
+  if (!sessionId || sessionId === "unknown") return;
+  withLock(PROVIDERS_PATH, () => {
+    const { sessions } = readStoredObject(PROVIDERS_PATH, { sessions: {} });
+    const now = Date.now();
+    const recent = Object.entries(sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
+    writeJson(PROVIDERS_PATH, { sessions: { [sessionId]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } });
+  });
+}
+function readClaudeAccountsStore() {
+  const defaultAccount = { id: "default", label: "Claude #1", configDir: "" };
+  const accounts = [];
+  let defaultIndex;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync5(CLAUDE_ACCOUNTS_PATH, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return { activeId: "default", accounts: [defaultAccount] };
+  }
+  if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
+  for (const item of parsed.accounts) {
+    if (item?.id === "default") {
+      defaultIndex ??= accounts.length;
+      defaultAccount.locked = item.locked === true;
+    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
+      const configDir = typeof item.configDir === "string" && item.configDir.trim();
+      accounts.push({
+        id: item.id,
+        label: `Claude #${accounts.length + 1}`,
+        configDir: configDir || join5(DATA_DIR, "claude-profiles", item.id),
+        locked: item.locked === true
+      });
+    }
+  }
+  accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
+  numberClaudeAccounts(accounts);
+  const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
+  return { activeId, accounts };
+}
+function editAccounts(edit) {
+  return withLock(CLAUDE_ACCOUNTS_PATH, () => {
+    const store = readClaudeAccountsStore();
+    const result = edit(store);
+    if (result.ok) writeJson(CLAUDE_ACCOUNTS_PATH, store);
+    return { ...result, store };
+  });
+}
+function addClaudeAccount() {
+  return editAccounts((store) => {
+    if (store.accounts.length >= 10) return { ok: false };
+    const id = randomUUID5();
+    const configDir = join5(DATA_DIR, "claude-profiles", id);
+    mkdirSync5(configDir, { recursive: true });
+    const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir };
+    store.accounts.push(account);
+    return { ok: true, account };
+  });
+}
+function numberClaudeAccounts(accounts) {
+  accounts.forEach((account, i) => {
+    account.label = `Claude #${i + 1}`;
+  });
+}
+function reorderClaudeAccounts(order) {
+  return editAccounts((store) => {
+    store.accounts = accountsInOrder(store.accounts, order);
+    numberClaudeAccounts(store.accounts);
+    return { ok: true };
+  });
+}
+function removeClaudeAccount(id) {
+  return editAccounts((store) => {
+    const index = store.accounts.findIndex((a) => a.id === id);
+    if (id === "default" || index < 0) return { ok: false };
+    store.accounts.splice(index, 1);
+    numberClaudeAccounts(store.accounts);
+    if (store.activeId === id) store.activeId = store.accounts.find((a) => !a.locked)?.id ?? "default";
+    return { ok: true };
+  });
+}
+function setActiveClaudeAccount(id) {
+  return editAccounts((store) => {
+    const account = store.accounts.find((a) => a.id === id);
+    if (!account || account.locked) return { ok: false, reason: account ? "locked" : "missing" };
+    store.activeId = id;
+    return { ok: true };
+  });
+}
+function toggleClaudeAccountLock(id) {
+  return editAccounts((store) => {
+    const account = store.accounts.find((a) => a.id === id);
+    if (!account) return { ok: false, locked: false, label: id };
+    account.locked = !account.locked;
+    if (store.accounts.find((a) => a.id === store.activeId)?.locked) {
+      store.activeId = store.accounts.find((a) => !a.locked)?.id ?? store.activeId;
+    }
+    return { ok: true, locked: account.locked, label: account.label };
+  });
+}
+function readSessions() {
+  try {
+    return JSON.parse(readFileSync5(SESSION_PATH, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return { sessions: {}, cooldowns: {}, inFlight: [] };
+  }
+}
+function readClaudeSessionAccountId(sessionId) {
+  try {
+    const pin = readSessions().sessions?.[sessionId];
+    if (typeof pin?.accountId === "string" && pin.updatedAt > Date.now() - SESSION_MAX_AGE2) return pin.accountId;
+  } catch {
+  }
+  return "";
+}
+function pinClaudeSessionAccount(sessionId, accountId) {
+  if (!sessionId || sessionId === "unknown" || !accountId) return;
+  withLock(SESSION_PATH, () => {
+    const store = readSessions();
+    const now = Date.now();
+    const recent = Object.entries(store.sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
+    store.sessions = { ...Object.fromEntries(recent), [sessionId]: { accountId, updatedAt: now } };
+    writeJson(SESSION_PATH, store);
+  });
+}
+function profileEnv(configDir) {
+  return configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
+}
+function usageWindow(window, mins) {
+  if (typeof window?.utilization !== "number" || !Number.isFinite(window.utilization) || typeof window.resets_at !== "string") return;
+  const resetsAt = Date.parse(window.resets_at);
+  if (Number.isFinite(resetsAt)) return { used: window.utilization, resetsAt, mins };
+}
+function readLimitsCache() {
+  try {
+    const parsed = JSON.parse(readFileSync5(LIMITS_CACHE_PATH, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function writeLimitsCache(cache) {
+  try {
+    writeJson(LIMITS_CACHE_PATH, cache);
   } catch {
   }
 }
+async function fetchClaudeLimits(configDir) {
+  const cacheKey = configDir || "default";
+  const cache = readLimitsCache();
+  const cached = cache[cacheKey];
+  const now = Date.now();
+  if (cached && now < cached.nextFetchAfter) {
+    return cached.limits;
+  }
+  try {
+    const credentials = JSON.parse(readFileSync5(join5(configDir || join5(homedir4(), ".claude"), ".credentials.json"), "utf8"));
+    const token = credentials?.claudeAiOauth?.accessToken;
+    if (typeof token !== "string" || !token) return cached?.limits;
+    const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "anthropic-beta": "oauth-2025-04-20",
+        "User-Agent": "claude-code/2.1"
+      },
+      signal: AbortSignal.timeout(4e3),
+      redirect: "error"
+    });
+    if (res.status === 429) {
+      const retrySec = Number(res.headers.get("retry-after"));
+      const waitMs = Number.isFinite(retrySec) && retrySec > 0 ? Math.max(retrySec * 1e3, 5 * 60 * 1e3) : 5 * 60 * 1e3;
+      cache[cacheKey] = { limits: cached?.limits, nextFetchAfter: now + waitMs };
+      writeLimitsCache(cache);
+      return cached?.limits;
+    }
+    if (!res.ok) {
+      cache[cacheKey] = { limits: cached?.limits, nextFetchAfter: now + 60 * 1e3 };
+      writeLimitsCache(cache);
+      return cached?.limits;
+    }
+    const usage = await res.json();
+    const p = usageWindow(usage?.five_hour, 300);
+    const s = usageWindow(usage?.seven_day, 10080);
+    const limits = p || s ? { at: now, p, s } : cached?.limits;
+    cache[cacheKey] = { limits, nextFetchAfter: now + 3 * 60 * 1e3 };
+    writeLimitsCache(cache);
+    return limits;
+  } catch {
+    return cached?.limits;
+  }
+}
+function readClaudeSubscription(configDir) {
+  const dirs = configDir ? [configDir] : [join5(homedir4(), ".claude"), homedir4()];
+  for (const dir of dirs) {
+    try {
+      const { oauthAccount } = JSON.parse(readFileSync5(join5(dir, ".claude.json"), "utf8"));
+      const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt);
+      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
+      const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt);
+      if (!renewal) continue;
+      const day = renewal.getUTCDate();
+      const now = Date.now();
+      while (renewal.getTime() <= now) {
+        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0);
+        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()));
+      }
+      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true };
+    } catch {
+    }
+  }
+  return {};
+}
+function probeClaudeCliStatus(configDir) {
+  return new Promise((resolve) => {
+    execFile3("claude", ["auth", "status"], {
+      shell: process.platform === "win32",
+      timeout: 6e3,
+      windowsHide: true,
+      env: profileEnv(configDir)
+    }, async (err, stdout, stderr) => {
+      if (err?.code === "ENOENT" || err?.code === 127 || err?.code === 9009) return resolve({ status: "missing" });
+      try {
+        const parsed = JSON.parse(stdout);
+        if (parsed?.loggedIn === true) {
+          const { email, planTier, subscriptionType, authMethod } = parsed;
+          const limits = await fetchClaudeLimits(configDir);
+          const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
+          return resolve({ status: "ok", account, limits });
+        }
+        if (parsed?.loggedIn === false) return resolve({ status: "login" });
+      } catch {
+      }
+      const missing = err && /'claude' is not recognized|not found/i.test(`${stderr}
+${stdout}`);
+      resolve({ status: missing ? "missing" : "unknown" });
+    });
+  });
+}
+async function probeAllClaudeAccounts() {
+  const { activeId, accounts } = readClaudeAccountsStore();
+  const slots = await Promise.all(accounts.map(async (account) => ({
+    ...account,
+    locked: !!account.locked,
+    isDefault: account.id === "default",
+    isActive: account.id === activeId,
+    ...await probeClaudeCliStatus(account.configDir)
+  })));
+  return { activeId, slots };
+}
+function toPublicClaudeState(cfg, probe2, accounts) {
+  const active = accounts?.slots.find((slot) => slot.id === accounts.activeId);
+  const current = active ?? probe2;
+  return {
+    ...cfg,
+    status: current?.status ?? "unknown",
+    account: current?.account,
+    limits: current?.limits,
+    ...accounts && { accounts: accounts.slots, activeAccountId: accounts.activeId },
+    catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing)
+  };
+}
+function runClaudeLogout(configDir) {
+  return new Promise((resolve) => {
+    execFile3("claude", ["auth", "logout"], {
+      shell: process.platform === "win32",
+      timeout: 1e4,
+      windowsHide: true,
+      env: profileEnv(configDir)
+    }, (err) => resolve(err ? { ok: false, message: "Claude logout failed." } : { ok: true, message: "Signed out of Claude." }));
+  });
+}
 
 // src/metrics.ts
-import { execFile as execFile5, spawn as spawn2 } from "node:child_process";
-import { closeSync as closeSync3, openSync as openSync3, readFileSync as readFileSync7, readSync as readSync2, statSync as statSync4 } from "node:fs";
-import { homedir as homedir7 } from "node:os";
-import { join as join8 } from "node:path";
+import { execFile as execFile4, spawn as spawn2 } from "node:child_process";
+import { closeSync as closeSync3, openSync as openSync3, readFileSync as readFileSync6, readSync as readSync2, statSync as statSync3 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
+import { join as join6 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
@@ -3735,7 +3550,7 @@ function readRecentCalls(limit = 10, stat) {
   if (!(limit > 0)) return calls;
   let fd;
   try {
-    const { size, mtimeMs } = stat ?? statSync4(LEDGER_PATH);
+    const { size, mtimeMs } = stat ?? statSync3(LEDGER_PATH);
     if (recentCache?.path === LEDGER_PATH && recentCache.size === size && recentCache.mtimeMs === mtimeMs && recentCache.limit === limit) return recentCache.calls;
     fd = openSync3(LEDGER_PATH, "r");
     let position = size;
@@ -3771,7 +3586,7 @@ function envWithCodexHome(codexHome) {
 }
 function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile5(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
+    execFile4(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -3782,7 +3597,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   });
 }
 async function checkCodexStatus(pluginBinDir, codexHome) {
-  const script = join8(pluginBinDir, "codex-status.mjs");
+  const script = join6(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -3790,8 +3605,8 @@ async function checkCodexStatus(pluginBinDir, codexHome) {
 }
 function readCodexAccount(codexHome) {
   try {
-    const authPath = join8(codexHome || join8(homedir7(), ".codex"), "auth.json");
-    const raw = readFileSync7(authPath, "utf8");
+    const authPath = join6(codexHome || join6(homedir5(), ".codex"), "auth.json");
+    const raw = readFileSync6(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
@@ -3851,10 +3666,10 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       const matches = chunk.match(URL_RE);
       if (matches) {
         for (const raw of matches) {
-          const clean = raw.replace(/[.,;:!?]+$/, "");
-          if (!foundUrl || !clean.includes("localhost") && !clean.includes("127.0.0.1") && (foundUrl.includes("localhost") || foundUrl.includes("127.0.0.1"))) {
-            foundUrl = clean;
-            onUrl(clean);
+          const clean2 = raw.replace(/[.,;:!?]+$/, "");
+          if (!foundUrl || !clean2.includes("localhost") && !clean2.includes("127.0.0.1") && (foundUrl.includes("localhost") || foundUrl.includes("127.0.0.1"))) {
+            foundUrl = clean2;
+            onUrl(clean2);
           }
         }
       }
@@ -3893,7 +3708,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       if (child && !child.killed) {
         try {
           if (isWin && child.pid) {
-            execFile5("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+            execFile4("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
             });
           } else {
             child.kill();
@@ -3934,7 +3749,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   });
 }
 async function checkCodexLimits(pluginBinDir, codexHome) {
-  const script = join8(pluginBinDir, "codex-limits.mjs");
+  const script = join6(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -3957,7 +3772,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
-  const script = join8(pluginBinDir, "codex-reset.mjs");
+  const script = join6(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -4044,7 +3859,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join8(homedir7(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join6(homedir5(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -4120,7 +3935,7 @@ function addTokenRow(byModel, entry) {
 function updateLedgerCache() {
   let fd;
   try {
-    const stat = statSync4(LEDGER_PATH);
+    const stat = statSync3(LEDGER_PATH);
     const previous = ledgerCache.stat;
     if (previous && (stat.size < previous.size || stat.dev !== previous.dev || stat.ino !== previous.ino || stat.size === previous.size && stat.mtimeMs !== previous.mtimeMs)) {
       ledgerCache = createLedgerCache(stat);
@@ -4194,6 +4009,8 @@ function summarizeAccounts() {
   const store = readCodexAccountsStore();
   const labelMap = /* @__PURE__ */ new Map();
   labelMap.set("bee-api", "Bee API");
+  labelMap.set("openai-api", "OpenAI API");
+  labelMap.set("claude-api", "Claude API");
   store.accounts.forEach((a, idx) => {
     const info = readCodexAccount(a.codexHome || void 0);
     const shortEmail = info.email ? info.email.split("@")[0] : "";
@@ -4224,10 +4041,768 @@ function readPanelLedger(sessionId, accountId, scope) {
   return { tokensByScope, tokens, ledger: tokens, recentCalls };
 }
 
+// src/provider-apis.ts
+import { readFileSync as readFileSync7 } from "node:fs";
+var BASE_URLS = {
+  openai: "https://api.openai.com/v1",
+  claude: "https://api.anthropic.com/v1"
+};
+var CLAUDE_MODELS = ["claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5"];
+function clean(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function normalizeConfig2(raw = {}) {
+  const models = Array.isArray(raw.models) ? [...new Set(raw.models.map(clean).filter(Boolean))] : [];
+  const selected = clean(raw.selectedModel);
+  return {
+    mode: raw.mode === "fallback" || raw.mode === "priority" ? raw.mode : "off",
+    apiKey: clean(raw.apiKey),
+    models,
+    selectedModel: models.includes(selected) ? selected : models[0] ?? "",
+    routing: normalizeBeeRouting(raw.routing),
+    showCard: raw.showCard === true
+  };
+}
+function readProviderApiConfig(provider) {
+  try {
+    return normalizeConfig2(JSON.parse(readFileSync7(API_PATHS[provider], "utf8").replace(/^\uFEFF/, "")));
+  } catch {
+    return normalizeConfig2();
+  }
+}
+function saveProviderApiConfig(provider, cfg) {
+  writeApiConfig(API_PATHS[provider], normalizeConfig2(cfg));
+}
+function toPublicProviderApiState(provider, cfg, catalogModels = []) {
+  return {
+    provider,
+    mode: cfg.mode,
+    hasKey: Boolean(cfg.apiKey),
+    maskedKey: maskApiKey(cfg.apiKey),
+    models: [...cfg.models],
+    selectedModel: cfg.selectedModel,
+    routing: normalizeBeeRouting(cfg.routing),
+    showCard: cfg.showCard === true,
+    catalogModels: [...catalogModels]
+  };
+}
+function saveUpdate2(provider, previous, config) {
+  try {
+    saveProviderApiConfig(provider, config);
+    return { ok: true, config };
+  } catch {
+    return { ok: false, config: previous, error: "Could not save API settings" };
+  }
+}
+function updateProviderApiSettings(provider, patch) {
+  const previous = readProviderApiConfig(provider);
+  const config = { ...previous };
+  if (typeof patch.showCard === "boolean") config.showCard = patch.showCard;
+  const key = clean(patch.apiKey);
+  if (key && key !== previous.apiKey) {
+    config.apiKey = key;
+    config.showCard = true;
+    if (config.mode === "off") config.mode = "fallback";
+  }
+  return saveUpdate2(provider, previous, config);
+}
+function clearProviderApiKey(provider) {
+  const config = { ...readProviderApiConfig(provider), apiKey: "", mode: "off" };
+  saveProviderApiConfig(provider, config);
+  return config;
+}
+function setProviderShowCard(provider, show) {
+  const config = readProviderApiConfig(provider);
+  if (config.showCard !== show) {
+    config.showCard = Boolean(show);
+    saveProviderApiConfig(provider, config);
+  }
+  return config;
+}
+function setProviderApiMode(provider, mode) {
+  const config = readProviderApiConfig(provider);
+  if (mode === "priority" || mode === "fallback" || mode === "off") {
+    config.mode = mode;
+    saveProviderApiConfig(provider, config);
+  }
+  return config;
+}
+function addProviderModel(provider, model) {
+  const config = readProviderApiConfig(provider);
+  const id = clean(model);
+  if (!id || id.length > 120) return { ok: false, config, error: "Model ID must be 1 to 120 characters" };
+  const exists = config.models.includes(id);
+  if (!exists && config.models.length >= 20) return { ok: false, config, error: "You can save up to 20 models" };
+  return saveUpdate2(provider, config, {
+    ...config,
+    models: exists ? config.models : [...config.models, id],
+    selectedModel: id,
+    mode: !config.models.length && config.apiKey && config.mode === "off" ? "fallback" : config.mode
+  });
+}
+function removeProviderModel(provider, model) {
+  const config = readProviderApiConfig(provider);
+  const id = clean(model);
+  const routing = config.routing ?? DEFAULT_BEE_ROUTING;
+  if (id && (config.models.includes(id) || Object.values(routing).some((tiers) => Object.values(tiers).includes(id)))) {
+    config.models = config.models.filter((value) => value !== id);
+    config.routing = mapRouting((mode, tier) => routing[mode][tier] === id ? "" : routing[mode][tier]);
+    if (config.selectedModel === id) config.selectedModel = config.models[0] ?? "";
+    saveProviderApiConfig(provider, config);
+  }
+  return config;
+}
+function selectProviderModel(provider, model) {
+  const config = readProviderApiConfig(provider);
+  const id = clean(model);
+  if (config.models.includes(id) && id !== config.selectedModel) {
+    config.selectedModel = id;
+    saveProviderApiConfig(provider, config);
+  }
+  return config;
+}
+function saveProviderModelRouting(provider, routing) {
+  const config = readProviderApiConfig(provider);
+  config.routing = normalizeBeeRouting(routing, config.routing);
+  saveProviderApiConfig(provider, config);
+  return toPublicProviderApiState(provider, config);
+}
+function resetProviderModelRouting(provider) {
+  return saveProviderModelRouting(provider, DEFAULT_BEE_ROUTING);
+}
+function isChatModel(id) {
+  return /^(?:gpt-|chatgpt-|o[134])/i.test(id) && !/embedding|tts|whisper|dall-e|moderation|audio|realtime|transcribe|image|instruct/i.test(id);
+}
+async function testProviderApiConnection(provider, apiKey) {
+  const key = clean(apiKey) || readProviderApiConfig(provider).apiKey;
+  if (!key) return { ok: false, message: "Missing API key" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1e4);
+  try {
+    const response = await fetch(`${BASE_URLS[provider]}/models`, {
+      method: "GET",
+      headers: provider === "openai" ? { Authorization: `Bearer ${key}` } : { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      redirect: "error",
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const message = response.status === 401 || response.status === 403 ? "Invalid API key (401/403)" : `API request failed (HTTP ${response.status})`;
+      return { ok: false, message };
+    }
+    const body = await response.json();
+    if (!Array.isArray(body?.data)) return { ok: false, message: "Invalid model catalog" };
+    const ids = /* @__PURE__ */ new Set();
+    for (const item of body.data) {
+      const id = clean(item?.id);
+      if (id && (provider === "claude" || isChatModel(id))) ids.add(id);
+    }
+    const models = [...ids].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+    if (provider === "claude" && !models.length) models.push(...CLAUDE_MODELS);
+    return { ok: true, message: "Connection successful", models };
+  } catch {
+    return { ok: false, message: controller.signal.aborted ? "Request timed out after 10 seconds" : "Could not fetch models" };
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+async function fetchProviderCatalogModels(provider, apiKey) {
+  return (await testProviderApiConnection(provider, apiKey)).models ?? [];
+}
+
+// src/doctor.ts
+var STALE_LOCK_MS = 5 * 60 * 1e3;
+var THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1e3;
+var CONFIG_FILES = [
+  "config.json",
+  "ui-prefs.json",
+  "accounts.json",
+  "bee-api.json",
+  "openai-api.json",
+  "claude-api.json"
+];
+var exec2 = promisify2(execFile5);
+var cliOptions = { cwd: homedir6(), shell: process.platform === "win32", timeout: 3e3, windowsHide: true };
+async function execVersion(tool) {
+  try {
+    const { stdout } = await exec2(tool, ["--version"], cliOptions);
+    return stdout.match(/\bv?(\d+\.\d+\.\d+)\b/i)?.[1] ?? "OK";
+  } catch {
+    return void 0;
+  }
+}
+async function readClaudeAccountInfo(configDir) {
+  try {
+    const env = configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
+    const { stdout } = await exec2("claude", ["auth", "status"], { ...cliOptions, env });
+    if (JSON.parse(stdout)?.loggedIn !== true) return;
+  } catch {
+    return;
+  }
+  const dirs = configDir ? [configDir] : [join7(homedir6(), ".claude"), homedir6()];
+  for (const dir of dirs) {
+    try {
+      const account = JSON.parse(readFileSync8(join7(dir, ".claude.json"), "utf8"))?.oauthAccount;
+      const trial = parseSubscriptionDate(account?.claudeCodeTrialEndsAt);
+      if (trial) return { subscriptionUntil: trial.toISOString() };
+      const renewal = parseSubscriptionDate(account?.subscriptionCreatedAt);
+      if (!renewal) continue;
+      const day = renewal.getUTCDate();
+      while (renewal.getTime() <= Date.now()) {
+        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0);
+        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()));
+      }
+      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true };
+    } catch {
+    }
+  }
+  return {};
+}
+function accountCheck(id, version, accounts, vi) {
+  const now = Date.now();
+  let expired = 0;
+  let soon = 0;
+  for (const account of accounts) {
+    const until = parseSubscriptionDate(account.subscriptionUntil);
+    if (!until) continue;
+    if (until.getTime() <= now) expired++;
+    else if (until.getTime() <= now + THREE_DAYS_MS) soon++;
+  }
+  const parts = [version ? `CLI ${version}` : vi ? "Kh\xF4ng t\xECm th\u1EA5y CLI" : "CLI unavailable"];
+  parts.push(vi ? `${accounts.length} t\xE0i kho\u1EA3n \u0111\xE3 \u0111\u0103ng nh\u1EADp` : `${accounts.length} signed in`);
+  if (expired) parts.push(vi ? `${expired} \u0111\xE3 h\u1EBFt h\u1EA1n` : `${expired} expired`);
+  if (soon) parts.push(vi ? `${soon} h\u1EBFt h\u1EA1n trong 3 ng\xE0y` : `${soon} expiring within 3 days`);
+  const status = expired && id === "codex" ? "err" : expired || soon || !version || !accounts.length ? "warn" : "ok";
+  return { id, status, detail: parts.join(" \xB7 ") };
+}
+async function checkClaude(vi) {
+  try {
+    const { accounts } = readClaudeAccountsStore();
+    const [version, info] = await Promise.all([
+      execVersion("claude"),
+      Promise.all(accounts.map((a) => readClaudeAccountInfo(a.configDir)))
+    ]);
+    return accountCheck("claude", version, info.filter((a) => !!a), vi);
+  } catch {
+    return { id: "claude", status: "err", detail: vi ? "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c t\xE0i kho\u1EA3n Claude" : "Cannot read Claude accounts" };
+  }
+}
+function checkApis(vi) {
+  const apis = { Bee: readBeeApiConfig(), OpenAI: readProviderApiConfig("openai"), Claude: readProviderApiConfig("claude") };
+  const count = Object.values(apis).filter((api) => api.apiKey).length;
+  const parts = [vi ? `${count}/3 API \u0111\xE3 c\xF3 kh\xF3a` : `${count}/3 APIs with keys`];
+  let missing = false;
+  for (const [name, api] of Object.entries(apis)) {
+    if (api.mode === "off") continue;
+    const mode = api.mode === "fallback" ? vi ? "d\u1EF1 ph\xF2ng" : "fallback" : vi ? "\u01B0u ti\xEAn" : "priority";
+    const noModels = !!api.apiKey && !api.models.length;
+    missing ||= noModels;
+    parts.push(`${name} ${mode}` + (noModels ? vi ? " (ch\u01B0a c\xF3 m\xF4 h\xECnh)" : " (no models)" : ""));
+  }
+  return { id: "apis", status: missing ? "warn" : "ok", detail: parts.join(" \xB7 ") };
+}
+function isObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function checkConfig(vi) {
+  const invalid = CONFIG_FILES.filter((name) => {
+    try {
+      return !isObject(JSON.parse(readFileSync8(join7(DATA_DIR, name), "utf8")));
+    } catch (err) {
+      return err.code !== "ENOENT";
+    }
+  });
+  return invalid.length ? { id: "config", status: "err", detail: (vi ? "JSON kh\xF4ng h\u1EE3p l\u1EC7 \u2014 " : "Invalid JSON \u2014 ") + invalid.join(", ") } : { id: "config", status: "ok", detail: vi ? "C\u1EA5u h\xECnh h\u1EE3p l\u1EC7" : "Configuration valid" };
+}
+function deadPid(entry) {
+  const pid = isObject(entry) ? entry.pid : void 0;
+  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (err) {
+    return err.code === "ESRCH";
+  }
+}
+function inspectState(fix) {
+  const counts = { locks: 0, running: 0, inFlight: 0, cooldowns: 0, skipped: 0 };
+  const cutoff = Date.now() - STALE_LOCK_MS;
+  let names;
+  try {
+    names = readdirSync2(DATA_DIR);
+  } catch (err) {
+    if (err.code !== "ENOENT") counts.skipped++;
+    return counts;
+  }
+  for (const name of names) {
+    if (!name.endsWith(".lock")) continue;
+    const path = join7(DATA_DIR, name);
+    try {
+      const stat = lstatSync(path, { throwIfNoEntry: false });
+      if (!stat?.isFile() || stat.mtimeMs >= cutoff) continue;
+      if (!fix) counts.locks++;
+    } catch {
+      counts.skipped++;
+    }
+  }
+  for (const path of [RUNNING_PATH, SESSION_ACCOUNTS_PATH, join7(DATA_DIR, "claude-session-accounts.json")]) {
+    const lock = path + ".lock";
+    let acquired = false;
+    try {
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
+      if (fix) {
+        writeFileSync6(lock, "", { flag: "wx", mode: 384 });
+        acquired = true;
+      }
+      const data = JSON.parse(readFileSync8(path, "utf8"));
+      const running = path === RUNNING_PATH;
+      const tasks = Array.isArray(data) ? data : data?.tasks;
+      if (running ? !Array.isArray(tasks) : !isObject(data)) {
+        counts.skipped++;
+        continue;
+      }
+      const entries = running ? tasks : Array.isArray(data.inFlight) ? data.inFlight : [];
+      const kept = entries.filter((entry) => !deadPid(entry));
+      const dead = entries.length - kept.length;
+      let cooldowns = 0;
+      if (!running) {
+        if (dead) data.inFlight = kept;
+        for (const key of ["cooldowns", "cooldown"]) {
+          const value = data[key];
+          if (!isObject(value) && !Array.isArray(value)) continue;
+          cooldowns += Object.keys(value).length;
+          data[key] = Array.isArray(value) ? [] : {};
+        }
+      }
+      if (fix && (dead || cooldowns)) {
+        if (running && !Array.isArray(data)) data.tasks = kept;
+        writeFileSync6(lock, JSON.stringify(Array.isArray(data) ? kept : data) + "\n", "utf8");
+        renameSync6(lock, path);
+        acquired = false;
+      }
+      counts[running ? "running" : "inFlight"] += dead;
+      counts.cooldowns += cooldowns;
+    } catch {
+      counts.skipped++;
+    } finally {
+      if (acquired) {
+        try {
+          unlinkSync3(lock);
+        } catch {
+          counts.skipped++;
+        }
+      }
+    }
+  }
+  return counts;
+}
+function stateSummary(counts, vi) {
+  const { locks, running, inFlight, cooldowns, skipped } = counts;
+  const parts = [];
+  if (locks) parts.push(vi ? `${locks} kh\xF3a c\u0169 (gi\u1EEF l\u1EA1i)` : `old locks preserved ${locks}`);
+  if (running) parts.push(vi ? `${running} PID \u0111\xE3 d\u1EEBng (running)` : `dead running PIDs ${running}`);
+  if (inFlight) parts.push(vi ? `${inFlight} PID \u0111\xE3 d\u1EEBng (inFlight)` : `dead inFlight PIDs ${inFlight}`);
+  if (cooldowns) parts.push(vi ? `${cooldowns} m\u1EE5c ch\u1EDD` : `cooldowns ${cooldowns}`);
+  const fixable = running + inFlight + cooldowns > 0;
+  if (skipped) parts.push(vi ? `b\u1ECF qua ${skipped}` : `skipped ${skipped}`);
+  return { fixable, detail: parts.join(", ") };
+}
+async function runDoctorChecks(lang = "en") {
+  const vi = lang === "vi";
+  const [npm, codex, claude] = await Promise.all([execVersion("npm"), execVersion("codex"), checkClaude(vi)]);
+  const accounts = readCodexAccountsStore().accounts.map((a) => readCodexAccount(a.codexHome)).filter((a) => a.email || a.plan || a.accountId || a.authMode || a.subscriptionUntil);
+  const state = stateSummary(inspectState(false), vi);
+  const checks = [
+    {
+      id: "node",
+      status: npm ? "ok" : "warn",
+      detail: `Node ${process.version} \xB7 ${npm ? `npm ${npm}` : vi ? "Kh\xF4ng t\xECm th\u1EA5y npm" : "npm unavailable"}`
+    },
+    accountCheck("codex", codex, accounts, vi),
+    claude,
+    checkApis(vi),
+    {
+      id: "locks",
+      status: state.detail ? "warn" : "ok",
+      fixable: state.fixable,
+      detail: state.detail || (vi ? "Kh\xF4ng c\u1EA7n d\u1ECDn d\u1EB9p" : "No cleanup needed")
+    },
+    checkConfig(vi)
+  ];
+  return { checkedAt: Date.now(), checks, fixableCount: checks.filter((item) => item.fixable).length };
+}
+async function runDoctorAutoFix(lang = "en") {
+  const vi = lang === "vi";
+  const { fixable, detail } = stateSummary(inspectState(true), vi);
+  const report = await runDoctorChecks(lang);
+  report.fixedSummary = fixable ? (vi ? "\u0110\xE3 d\u1ECDn \u2014 " : "Cleaned \u2014 ") + detail : detail || (vi ? "Kh\xF4ng c\u1EA7n d\u1ECDn d\u1EB9p" : "No cleanup needed");
+  return report;
+}
+
+// src/addons.ts
+import { execFile as execFile6 } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync as mkdirSync6,
+  mkdtempSync,
+  readFileSync as readFileSync9,
+  renameSync as renameSync7,
+  rmSync as rmSync3,
+  writeFileSync as writeFileSync7
+} from "node:fs";
+import { homedir as homedir7 } from "node:os";
+import { dirname as dirname2, join as join8 } from "node:path";
+var CATALOG = {
+  context7: {
+    name: "Context7",
+    kind: "mcp",
+    repoUrl: "https://github.com/upstash/context7",
+    config: { command: "npx", args: ["-y", "@upstash/context7-mcp"] }
+  },
+  codegraph: {
+    name: "CodeGraph",
+    kind: "mcp",
+    repoUrl: "https://github.com/colbymchenry/codegraph",
+    config: { command: "npx", args: ["-y", "@colbymchenry/codegraph", "serve", "--mcp"] }
+  },
+  superpowers: {
+    name: "Superpowers",
+    kind: "plugin",
+    repoUrl: "https://github.com/obra/superpowers"
+  },
+  "frontend-design": {
+    name: "Frontend Design",
+    kind: "skill",
+    repoUrl: "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
+    rawUrl: "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md"
+  }
+};
+var AGY_DIR = join8(homedir7(), ".gemini", "antigravity");
+var MCP_CONFIG_PATH = join8(AGY_DIR, "mcp_config.json");
+var ACTIVE_SKILL_DIR = join8(AGY_DIR, "skills", "frontend-design");
+var DISABLED_SKILL_DIR = join8(DATA_DIR, "disabled-skills", "frontend-design");
+var MAX_SKILL_BYTES = 256 * 1024;
+var lastErrors = /* @__PURE__ */ new Map();
+function resolveAgyCandidates() {
+  const candidates = [];
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA || join8(homedir7(), "AppData", "Local");
+    candidates.push(join8(localAppData, "agy", "bin", "agy.exe"));
+    candidates.push(join8(homedir7(), ".gemini", "bin", "agy.exe"));
+  } else {
+    candidates.push(join8(homedir7(), ".gemini", "bin", "agy"));
+    candidates.push("/usr/local/bin/agy");
+  }
+  const existing = candidates.filter((p) => existsSync(p));
+  return [...existing, "agy"];
+}
+function isRecord2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function readMcpConfig() {
+  let text;
+  try {
+    text = readFileSync9(MCP_CONFIG_PATH, "utf8");
+  } catch (error) {
+    if (isRecord2(error) && error.code === "ENOENT") return { mcpServers: {} };
+    throw error;
+  }
+  if (!text.trim()) return { mcpServers: {} };
+  const parsed = JSON.parse(text);
+  if (!isRecord2(parsed)) throw new Error("Expected an object in mcp_config.json.");
+  const servers = parsed.mcpServers;
+  if (servers === void 0) return { ...parsed, mcpServers: {} };
+  if (!isRecord2(servers)) throw new Error("Expected mcpServers to be an object.");
+  return { ...parsed, mcpServers: servers };
+}
+function writeAtomically(path, contents) {
+  const parent = dirname2(path);
+  mkdirSync6(parent, { recursive: true });
+  const tempDir = mkdtempSync(join8(parent, ".addon-"));
+  try {
+    const tempFile = join8(tempDir, "contents");
+    writeFileSync7(tempFile, contents, { encoding: "utf8", mode: 384 });
+    renameSync7(tempFile, path);
+  } finally {
+    rmSync3(tempDir, { recursive: true, force: true });
+  }
+}
+function writeMcpConfig(obj) {
+  writeAtomically(MCP_CONFIG_PATH, `${JSON.stringify(obj, null, 2)}
+`);
+}
+async function runAgyPlugin(args, timeoutMs = 45e3) {
+  function run(file) {
+    return new Promise((resolve) => {
+      execFile6(
+        file,
+        args,
+        { encoding: "utf8", timeout: timeoutMs, windowsHide: true, shell: false },
+        (error, stdout, stderr) => {
+          resolve({
+            ok: error === null,
+            stdout,
+            stderr: stderr.trim() || error?.message || "",
+            missing: error?.code === "ENOENT"
+          });
+        }
+      );
+    });
+  }
+  let lastResult = { ok: false, stdout: "", stderr: "Antigravity CLI (agy) not found." };
+  for (const candidate of resolveAgyCandidates()) {
+    const result = await run(candidate);
+    lastResult = { ok: result.ok, stdout: result.stdout, stderr: result.stderr };
+    if (!result.missing) return lastResult;
+  }
+  return lastResult;
+}
+async function readSuperpowersStatus() {
+  const result = await runAgyPlugin(["plugin", "list", "--json"], 8e3);
+  if (!result.ok) throw new Error(result.stderr || "Could not list Antigravity plugins.");
+  const items = JSON.parse(result.stdout);
+  if (!Array.isArray(items)) throw new Error("Expected a JSON array from agy plugin list.");
+  for (const item of items) {
+    if (isRecord2(item) && typeof item.name === "string" && item.name.toLowerCase().includes("superpowers")) {
+      return {
+        installed: true,
+        enabled: typeof item.enabled === "boolean" ? item.enabled : item.disabled !== true,
+        pluginName: item.name
+      };
+    }
+  }
+  return { installed: false, enabled: false, pluginName: "superpowers" };
+}
+function hasSkill(directory) {
+  return existsSync(join8(directory, "SKILL.md"));
+}
+async function readAllAddonsStatus() {
+  const states = Object.keys(CATALOG).map((id) => {
+    const { name, kind, repoUrl } = CATALOG[id];
+    return { id, name, kind, repoUrl, installed: false, enabled: false };
+  });
+  const mcpStates = states.filter((state) => state.kind === "mcp");
+  try {
+    const cfg = readMcpConfig();
+    for (const state of mcpStates) {
+      state.installed = state.enabled = Boolean(cfg.mcpServers[state.id]);
+    }
+  } catch (error) {
+    for (const state of mcpStates) state.error = errorMessage(error);
+  }
+  for (const state of states) {
+    if (state.id === "superpowers") {
+      try {
+        const status = await readSuperpowersStatus();
+        state.installed = status.installed;
+        state.enabled = status.enabled;
+      } catch (error) {
+        state.error = errorMessage(error);
+      }
+    } else if (state.id === "frontend-design") {
+      state.enabled = hasSkill(ACTIVE_SKILL_DIR);
+      state.installed = state.enabled || hasSkill(DISABLED_SKILL_DIR);
+    }
+    if (!state.error && lastErrors.has(state.id)) {
+      state.error = lastErrors.get(state.id);
+    }
+  }
+  return states;
+}
+async function downloadSkill() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1e4);
+  try {
+    const response = await fetch(CATALOG["frontend-design"].rawUrl, {
+      signal: controller.signal
+    });
+    if (response.status !== 200) throw new Error(`Skill download returned HTTP ${response.status}.`);
+    if (!response.body) throw new Error("Skill download was empty.");
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > MAX_SKILL_BYTES) throw new Error("Skill download exceeded 256 KB.");
+        chunks.push(part.value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    if (!text.trim()) throw new Error("Skill download was empty.");
+    return text;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+function moveSkill(source, destination) {
+  const parent = dirname2(destination);
+  mkdirSync6(parent, { recursive: true });
+  if (existsSync(destination)) {
+    rmSync3(destination, { recursive: true, force: true });
+  }
+  try {
+    renameSync7(source, destination);
+    return;
+  } catch (error) {
+    const code = isRecord2(error) ? error.code : void 0;
+    if (code !== "EXDEV" && code !== "EPERM" && code !== "EEXIST") throw error;
+  }
+  const tempDir = mkdtempSync(join8(parent, ".addon-"));
+  try {
+    const copy = join8(tempDir, "frontend-design");
+    cpSync(source, copy, { recursive: true, verbatimSymlinks: true });
+    if (existsSync(destination)) {
+      rmSync3(destination, { recursive: true, force: true });
+    }
+    renameSync7(copy, destination);
+    rmSync3(source, { recursive: true, force: true });
+  } finally {
+    rmSync3(tempDir, { recursive: true, force: true });
+  }
+}
+async function applyAction(id, action) {
+  const enable = action === "enable";
+  switch (id) {
+    case "context7":
+    case "codegraph": {
+      const cfg = readMcpConfig();
+      if (enable) {
+        cfg.mcpServers[id] = CATALOG[id].config;
+        writeMcpConfig(cfg);
+      } else if (Object.hasOwn(cfg.mcpServers, id)) {
+        delete cfg.mcpServers[id];
+        writeMcpConfig(cfg);
+      }
+      break;
+    }
+    case "superpowers": {
+      const { installed, pluginName } = await readSuperpowersStatus();
+      let result;
+      if (installed) {
+        result = await runAgyPlugin(["plugin", action, pluginName]);
+      } else if (enable) {
+        result = await runAgyPlugin(["plugin", "install", CATALOG.superpowers.repoUrl], 9e4);
+      }
+      if (result && !result.ok) {
+        throw new Error(result.stderr || result.stdout || `Superpowers ${action} failed.`);
+      }
+      break;
+    }
+    case "frontend-design": {
+      if (action === "uninstall") {
+        for (const dir of [ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR]) {
+          rmSync3(dir, { recursive: true, force: true });
+        }
+      } else if (enable && !hasSkill(ACTIVE_SKILL_DIR)) {
+        if (hasSkill(DISABLED_SKILL_DIR)) {
+          moveSkill(DISABLED_SKILL_DIR, ACTIVE_SKILL_DIR);
+        } else {
+          const text = await downloadSkill();
+          writeAtomically(join8(ACTIVE_SKILL_DIR, "SKILL.md"), text);
+        }
+      } else if (!enable && hasSkill(ACTIVE_SKILL_DIR)) {
+        moveSkill(ACTIVE_SKILL_DIR, DISABLED_SKILL_DIR);
+      }
+      break;
+    }
+  }
+  const outcome = { enable: "enabled", disable: "disabled", uninstall: "uninstalled" }[action];
+  return { ok: true, message: `${CATALOG[id].name} ${outcome}.` };
+}
+var pending2 = /* @__PURE__ */ new Map();
+async function changeAddon(id, action) {
+  if (!Object.hasOwn(CATALOG, id)) {
+    return { ok: false, message: `Unknown add-on: ${String(id)}` };
+  }
+  const operation = Promise.resolve(pending2.get(id)).then(async () => {
+    const res = await applyAction(id, action);
+    lastErrors.delete(id);
+    return res;
+  }).catch((error) => {
+    const msg = errorMessage(error);
+    lastErrors.set(id, msg);
+    return { ok: false, message: msg };
+  });
+  pending2.set(id, operation);
+  try {
+    return await operation;
+  } finally {
+    if (pending2.get(id) === operation) pending2.delete(id);
+  }
+}
+async function toggleAddon(id, enable) {
+  return changeAddon(id, enable ? "enable" : "disable");
+}
+async function uninstallAddon(id) {
+  return changeAddon(id, "uninstall");
+}
+
+// src/ui/types.ts
+function toProviderTestResult(provider, result) {
+  return {
+    at: Date.now(),
+    ok: result.ok,
+    baseUrl: provider === "openai" ? "https://api.openai.com/v1" : "https://api.anthropic.com/v1",
+    catalogCount: result.models?.length,
+    error: result.ok ? void 0 : result.message
+  };
+}
+
+// src/logger.ts
+import { appendFileSync, mkdirSync as mkdirSync7, renameSync as renameSync8, statSync as statSync4, unlinkSync as unlinkSync4 } from "node:fs";
+import { homedir as homedir8 } from "node:os";
+import { join as join9 } from "node:path";
+var LOG_DIR = join9(homedir8(), ".gemini", "codex-router", "logs");
+var ACTIVITY_LOG_PATH = join9(LOG_DIR, "activity.jsonl");
+var BACKUP_LOG_PATH = join9(LOG_DIR, "activity.1.jsonl");
+var MAX_BYTES = 512 * 1024;
+function shortId(id) {
+  if (!id) return "";
+  return id.slice(0, 8);
+}
+function logActivity(src, event, fields = {}) {
+  try {
+    mkdirSync7(LOG_DIR, { recursive: true });
+    try {
+      const st = statSync4(ACTIVITY_LOG_PATH);
+      if (st.size >= MAX_BYTES) {
+        try {
+          unlinkSync4(BACKUP_LOG_PATH);
+        } catch {
+        }
+        try {
+          renameSync8(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+        } catch {
+        }
+      }
+    } catch {
+    }
+    const entry = {
+      ts: (/* @__PURE__ */ new Date()).toISOString(),
+      src,
+      event,
+      ...fields
+    };
+    appendFileSync(ACTIVITY_LOG_PATH, JSON.stringify(entry) + "\n", "utf8");
+  } catch {
+  }
+}
+
 // src/mcp-app-backend.mjs
 var bin = dirname3(fileURLToPath(import.meta.url));
 var CURRENT_VERSION = package_default.version;
 var updates;
+var doctorReport;
 var selectedSessionId = "";
 var newestKey = "";
 var tokenScope = readUiPrefs().tokenScope ?? "session";
@@ -4282,6 +4857,9 @@ var probing = false;
 var probeGeneration = 0;
 var cachedBeeCatalog = [];
 var lastBeeTestResult = void 0;
+var cachedProviderCatalog = { openai: [], claude: [] };
+var lastProviderTestResult = {};
+var providerRequest = { openai: 0, claude: 0 };
 function invalidateMetrics() {
   lastMetrics = void 0;
   expiresAt = 0;
@@ -4381,6 +4959,7 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     selectedSessionId: activeId,
     tokenScope,
     updates,
+    doctorReport,
     ...panelLedger,
     codexStatus,
     codexLimits,
@@ -4391,6 +4970,10 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     activeAccountId: effectiveActiveAccountId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
+    openaiApi: toPublicProviderApiState("openai", readProviderApiConfig("openai"), cachedProviderCatalog.openai),
+    openaiTestResult: lastProviderTestResult.openai,
+    claudeApi: toPublicProviderApiState("claude", readProviderApiConfig("claude"), cachedProviderCatalog.claude),
+    claudeTestResult: lastProviderTestResult.claude,
     codexRouting: readCodexModelRouting(),
     codexModels: readCodexModelCatalog(activeSlot?.codexHome || void 0),
     addons: Array.isArray(addons) ? addons : [],
@@ -4440,6 +5023,70 @@ function startClaudeLogin(configDir) {
   });
 }
 process.once("exit", () => login?.cancel());
+async function handleProviderApiAction(args, lang) {
+  const { provider } = args;
+  if (provider !== "openai" && provider !== "claude") return;
+  switch (args.action) {
+    case "providerApiSetMode":
+      setProviderApiMode(provider, args.mode);
+      break;
+    case "providerApiUpdateSettings": {
+      const result = updateProviderApiSettings(provider, { apiKey: args.apiKey, showCard: args.showCard });
+      if (!result.ok) {
+        if (result.error) showNotice(result.error);
+      } else if (typeof args.apiKey === "string" && args.apiKey.trim()) {
+        providerRequest[provider]++;
+        cachedProviderCatalog[provider] = [];
+        lastProviderTestResult[provider] = void 0;
+      }
+      break;
+    }
+    case "providerApiClearKey":
+      clearProviderApiKey(provider);
+      providerRequest[provider]++;
+      cachedProviderCatalog[provider] = [];
+      lastProviderTestResult[provider] = void 0;
+      break;
+    case "providerApiTest": {
+      const request = ++providerRequest[provider];
+      const result = await testProviderApiConnection(provider, args.apiKey);
+      if (request !== providerRequest[provider]) return;
+      lastProviderTestResult[provider] = toProviderTestResult(provider, result);
+      if (result.ok && result.models) cachedProviderCatalog[provider] = result.models;
+      break;
+    }
+    case "providerApiFetchCatalog": {
+      const request = ++providerRequest[provider];
+      const models = await fetchProviderCatalogModels(provider, args.apiKey);
+      if (request === providerRequest[provider]) cachedProviderCatalog[provider] = models;
+      break;
+    }
+    case "providerApiAddModel": {
+      const result = addProviderModel(provider, args.modelId);
+      if (!result.ok && result.error) showNotice(result.error);
+      break;
+    }
+    case "providerApiRemoveModel":
+      removeProviderModel(provider, args.modelId);
+      break;
+    case "providerApiSelectModel":
+      selectProviderModel(provider, args.modelId);
+      break;
+    case "providerApiSaveRouting":
+      if (args.routing && typeof args.routing === "object" && !Array.isArray(args.routing)) {
+        saveProviderModelRouting(provider, args.routing);
+        showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg);
+      }
+      break;
+    case "providerApiResetRouting":
+      resetProviderModelRouting(provider);
+      showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg);
+      break;
+    case "providerApiSetShowCard":
+      if (typeof args.show === "boolean") setProviderShowCard(provider, args.show);
+      break;
+  }
+}
 async function handleAppAction(args) {
   const { action } = args;
   const reqSessionId = typeof args.sessionId === "string" ? args.sessionId : "";
@@ -4448,8 +5095,23 @@ async function handleAppAction(args) {
   if (action !== "getState") {
     logActivity("app", "ui_action", { action, session: shortId(reqSessionId) });
   }
+  if (typeof action === "string" && action.startsWith("providerApi")) {
+    try {
+      await handleProviderApiAction(args, lang);
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : String(err));
+    }
+    return buildPanelSnapshot({ sessionId: reqSessionId });
+  }
   switch (action) {
     case "getState":
+      break;
+    case "runDoctor":
+      doctorReport = await runDoctorChecks(lang);
+      break;
+    case "fixDoctor":
+      doctorReport = await runDoctorAutoFix(lang);
+      if (doctorReport?.fixedSummary) showNotice(doctorReport.fixedSummary);
       break;
     case "checkUpdates":
       updates = await checkAllUpdates(CURRENT_VERSION, true);

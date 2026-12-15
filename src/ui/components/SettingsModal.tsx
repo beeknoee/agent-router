@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CLAUDE_EFFORT_OPTIONS, CLAUDE_MODEL_OPTIONS, ClaudeCliPublicState, ClaudeModelRouting } from '../../claude-cli'
 import type { UpdatesSnapshot } from '../../updates'
 import { CliInstallButton } from './InstallGuideModal'
-import { BeeknoeeLogo, CheckIcon, ClaudeLogo, CodexLogoIcon, EyeIcon, EyeOffIcon, FlagIcon, RefreshIcon, SpinnerIcon, TagVersionIcon, TrashIcon, UpgradeArrowIcon } from '../icons'
+import { BeeknoeeLogo as BeeLogo, CheckIcon, ClaudeLogo, CodexLogoIcon, EyeIcon, EyeOffIcon, FlagIcon, OpenAiLogo, RefreshIcon, SpinnerIcon, TagVersionIcon, TrashIcon, UpgradeArrowIcon } from '../icons'
 import type {
   BeeApiMode, BeeApiPublicState, BeeModelRouting, BeeTestResult, CodexModelOption,
-  CodexCliStatus, CodexModelRouting, Lang, PostMessageFn, WebviewStrings,
+  CodexCliStatus, CodexModelRouting, Lang, PanelData, PostMessageFn, Provider, ProviderApiPublicState, WebviewStrings,
 } from '../types'
 
 const SETTINGS_TABS = ['general', 'codex', 'claude', 'bee'] as const
@@ -15,9 +15,20 @@ const claudeModelOptions: typeof CLAUDE_MODEL_OPTIONS = [
 ]
 const claudeEfforts: typeof CLAUDE_EFFORT_OPTIONS = ['low', 'medium', 'high', 'xhigh', 'max']
 export type SettingsTab = typeof SETTINGS_TABS[number]
+type ApiProvider = 'bee' | Provider
+const API_NAMES = { bee: 'Beeknoee', openai: 'OpenAI', claude: 'Claude' }
+const KEY_PLACEHOLDERS = { bee: 'sk-bee-...', openai: 'sk-...', claude: 'sk-ant-...' }
 
 interface SettingsModalProps {
   initialTab?: SettingsTab
+  initialApiProvider?: ApiProvider
+  apis: Partial<Record<Provider, ProviderApiPublicState>>
+  openaiTestResult?: BeeTestResult
+  claudeTestResult?: BeeTestResult
+  isProviderPending: (provider: Provider, key: string) => boolean
+  doctorReport?: PanelData['doctorReport']
+  doctorPending: boolean
+  doctorFixPending: boolean
   updates?: UpdatesSnapshot
   codexStatus: CodexCliStatus
   checkingUpdates?: boolean
@@ -62,8 +73,39 @@ const ACTIVE_BEE_ROUTING: BeeModelRouting = {
   write: { easy: '', medium: '', hard: '' },
 }
 
+function useApiKeyDraft(result: BeeTestResult | undefined, isVi: boolean, initialVerified: boolean, initialError = '') {
+  const [apiKey, setApiKey] = useState('')
+  const [showKey, setShowKey] = useState(false)
+  const [verified, setVerified] = useState(initialVerified)
+  const [testError, setTestError] = useState(initialError)
+  const awaitingTestAt = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (awaitingTestAt.current === null || !result || result.at < awaitingTestAt.current) return
+    awaitingTestAt.current = null
+    setVerified(result.ok)
+    setTestError(result.ok ? '' : result.error || (isVi ? 'Kiểm tra kết nối thất bại.' : 'Connection test failed.'))
+  }, [result, isVi])
+
+  function invalidateTest() {
+    awaitingTestAt.current = null
+    setVerified(false)
+    setTestError('')
+  }
+
+  return { apiKey, setApiKey, showKey, setShowKey, verified, testError, setTestError, awaitingTestAt, invalidateTest }
+}
+
 export function SettingsModal({
   initialTab = 'general',
+  initialApiProvider = 'bee',
+  apis,
+  openaiTestResult,
+  claudeTestResult,
+  isProviderPending,
+  doctorReport,
+  doctorPending,
+  doctorFixPending,
   updates,
   codexStatus,
   checkingUpdates,
@@ -85,32 +127,50 @@ export function SettingsModal({
   langPending,
   reservePending,
   showCardPending,
-  testing,
-  saving,
-  clearing,
+  testing: beeTesting,
+  saving: beeSaving,
+  clearing: beeClearing,
   onClose,
   onPost,
 }: SettingsModalProps) {
   const [tab, setTab] = useState(initialTab)
+  const [apiProvider, setApiProvider] = useState(initialApiProvider)
+  const isBee = apiProvider === 'bee'
+  const api = isBee ? undefined : apis[apiProvider]
+  const apiName = API_NAMES[apiProvider]
+  const hasKey = isBee ? bee.hasApiKey : Boolean(api?.hasKey)
+  const testing = isBee ? beeTesting : isProviderPending(apiProvider, 'providerApiTest')
+  const saving = isBee ? beeSaving : isProviderPending(apiProvider, 'providerApiUpdateSettings')
+  const clearing = isBee ? beeClearing : isProviderPending(apiProvider, 'providerApiClearKey')
+  const claudeCliLabel = t.showClaudeCardLabel.replace('Claude API', 'Claude CLI')
+  const doctorBusy = doctorPending || doctorFixPending
+  const doctorCheckLabels = {
+    node: t.doctorCheckNode, codex: t.doctorCheckCodex, claude: t.doctorCheckClaude,
+    apis: t.doctorCheckApis, locks: t.doctorCheckLocks, config: t.doctorCheckConfig,
+  }
+  const doctorStatuses = { ok: t.doctorOk, warn: t.doctorWarn, err: t.doctorErr }
   const [routeModes, setRouteModes] = useState<Record<Exclude<SettingsTab, 'general'>, 'read' | 'write'>>({
     codex: 'read', claude: 'read', bee: 'read',
   })
   const [codexEdit, setCodexEdit] = useState<CodexModelRouting>()
-  const [beeEdit, setBeeEdit] = useState<BeeModelRouting>()
+  const [apiEdits, setApiEdits] = useState<Partial<Record<ApiProvider, BeeModelRouting>>>({})
   const [claudeEdit, setClaudeEdit] = useState<ClaudeModelRouting>()
   const codexDraft = codexEdit ?? codexRouting
-  const beeDraft = beeEdit ?? bee.routing ?? ACTIVE_BEE_ROUTING
+  const apiRouting = isBee ? bee.routing : api?.routing
+  const apiEdit = apiEdits[apiProvider]
+  const apiDraft = apiEdit ?? apiRouting ?? ACTIVE_BEE_ROUTING
+  const apiModels = isBee ? bee.models : [...new Set([...(api?.models ?? []), ...(api?.catalogModels ?? [])])]
   const claudeDraft = claudeEdit ?? claude.routing
-  const tabLabels = { general: t.tabGeneral, codex: t.tabCodexModels, claude: t.tabClaudeModels, bee: t.tabBeeApi }
-  const initialVerified = Boolean(bee.hasApiKey && bee.account && !bee.account.error)
-  const [apiKey, setApiKey] = useState('')
-  const [showKey, setShowKey] = useState(false)
+  const tabLabels = { general: t.tabGeneral, codex: t.tabCodexModels, claude: t.tabClaudeModels, bee: 'API' }
+  const drafts = {
+    bee: useApiKeyDraft(testResult, isVi, Boolean(bee.hasApiKey && bee.account && !bee.account.error), bee.hasApiKey ? bee.account?.error : ''),
+    openai: useApiKeyDraft(openaiTestResult, isVi, Boolean(apis.openai?.hasKey && openaiTestResult?.ok), apis.openai?.hasKey ? openaiTestResult?.error : ''),
+    claude: useApiKeyDraft(claudeTestResult, isVi, Boolean(apis.claude?.hasKey && claudeTestResult?.ok), apis.claude?.hasKey ? claudeTestResult?.error : ''),
+  }
+  const { apiKey, setApiKey, showKey, setShowKey, verified, testError, setTestError, awaitingTestAt, invalidateTest } = drafts[apiProvider]
   const [mode, setMode] = useState<BeeApiMode>(!bee.hasApiKey && bee.mode === 'off' ? 'fallback' : bee.mode)
   const [reserveDraft, setReserveDraft] = useState(reservePercent)
   const [langMenuOpen, setLangMenuOpen] = useState(false)
-  const [verified, setVerified] = useState(initialVerified)
-  const [testError, setTestError] = useState(bee.hasApiKey && bee.account?.error ? bee.account.error : '')
-  const awaitingTestAt = useRef<number | null>(null)
   const awaitingSaveRef = useRef(false)
   const langWrapRef = useRef<HTMLDivElement>(null)
 
@@ -120,8 +180,10 @@ export function SettingsModal({
   }, [codexEdit, codexRouting])
 
   useEffect(() => {
-    if (beeEdit && JSON.stringify(beeEdit) === JSON.stringify(bee.routing)) setBeeEdit(undefined)
-  }, [beeEdit, bee.routing])
+    if (apiEdit && JSON.stringify(apiEdit) === JSON.stringify(apiRouting)) {
+      setApiEdits(previous => ({ ...previous, [apiProvider]: undefined }))
+    }
+  }, [apiProvider, apiEdit, apiRouting])
 
   useEffect(() => {
     if (claudeEdit && JSON.stringify(claudeEdit) === JSON.stringify(claude.routing)) setClaudeEdit(undefined)
@@ -154,65 +216,39 @@ export function SettingsModal({
   }, [reservePercent])
 
   useEffect(() => {
-    if (!bee.hasApiKey && !apiKey.trim()) {
-      setVerified(false)
-      setTestError('')
-    }
-  }, [bee.hasApiKey, apiKey])
-
-  useEffect(() => {
-    if (awaitingTestAt.current === null || !testResult) return
-    if (testResult.at >= awaitingTestAt.current - 50) {
-      awaitingTestAt.current = null
-      if (testResult.ok) {
-        setVerified(true)
-        setTestError('')
-      } else {
-        setVerified(false)
-        setTestError(testResult.error || (isVi ? 'Kiểm tra kết nối thất bại.' : 'Connection test failed.'))
-      }
-    }
-  }, [testResult, isVi])
-
-  useEffect(() => {
     if (awaitingSaveRef.current && !saving) {
       awaitingSaveRef.current = false
       onClose()
     }
   }, [saving, onClose])
 
-  function invalidateTest() {
-    setVerified(false)
-    setTestError('')
-  }
-
   function handleTest() {
     if (testing) return
-    const trimmedKey = apiKey.trim()
-    if (!trimmedKey && !bee.hasApiKey) {
-      setVerified(false)
+    const trimmedKey = hasKey ? undefined : apiKey.trim()
+    invalidateTest()
+    if (!trimmedKey && !hasKey) {
       setTestError(isVi ? 'Vui lòng nhập API Key trước khi kiểm tra.' : 'Please enter an API Key before testing.')
       return
     }
-    setTestError('')
     awaitingTestAt.current = Date.now()
-    onPost({
+    onPost(isBee ? {
       type: 'testBeeApiSettings',
       baseUrl: bee.baseUrl,
-      apiKey: trimmedKey || undefined,
-    })
+      apiKey: trimmedKey,
+    } : { type: 'providerApiTest', provider: apiProvider, apiKey: trimmedKey })
   }
 
   function handleSave(event: Event) {
     event.preventDefault()
-    if (!verified || saving || testing) return
+    if (saveDisabled) return
     awaitingSaveRef.current = true
-    onPost({
+    const key = hasKey ? undefined : apiKey.trim()
+    onPost(isBee ? {
       type: 'saveBeeApiSettings',
       baseUrl: bee.baseUrl,
-      apiKey: apiKey.trim() || undefined,
+      apiKey: key,
       mode,
-    })
+    } : { type: 'providerApiUpdateSettings', provider: apiProvider, apiKey: key })
     setApiKey('')
   }
 
@@ -221,21 +257,17 @@ export function SettingsModal({
     {
       value: 'fallback',
       label: t.beeModeFallback,
-      tip: isVi
-        ? 'Tự động chuyển sang Beeknoee API khi toàn bộ tài khoản Codex còn ≤ 20% quota hoặc bị khoá.'
-        : 'Automatically switch to Beeknoee API when every Codex account is at or below 20% quota or locked.',
+      tip: t.beeModeFallbackTip,
     },
     {
       value: 'primary',
       label: t.beeModePrimary,
-      tip: isVi
-        ? 'Gọi thẳng model Beeknoee API đang chọn thay vì Codex.'
-        : 'Use the selected Beeknoee API model directly instead of Codex.',
+      tip: t.beeModePrimaryTip,
     },
   ]
 
   const currentLangItem = LANG_ITEMS.find((i) => i.code === lang) || LANG_ITEMS[0]
-  const saveDisabled = !verified || saving || testing
+  const saveDisabled = !verified || saving || testing || clearing || (!hasKey && !apiKey.trim())
   const saveTip = !verified
     ? isVi
       ? 'Hãy bấm "Kiểm tra" thành công trước khi lưu'
@@ -245,15 +277,16 @@ export function SettingsModal({
   const clearTip = isVi ? 'Xoá API Key' : 'Delete API Key'
   const isCodex = tab === 'codex'
   const isClaude = tab === 'claude'
-  const isBee = tab === 'bee'
+  const isApiTab = tab === 'bee'
   const cliVersion = isCodex || isClaude ? updates?.[tab] : undefined
   const cliMissing = cliVersion?.missing || (!cliVersion?.installed && (isCodex ? codexStatus : claude.status) === 'missing')
   const cliUpdateTip = `${t.cliUpdateBtn}${cliVersion?.latest ? ' v' + cliVersion.latest : ''}`
   const updatingCli = isCodex ? updatingCodexCli : updatingClaudeCli
   const routeMode = tab === 'general' ? 'read' : routeModes[tab]
-  const routingPending = isClaude ? claudeRoutingPending : isCodex ? codexRoutingPending : beeRoutingPending
-  const routingTitle = isBee ? t.beeRoutingTitle : t.routingSectionTitle
-  const routingHint = isClaude ? t.claudeRoutingHint : isCodex ? t.codexRoutingHint : t.beeRoutingHint
+  const routingPending = isClaude ? claudeRoutingPending : isCodex ? codexRoutingPending : isBee ? beeRoutingPending
+    : isProviderPending(apiProvider, 'providerApiSaveRouting') || isProviderPending(apiProvider, 'providerApiResetRouting')
+  const routingTitle = isApiTab ? t.beeRoutingTitle.replace('Beeknoee', apiName) : t.routingSectionTitle
+  const routingHint = isClaude ? t.claudeRoutingHint : isCodex ? t.codexRoutingHint : t.beeRoutingHint.replace('Beeknoee', apiName)
   const targetDraft = isClaude ? claudeDraft : codexDraft
   const setTargetEdit = isClaude ? setClaudeEdit : setCodexEdit
   const claudeModels = claude.catalogModels?.length ? claude.catalogModels : claudeModelOptions
@@ -273,8 +306,8 @@ export function SettingsModal({
       setClaudeEdit(undefined)
       onPost({ type: 'resetClaudeRouting' })
     } else {
-      setBeeEdit(undefined)
-      onPost({ type: 'resetBeeRouting' })
+      setApiEdits(previous => ({ ...previous, [apiProvider]: undefined }))
+      onPost(isBee ? { type: 'resetBeeRouting' } : { type: 'providerApiResetRouting', provider: apiProvider })
     }
   }
 
@@ -291,7 +324,8 @@ export function SettingsModal({
         onClick={() => isCodex
           ? onPost({ type: 'saveCodexRouting', routing: codexDraft })
           : isClaude ? onPost({ type: 'saveClaudeRouting', routing: claudeDraft })
-          : onPost({ type: 'saveBeeRouting', routing: beeDraft })}
+          : isBee ? onPost({ type: 'saveBeeRouting', routing: apiDraft })
+          : onPost({ type: 'providerApiSaveRouting', provider: apiProvider, routing: apiDraft })}
       >
         {routingPending ? <SpinnerIcon /> : t.beeSave}
       </button>
@@ -480,43 +514,107 @@ export function SettingsModal({
                   onClick={() => onPost({ type: 'setBeeShowCard', show: !bee.showCard })}
                 />
               </div>
+              {(['openai', 'claude'] as const).map(provider => {
+                const label = provider === 'openai' ? t.showOpenaiCardLabel : t.showClaudeCardLabel
+                const shown = Boolean(apis[provider]?.showCard)
+                const pending = isProviderPending(provider, 'providerApiSetShowCard')
+                return (
+                  <div key={provider} class="switch-row switch-row-modal">
+                    <div class="switch-label"><span class="switch-name">{label}</span></div>
+                    <button type="button" class={`toggle${shown ? ' on' : ''}${pending ? ' is-pending' : ''}`}
+                      disabled={pending} aria-label={label} aria-pressed={shown}
+                      onClick={() => onPost({ type: 'providerApiSetShowCard', provider, show: !shown })}
+                    />
+                  </div>
+                )
+              })}
               <div class="switch-row switch-row-modal">
                 <div class="switch-label">
-                  <span class="switch-name">{t.showClaudeCardLabel}</span>
+                  <span class="switch-name">{claudeCliLabel}</span>
                 </div>
                 <button
                   type="button"
                   class={`toggle${claude.showCard ? ' on' : ''}${showClaudeCardPending ? ' is-pending' : ''}`}
                   disabled={showClaudeCardPending}
-                  aria-label={t.showClaudeCardLabel}
+                  aria-label={claudeCliLabel}
                   aria-pressed={claude.showCard}
                   onClick={() => onPost({ type: 'setClaudeShowCard', show: !claude.showCard })}
                 />
               </div>
+
+              <section class="doctor-section" aria-label={t.doctorTitle}>
+                <div class="doctor-header">
+                  <span class="title-left">
+                    {t.doctorTitle}
+                    <span class="info-dot" data-tip={t.doctorHint} aria-label={t.doctorHint}>!</span>
+                  </span>
+                  <div class="doctor-actions">
+                    <button type="button" class="btn btn-inline" disabled={doctorBusy}
+                      aria-label={t.doctorRunBtn} onClick={() => onPost({ type: 'runDoctor' })}>
+                      {doctorPending ? <SpinnerIcon /> : t.doctorRunBtn}
+                    </button>
+                    {doctorReport && doctorReport.fixableCount > 0 && (
+                      <button type="button" class="btn primary btn-inline" disabled={doctorBusy}
+                        aria-label={t.doctorFixBtn} onClick={() => onPost({ type: 'fixDoctor' })}>
+                        {doctorFixPending ? <SpinnerIcon /> : t.doctorFixBtn}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {doctorReport && (
+                  <ul class="doctor-list">
+                    {doctorReport.checks.map(({ id, status, detail }) => (
+                      <li class="doctor-row" key={id}>
+                        <span class={`doctor-dot ${status}`} role="img"
+                          aria-label={doctorStatuses[status]} data-tip={doctorStatuses[status]} />
+                        <span class="doctor-name">{doctorCheckLabels[id]}</span>
+                        <span class="doctor-detail">{detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {doctorReport?.fixedSummary && (
+                  <div class="modal-feedback ok" role="status">{doctorReport.fixedSummary}</div>
+                )}
+              </section>
             </div>
           )}
           {tab === 'bee' && (
             <form class="modal-section" onSubmit={handleSave}>
-              <div class="section-title">
+              <div class="api-provider-pills" role="group" aria-label="API">
+                {(['bee', 'openai', 'claude'] as const).map(provider => (
+                  <button key={provider} type="button"
+                    class={`api-provider-pill${apiProvider === provider ? ' active' : ''}`}
+                    aria-pressed={apiProvider === provider} disabled={saving}
+                    onClick={() => setApiProvider(provider)}>
+                    {provider === 'bee' ? <BeeLogo /> : provider === 'openai' ? <OpenAiLogo /> : <ClaudeLogo />}
+                    {API_NAMES[provider]}
+                    {(provider === 'bee' ? bee.hasApiKey : apis[provider]?.hasKey) && (
+                      <span class="api-provider-dot" aria-hidden="true" />
+                    )}
+                  </button>
+                ))}
+              </div>
+              {isBee && <div class="section-title">
                 <span class="title-left">
-                  <BeeknoeeLogo />
+                  <BeeLogo />
                   <span>Beeknoee API</span>
                   <span class="info-dot" data-tip={t.beeSectionHint} aria-label={t.beeSectionHint}>!</span>
                 </span>
-              </div>
+              </div>}
 
-              <div class="field-group">
-                <label class="field-label" for="bee-api-key">API Key</label>
-                {bee.hasApiKey ? (
+              <div class="field-group" key={apiProvider}>
+                <label class="field-label" for={`${apiProvider}-api-key`}>API Key</label>
+                {hasKey ? (
                   <div class="saved-key-box">
                     <span class="saved-key-left">
                       <span
-                        class={`key-status-dot${verified ? ' ok' : ' err'}`}
-                        data-tip={verified
+                        class={`key-status-dot${!isBee || verified ? ' ok' : ' err'}`}
+                        data-tip={!isBee ? t.apiConnectedLabel : verified
                           ? (isVi ? 'API Key hợp lệ' : 'API Key verified')
                           : (isVi ? 'API Key chưa được kiểm tra hoặc lỗi' : 'API Key unverified or invalid')}
                       />
-                      <span class="saved-key-text">{bee.maskedKey}</span>
+                      <span class="saved-key-text">{isBee ? bee.maskedKey : api?.maskedKey}</span>
                     </span>
                     <button
                       type="button"
@@ -527,7 +625,8 @@ export function SettingsModal({
                       onClick={() => {
                         invalidateTest()
                         setApiKey('')
-                        onPost({ type: 'clearBeeApiKey' })
+                        setShowKey(false)
+                        onPost(isBee ? { type: 'clearBeeApiKey' } : { type: 'providerApiClearKey', provider: apiProvider })
                       }}
                     >
                       {clearing ? <SpinnerIcon /> : <TrashIcon />}
@@ -536,7 +635,7 @@ export function SettingsModal({
                 ) : (
                   <div class="input-row">
                     <input
-                      id="bee-api-key"
+                      id={`${apiProvider}-api-key`}
                       type={(showKey ? 'text' : 'password') as 'text'}
                       class="text-input"
                       value={apiKey}
@@ -544,7 +643,7 @@ export function SettingsModal({
                         setApiKey(event.currentTarget.value)
                         invalidateTest()
                       }}
-                      placeholder="sk-bee-..."
+                      placeholder={KEY_PLACEHOLDERS[apiProvider]}
                       autocomplete="off"
                       spellcheck={false}
                     />
@@ -562,7 +661,7 @@ export function SettingsModal({
                 {testError && <div class="modal-feedback err">{testError}</div>}
               </div>
 
-              <div class="field-group field-group-last">
+              {isBee && <div class="field-group field-group-last">
                 <span id="bee-mode-label" class="field-label">
                   {t.beeModeLabel}
                 </span>
@@ -580,7 +679,7 @@ export function SettingsModal({
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
               <div class="routing-subactions">
                 <button
                   type="button"
@@ -610,14 +709,15 @@ export function SettingsModal({
                 >
                   {saving ? <SpinnerIcon /> : t.beeSave}
                 </button>
+                {!isBee && <button type="button" class="btn" onClick={onClose}>{t.beeClose}</button>}
               </div>
             </form>
           )}
           {tab !== 'general' && (
-            <section class={isBee ? 'bee-routing-section' : 'modal-section'}>
+            <section class={isApiTab ? 'bee-routing-section' : 'modal-section'}>
               <div class="section-title">{routingTitle}</div>
               <p class="modal-body">{routingHint}</p>
-              {isBee && !bee.models.length ? (
+              {isApiTab && isBee && !apiModels.length ? (
                 <p class="muted">{t.beeRoutingNoModelsHint}</p>
               ) : (
                 <>
@@ -634,16 +734,17 @@ export function SettingsModal({
                       </button>
                     ))}
                   </div>
-                  <div class={`routing-grid${isBee ? '' : ' with-effort'}`}>
+                  <div class={`routing-grid${isApiTab ? '' : ' with-effort'}`}>
                     <div class="routing-head">
                       <span>{TIER_HEADER[lang]}</span>
                       <span>{t.routingModelCol}</span>
-                      {!isBee && <span>{t.routingEffortCol}</span>}
+                      {!isApiTab && <span>{t.routingEffortCol}</span>}
                     </div>
                     {(['easy', 'medium', 'hard'] as const).map((tier) => {
                       const target = targetDraft?.[routeMode][tier]
                       const model = target?.model ?? ''
                       const savedModel = isClaude ? claude.routing[routeMode][tier].model : model
+                      const apiModel = apiDraft[routeMode][tier]
                       const selected = codexModels.find((option) => option.slug === model)
                       const efforts = isClaude ? claudeEfforts : selected?.efforts.length ? selected.efforts : target ? [target.effort] : []
                       function updateTarget(model: string, effort: string) {
@@ -656,7 +757,7 @@ export function SettingsModal({
                       return (
                         <div class="routing-row" key={tier}>
                           <span class="routing-tier">{tierLabels[tier]}</span>
-                          {!isBee ? (
+                          {!isApiTab ? (
                             <>
                               <select class="routing-select" aria-label={`${tierLabels[tier]} · ${t.routingModelCol}`}
                                 disabled={routingPending || !target} value={model}
@@ -680,29 +781,33 @@ export function SettingsModal({
                             </>
                           ) : (
                             <select class="routing-select" aria-label={`${tierLabels[tier]} · ${t.routingModelCol}`}
-                              disabled={routingPending} value={beeDraft[routeMode][tier]}
-                              onChange={(event) => setBeeEdit({
-                                ...beeDraft,
-                                [routeMode]: { ...beeDraft[routeMode], [tier]: event.currentTarget.value },
+                              disabled={routingPending} value={apiModel}
+                              onChange={(event) => setApiEdits({
+                                ...apiEdits,
+                                [apiProvider]: {
+                                  ...apiDraft,
+                                  [routeMode]: { ...apiDraft[routeMode], [tier]: event.currentTarget.value },
+                                },
                               })}
                             >
                               <option value="">{t.beeRoutingUseActive}</option>
-                              {bee.models.map((id) => <option key={id} value={id}>{id}</option>)}
+                              {apiModel && !apiModels.includes(apiModel) && <option value={apiModel}>{apiModel}</option>}
+                              {apiModels.map((id) => <option key={id} value={id}>{id}</option>)}
                             </select>
                           )}
                         </div>
                       )
                     })}
                   </div>
-                  {isBee && routingActions}
+                  {isApiTab && routingActions}
                 </>
               )}
             </section>
           )}
-          <div class="modal-actions">
+          {(!isApiTab || isBee) && <div class="modal-actions">
             {(isCodex || isClaude) && routingActions}
             <button type="button" class="btn" onClick={onClose}>{t.beeClose}</button>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

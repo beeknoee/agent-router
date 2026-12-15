@@ -7,6 +7,7 @@ import { ClaudeQuotaCard } from './components/ClaudeQuotaCard'
 import { CodexQuotaCard } from './components/CodexQuotaCard'
 import { Header } from './components/Header'
 import { InstallGuideModal } from './components/InstallGuideModal'
+import { ProviderApiCard } from './components/ProviderApiCard'
 import { ResetModal } from './components/ResetModal'
 import { RunningCard } from './components/RunningCard'
 import { SessionCard } from './components/SessionCard'
@@ -15,7 +16,8 @@ import { SkillsModal } from './components/SkillsModal'
 import { SwitchGrid } from './components/SwitchGrid'
 import { TokenTable } from './components/TokenTable'
 import { TooltipLayer } from './components/TooltipLayer'
-import type { BeeApiPublicState, CodexAccountSlot, I18nBundle, Lang, PanelData, PostMessageFn } from './types'
+import { RefreshIcon, SpinnerIcon } from './icons'
+import type { BeeApiPublicState, CodexAccountSlot, I18nBundle, Lang, PanelData, PostMessageFn, Provider, ProviderApiPublicState, WebviewStrings } from './types'
 
 interface AppProps {
   data: PanelData | null
@@ -26,7 +28,7 @@ interface AppProps {
 }
 
 const INSTANT_ACTIONS = new Set(['copyLoginUrl', 'openLoginUrl', 'openExternalUrl', 'refresh', 'setScope'])
-const DEFAULT_CARD_ORDER = ['codex', 'claude', 'agy', 'bee', 'tokens', 'running'] as const
+const DEFAULT_CARD_ORDER = ['codex', 'claude', 'agy', 'bee', 'openai-api', 'claude-api', 'tokens', 'running'] as const
 type CardSectionId = typeof DEFAULT_CARD_ORDER[number]
 type DragItem = { kind: 'section' | 'codex-acct' | 'claude-acct'; id: string }
 const INTERACTIVE = 'button, input, select, textarea, a, .clickable, .brand-logo, [role="button"], [role="dialog"]'
@@ -63,6 +65,9 @@ function orderedAccounts<T extends { id: string }>(accounts: T[], order: string[
 
 function actionKeyFor(msg: Record<string, unknown>): string {
   const type = String(msg.type || '')
+  if (type.startsWith('providerApi')) {
+    return `${msg.provider}:${type}${msg.modelId ? `:${msg.modelId}` : ''}`
+  }
   if (type === 'setCompact') {
     const card = String(msg.card || '')
     const aid = typeof msg.accountId === 'string' && msg.accountId ? `:${msg.accountId}` : ''
@@ -84,11 +89,86 @@ function actionKeyFor(msg: Record<string, unknown>): string {
   return type
 }
 
+function ProviderAddModelModal({ api, t, isVi, loading, onClose, onPost }: {
+  api: ProviderApiPublicState
+  t: WebviewStrings
+  isVi: boolean
+  loading: boolean
+  onClose: () => void
+  onPost: PostMessageFn
+}) {
+  const [draft, setDraft] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const { provider, catalogModels, models } = api
+  const name = provider === 'openai' ? 'OpenAI' : 'Claude'
+  const title = t.beeAddModelTitle.replace('Beeknoee', name)
+  const refreshTip = isVi ? `Tải lại danh sách model từ ${name}` : `Refresh models from ${name}`
+  const modelId = draft.trim()
+  const matches = catalogModels.filter(id => id.toLowerCase().includes(modelId.toLowerCase()))
+
+  useEffect(() => {
+    input.current?.focus()
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  function add(id: string) {
+    if (!id) return
+    onPost({ type: 'providerApiAddModel', provider, modelId: id })
+    onClose()
+  }
+
+  return (
+    <div class="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+      <div class="modal-card modal-settings" role="dialog" aria-modal="true" aria-label={title}>
+        <div class="modal-title">{title}</div>
+        <div class="field-group">
+          <div class="input-row">
+            <input ref={input} class="text-input" value={draft} placeholder={t.beeAddModelPlaceholder}
+              onInput={event => setDraft(event.currentTarget.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !event.isComposing) add(modelId)
+              }} />
+            <button type="button" class="btn icon-btn" disabled={loading} data-tip={refreshTip} aria-label={refreshTip}
+              onClick={() => onPost({ type: 'providerApiFetchCatalog', provider })}>
+              {loading ? <SpinnerIcon /> : <RefreshIcon />}
+            </button>
+          </div>
+        </div>
+        {matches.length > 0 && (
+          <div class="bee-modal-list">
+            {matches.map(id => {
+              const saved = models.includes(id)
+              return (
+                <button key={id} type="button" class={`bee-suggest-item${saved ? ' saved' : ''}`} onClick={() => add(id)}>
+                  <span class="bee-suggest-id">{id}</span>
+                  {saved && <span class="bee-suggest-tag">✓</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <div class="modal-actions">
+          <button type="button" class="btn primary btn-inline" disabled={!modelId} onClick={() => add(modelId)}>
+            {t.beeAddModelBtn}
+          </button>
+          <button type="button" class="btn" onClick={onClose}>{t.beeClose}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
   const [resetConfirmAccountId, setResetConfirmAccountId] = useState('')
   const [optimisticResetAccountId, setOptimisticResetAccountId] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+  const [settingsProvider, setSettingsProvider] = useState<'bee' | Provider>('bee')
+  const [addModelProvider, setAddModelProvider] = useState<Provider | null>(null)
   const [installGuideTab, setInstallGuideTab] = useState<'codex' | 'claude' | null>(null)
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [pendingKey, setPendingKey] = useState('')
@@ -267,9 +347,30 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         status: claudeState.status, account: claudeState.account, limits: claudeState.limits,
       }]
 
-  function openSettings(tab: SettingsTab) {
+  function openSettings(tab: SettingsTab, provider: 'bee' | Provider = 'bee') {
     setSettingsTab(tab)
+    setSettingsProvider(provider)
     setSettingsOpen(true)
+  }
+
+  const apis = { openai: effectiveData.openaiApi, claude: effectiveData.claudeApi }
+  const addModelApi = addModelProvider && apis[addModelProvider]
+  const isProviderPending = (provider: Provider, key: string) => isPending(`${provider}:${key}`)
+
+  function providerCard(provider: Provider) {
+    const api = apis[provider]
+    return api?.showCard && (
+      <ProviderApiCard
+        provider={provider} api={api} t={t} isVi={isVi} minimalMode={minimalMode}
+        isPending={key => isProviderPending(provider, key)}
+        onPost={handlePost}
+        onOpenSettings={id => openSettings('bee', id)}
+        onOpenAddModel={id => {
+          setAddModelProvider(id)
+          handlePost({ type: 'providerApiFetchCatalog', provider: id })
+        }}
+      />
+    )
   }
 
   const minimalMode = Boolean(effectiveData.minimalMode)
@@ -434,6 +535,8 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         onPost={handlePost}
       />
     ),
+    'openai-api': providerCard('openai'),
+    'claude-api': providerCard('claude'),
     tokens: (
       <TokenTable
         data={effectiveData}
@@ -494,9 +597,23 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
         />
       )}
 
+      {addModelApi && (
+        <ProviderAddModelModal api={addModelApi} t={t} isVi={isVi}
+          loading={isProviderPending(addModelApi.provider, 'providerApiFetchCatalog')}
+          onClose={() => setAddModelProvider(null)} onPost={handlePost} />
+      )}
+
       {settingsOpen && (
         <SettingsModal
           initialTab={settingsTab}
+          initialApiProvider={settingsProvider}
+          apis={apis}
+          openaiTestResult={effectiveData.openaiTestResult}
+          claudeTestResult={effectiveData.claudeTestResult}
+          isProviderPending={isProviderPending}
+          doctorReport={data.doctorReport}
+          doctorPending={isPending('runDoctor')}
+          doctorFixPending={isPending('fixDoctor')}
           updates={effectiveData.updates}
           codexStatus={effectiveData.codexStatus}
           checkingUpdates={isPending('checkUpdates')}

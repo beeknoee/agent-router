@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { runDoctorAutoFix, runDoctorChecks, type DoctorReport } from './doctor'
 import { HOST_STRINGS, WEBVIEW_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
 import { readCodexModelCatalog, readCodexModelRouting, readRouterConfig, resetCodexModelRouting, saveCodexModelRouting } from './routing'
 import { AddonId, AddonState, readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons'
@@ -10,7 +11,13 @@ import {
   readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
   setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
 } from './claude-cli'
-import { allowedExternalUrl } from './ui/types'
+import { allowedExternalUrl, toProviderTestResult, type PanelData, type ProviderApiMessage } from './ui/types'
+import type { Provider } from './provider-apis'
+import {
+  addProviderModel, clearProviderApiKey, fetchProviderCatalogModels, readProviderApiConfig, removeProviderModel,
+  resetProviderModelRouting, saveProviderModelRouting, selectProviderModel, setProviderApiMode, setProviderShowCard,
+  testProviderApiConnection, toPublicProviderApiState, updateProviderApiSettings,
+} from './provider-apis'
 import {
   BeeAccountInfo,
   BeeTestResult,
@@ -112,6 +119,9 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private beeAccount?: BeeAccountInfo
   private beeCatalog: string[] = []
   private beeTestResult?: BeeTestResult
+  private cachedProviderCatalog: Record<Provider, string[]> = { openai: [], claude: [] }
+  private lastProviderTestResult: Partial<Record<Provider, BeeTestResult>> = {}
+  private providerRequest = { openai: 0, claude: 0 }
   private addons: AddonState[] = []
   private codexAccount: CodexAccountInfo = {}
   private codexLimits: CodexLimits = { at: 0, plan: '' }
@@ -125,6 +135,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private lastSeenActiveAt = 0
   private tokenScope: PanelSnapshot['tokenScope']
   private updates?: UpdatesSnapshot
+  private doctorReport?: DoctorReport
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
   private authAccountId = ''
   private resetBusy = false
@@ -382,7 +393,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.statusBar.tooltip = lines.join('\n')
   }
 
-  private buildSnapshot(): PanelSnapshot {
+  private buildSnapshot(): PanelSnapshot & PanelData {
     const prefs = readUiPrefs()
     this.tokenScope = prefs.tokenScope ?? this.tokenScope
     const offState = readOffState()
@@ -441,9 +452,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       agyLimits: this.agyLimits,
       beeApi: toPublicBeeState(readBeeApiConfig(), this.beeAccount, this.beeCatalog),
       beeTestResult: this.beeTestResult,
+      openaiApi: toPublicProviderApiState('openai', readProviderApiConfig('openai'), this.cachedProviderCatalog.openai),
+      openaiTestResult: this.lastProviderTestResult.openai,
+      claudeApi: toPublicProviderApiState('claude', readProviderApiConfig('claude'), this.cachedProviderCatalog.claude),
+      claudeTestResult: this.lastProviderTestResult.claude,
       addons: this.addons,
       tokenScope: this.tokenScope,
       updates: this.updates,
+      doctorReport: this.doctorReport,
       ...readPanelLedger(sessionId, effectiveActiveAccountId, this.tokenScope),
       running: this.running,
       authBusy: this.authBusy,
@@ -471,6 +487,72 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.pushState()
   }
 
+  private async handleProviderApiMessage(msg: ProviderApiMessage, lang: Lang): Promise<void> {
+    const { provider } = msg
+    if (provider !== 'openai' && provider !== 'claude') return
+
+    switch (msg.type) {
+      case 'providerApiSetMode':
+        setProviderApiMode(provider, msg.mode)
+        break
+      case 'providerApiUpdateSettings': {
+        const result = updateProviderApiSettings(provider, { apiKey: msg.apiKey, showCard: msg.showCard })
+        if (!result.ok) {
+          if (result.error) this.showNotice(result.error)
+        } else if (typeof msg.apiKey === 'string' && msg.apiKey.trim()) {
+          this.providerRequest[provider]++
+          this.cachedProviderCatalog[provider] = []
+          this.lastProviderTestResult[provider] = undefined
+        }
+        break
+      }
+      case 'providerApiClearKey':
+        clearProviderApiKey(provider)
+        this.providerRequest[provider]++
+        this.cachedProviderCatalog[provider] = []
+        this.lastProviderTestResult[provider] = undefined
+        break
+      case 'providerApiTest': {
+        const request = ++this.providerRequest[provider]
+        const result = await testProviderApiConnection(provider, msg.apiKey)
+        if (request !== this.providerRequest[provider]) return
+        this.lastProviderTestResult[provider] = toProviderTestResult(provider, result)
+        if (result.ok && result.models) this.cachedProviderCatalog[provider] = result.models
+        break
+      }
+      case 'providerApiFetchCatalog': {
+        const request = ++this.providerRequest[provider]
+        const models = await fetchProviderCatalogModels(provider, msg.apiKey)
+        if (request === this.providerRequest[provider]) this.cachedProviderCatalog[provider] = models
+        break
+      }
+      case 'providerApiAddModel': {
+        const result = addProviderModel(provider, msg.modelId)
+        if (!result.ok && result.error) this.showNotice(result.error)
+        break
+      }
+      case 'providerApiRemoveModel':
+        removeProviderModel(provider, msg.modelId)
+        break
+      case 'providerApiSelectModel':
+        selectProviderModel(provider, msg.modelId)
+        break
+      case 'providerApiSaveRouting':
+        if (msg.routing && typeof msg.routing === 'object' && !Array.isArray(msg.routing)) {
+          saveProviderModelRouting(provider, msg.routing)
+          this.showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+        }
+        break
+      case 'providerApiResetRouting':
+        resetProviderModelRouting(provider)
+        this.showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+        break
+      case 'providerApiSetShowCard':
+        if (typeof msg.show === 'boolean') setProviderShowCard(provider, msg.show)
+        break
+    }
+  }
+
   public resolveWebviewView(webviewView: vscode.WebviewView): void {
     this.view = webviewView
     const mediaRoot = vscode.Uri.file(join(this.context.extensionPath, 'media'))
@@ -496,7 +578,23 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       const lang = this.getLang()
       const t = HOST_STRINGS[lang]
 
+      if (msg.type.startsWith('providerApi')) {
+        try {
+          await this.handleProviderApiMessage(msg, lang)
+        } catch (err) {
+          this.showNotice(err instanceof Error ? err.message : String(err))
+        }
+        this.pushState()
+        return
+      }
+
       switch (msg.type) {
+        case 'runDoctor':
+        case 'fixDoctor':
+          this.doctorReport = await (msg.type === 'fixDoctor' ? runDoctorAutoFix(lang) : runDoctorChecks(lang))
+          if (this.doctorReport.fixedSummary) this.showNotice(this.doctorReport.fixedSummary)
+          this.pushState()
+          break
         case 'ready':
           this.pushState()
           void this.refreshFast()

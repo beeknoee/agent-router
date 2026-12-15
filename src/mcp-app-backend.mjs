@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import manifest from '../package.json' with { type: 'json' }
 import { checkAllUpdates, updateCliTool } from './updates.ts'
+import { runDoctorAutoFix, runDoctorChecks } from './doctor.ts'
 import { HOST_STRINGS, WEBVIEW_STRINGS, isSupportedLang } from './i18n.ts'
 import {
   addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
@@ -19,6 +20,12 @@ import {
   readBeeApiConfig, removeBeeModel, resetBeeModelRouting, saveBeeModelRouting, selectBeeModel, setBeeApiMode, setBeeShowCard,
   testBeeApiConnection, toPublicBeeState, updateBeeApiSettings,
 } from './bee-api.ts'
+import { toProviderTestResult } from './ui/types.ts'
+import {
+  addProviderModel, clearProviderApiKey, fetchProviderCatalogModels, readProviderApiConfig, removeProviderModel,
+  resetProviderModelRouting, saveProviderModelRouting, selectProviderModel, setProviderApiMode, setProviderShowCard,
+  testProviderApiConnection, toPublicProviderApiState, updateProviderApiSettings,
+} from './provider-apis.ts'
 import { logActivity, shortId } from './logger.ts'
 import {
   checkAntigravityLimits, probeAllCodexAccounts,
@@ -35,6 +42,7 @@ import {
 const bin = dirname(fileURLToPath(import.meta.url))
 const CURRENT_VERSION = manifest.version
 let updates
+let doctorReport
 let selectedSessionId = ''
 let newestKey = ''
 let tokenScope = readUiPrefs().tokenScope ?? 'session'
@@ -99,6 +107,9 @@ let probing = false
 let probeGeneration = 0
 let cachedBeeCatalog = []
 let lastBeeTestResult = undefined
+const cachedProviderCatalog = { openai: [], claude: [] }
+const lastProviderTestResult = {}
+const providerRequest = { openai: 0, claude: 0 }
 function invalidateMetrics() {
   lastMetrics = undefined
   expiresAt = 0
@@ -191,12 +202,16 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   const panelLedger = readPanelLedger(activeId, effectiveActiveAccountId, tokenScope)
   return {
     ...prefs, sessions, selectedSessionId: activeId, tokenScope,
-    updates, ...panelLedger,
+    updates, doctorReport, ...panelLedger,
     codexStatus, codexLimits, agyLimits, codexAccount,
     claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
     codexAccounts, activeAccountId: effectiveActiveAccountId,
     beeApi: toPublicBeeState(beeCfg, beeAccount, cachedBeeCatalog),
     beeTestResult: lastBeeTestResult,
+    openaiApi: toPublicProviderApiState('openai', readProviderApiConfig('openai'), cachedProviderCatalog.openai),
+    openaiTestResult: lastProviderTestResult.openai,
+    claudeApi: toPublicProviderApiState('claude', readProviderApiConfig('claude'), cachedProviderCatalog.claude),
+    claudeTestResult: lastProviderTestResult.claude,
     codexRouting: readCodexModelRouting(),
     codexModels: readCodexModelCatalog(activeSlot?.codexHome || undefined),
     addons: Array.isArray(addons) ? addons : [],
@@ -241,6 +256,72 @@ function startClaudeLogin(configDir) {
 
 process.once('exit', () => login?.cancel())
 
+async function handleProviderApiAction(args, lang) {
+  const { provider } = args
+  if (provider !== 'openai' && provider !== 'claude') return
+
+  switch (args.action) {
+    case 'providerApiSetMode':
+      setProviderApiMode(provider, args.mode)
+      break
+    case 'providerApiUpdateSettings': {
+      const result = updateProviderApiSettings(provider, { apiKey: args.apiKey, showCard: args.showCard })
+      if (!result.ok) {
+        if (result.error) showNotice(result.error)
+      } else if (typeof args.apiKey === 'string' && args.apiKey.trim()) {
+        providerRequest[provider]++
+        cachedProviderCatalog[provider] = []
+        lastProviderTestResult[provider] = undefined
+      }
+      break
+    }
+    case 'providerApiClearKey':
+      clearProviderApiKey(provider)
+      providerRequest[provider]++
+      cachedProviderCatalog[provider] = []
+      lastProviderTestResult[provider] = undefined
+      break
+    case 'providerApiTest': {
+      const request = ++providerRequest[provider]
+      const result = await testProviderApiConnection(provider, args.apiKey)
+      if (request !== providerRequest[provider]) return
+      lastProviderTestResult[provider] = toProviderTestResult(provider, result)
+      if (result.ok && result.models) cachedProviderCatalog[provider] = result.models
+      break
+    }
+    case 'providerApiFetchCatalog': {
+      const request = ++providerRequest[provider]
+      const models = await fetchProviderCatalogModels(provider, args.apiKey)
+      if (request === providerRequest[provider]) cachedProviderCatalog[provider] = models
+      break
+    }
+    case 'providerApiAddModel': {
+      const result = addProviderModel(provider, args.modelId)
+      if (!result.ok && result.error) showNotice(result.error)
+      break
+    }
+    case 'providerApiRemoveModel':
+      removeProviderModel(provider, args.modelId)
+      break
+    case 'providerApiSelectModel':
+      selectProviderModel(provider, args.modelId)
+      break
+    case 'providerApiSaveRouting':
+      if (args.routing && typeof args.routing === 'object' && !Array.isArray(args.routing)) {
+        saveProviderModelRouting(provider, args.routing)
+        showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+      }
+      break
+    case 'providerApiResetRouting':
+      resetProviderModelRouting(provider)
+      showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+      break
+    case 'providerApiSetShowCard':
+      if (typeof args.show === 'boolean') setProviderShowCard(provider, args.show)
+      break
+  }
+}
+
 export async function handleAppAction(args) {
   const { action } = args
   const reqSessionId = typeof args.sessionId === 'string' ? args.sessionId : ''
@@ -249,8 +330,23 @@ export async function handleAppAction(args) {
   if (action !== 'getState') {
     logActivity('app', 'ui_action', { action, session: shortId(reqSessionId) })
   }
+  if (typeof action === 'string' && action.startsWith('providerApi')) {
+    try {
+      await handleProviderApiAction(args, lang)
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : String(err))
+    }
+    return buildPanelSnapshot({ sessionId: reqSessionId })
+  }
   switch (action) {
     case 'getState':
+      break
+    case 'runDoctor':
+      doctorReport = await runDoctorChecks(lang)
+      break
+    case 'fixDoctor':
+      doctorReport = await runDoctorAutoFix(lang)
+      if (doctorReport?.fixedSummary) showNotice(doctorReport.fixedSummary)
       break
     case 'checkUpdates':
       updates = await checkAllUpdates(CURRENT_VERSION, true)

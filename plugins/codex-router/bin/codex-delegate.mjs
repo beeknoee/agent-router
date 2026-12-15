@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// codex-delegate.mjs - run one task on the Codex CLI and record its token use.
+// codex-delegate.mjs - run a Codex task or a managed MCP CLI attempt and record its token use.
 //
 //   echo "<prompt>" | node codex-delegate.mjs --tier easy|medium|hard
 //        [--model M] [--effort E] [--cd DIR]   (read-only, unless the user's write switch is on)
@@ -9,12 +9,42 @@
 // The prompt is read from stdin. stdout: Codex's final answer, then one footer line
 // with the token counts. Each call appends one JSON line to the ledger.
 // Needs Node 18+ and the `codex` command on PATH (npm i -g @openai/codex, signed in).
-import { execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { routingSession, runCliFallback, smartCandidates, updateRouterJson } from './claude-delegate.mjs'
+import { readUnlockedClaudeAccounts, routingSession, runCliFallback, sessionState, smartCandidates, updateRouterJson } from './claude-delegate.mjs'
+import { aboveClaudeReserve, classifyFailure, RETRYABLE, UNAVAILABLE } from './mcp-server.mjs'
+
+// Probe secondary profiles without sending the task to a signed-out CLI.
+async function signedInIds(provider, accounts) {
+  const ids = new Set()
+  const claude = provider === 'claude'
+  await Promise.all(accounts.map(account => new Promise(resolve => {
+    const env = { ...process.env }
+    if (account.configDir) env.CLAUDE_CONFIG_DIR = account.configDir
+    if (account.codexHome) env.CODEX_HOME = account.codexHome
+    execFile(provider, [claude ? 'auth' : 'login', 'status'], {
+      env, shell: process.platform === 'win32', timeout: 6000, windowsHide: true,
+    }, (error, stdout, stderr) => {
+      try {
+        if (!error && (claude ? JSON.parse(stdout).loggedIn === true : /^(?:logged|signed) in/im.test(stdout + '\n' + stderr))) ids.add(account.id)
+      } catch {}
+      resolve()
+    })
+  })))
+  return ids
+}
+
+function recordOutcome(state, now, accountId, retry, session) {
+  state.inFlight = state.inFlight.filter(entry => entry.pid !== process.pid)
+  if (retry) state.cooldowns = { ...state.cooldowns, [accountId]: now + retry.cooldownMs }
+  if (session) {
+    const previous = Object.entries(state.sessions).filter(([id]) => id !== session).slice(0, 49)
+    state.sessions = { [session]: { accountId, updatedAt: now }, ...Object.fromEntries(previous) }
+  }
+}
 
 const TIERS = {
   easy: { model: 'gpt-6.1-terra', effort: 'low' },
@@ -30,11 +60,14 @@ const WRITE_TIERS = {
   hard: { model: 'gpt-6.2-astra', effort: 'high' },
 }
 
+const startMs = Date.now()
 const args = {}
 for (let i = 2; i < process.argv.length; i++) {
   const key = process.argv[i].replace(/^--/, '')
   args[key] = key === 'no-cross-fallback' ? true : process.argv[++i] ?? ''
 }
+const claude = args['mcp-route'] && args.provider === 'claude'
+const provider = claude ? 'claude' : 'codex'
 const tier = Object.hasOwn(TIERS, args.tier) ? args.tier : 'medium'
 const cd = args.cd || process.cwd()
 const session = args.session || 'unknown'
@@ -79,7 +112,10 @@ const model = args.model || configured('model')
 const effort = args.effort || configured('effort')
 const sandbox = writeOn ? 'workspace-write' : 'read-only'
 const mode = writeOn ? 'write' : 'read-only'
-const GUARD = writeOn
+const GUARD = claude ? (writeOn
+  ? 'Edit only task-related files inside the working folder. Do not delete files, install packages, or run git commit, push, or reset. List changed files in your reply.\n\n'
+  : 'Work read-only. Do not create, edit, move, or delete files or run commands that change state. Show proposed edits in your reply as text.\n\n')
+  : writeOn
   ? 'You may edit files inside the working folder, and only there. Keep changes small and focused on the task. ' +
     'Do not delete files, do not touch files unrelated to the task, do not run git commit, git push or git reset, and do not install packages. ' +
     'End your reply with the list of files you changed and one line on each change.\n\n'
@@ -170,60 +206,21 @@ function readLocalLimitsFor(here, acc) {
   }
 }
 
-const sessionAccountsPath = join(dirname(ledger), 'session-accounts.json')
-const sessionMaxAge = 7 * 24 * 60 * 60 * 1000
+const sessionAccountsPath = join(dirname(ledger), claude ? 'claude-session-accounts.json' : 'session-accounts.json')
 
-function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false
+// Select and reserve under the same lock used by both CLI account stores.
+function updateSessionAccounts(update) {
   try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return err.code === 'EPERM'
-  }
-}
-
-// Select and register under the same lock so concurrent delegates see each other's load.
-// The extension's pinSessionAccount uses the same staging file and atomic rename.
-function updateSessionAccounts(update, fallbackValue) {
-  try {
-    mkdirSync(dirname(ledger), { recursive: true })
-    const lock = sessionAccountsPath + '.lock'
-    const deadline = Date.now() + 2000
-    for (;;) {
-      try {
-        writeFileSync(lock, '', { flag: 'wx' })
-        break
-      } catch (err) {
-        if (err.code !== 'EEXIST' || Date.now() >= deadline) return fallbackValue
-        if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 60000) {
-          rmSync(lock, { force: true })
-        }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
-      }
-    }
-    try {
-      let stored
-      try { stored = JSON.parse(readFileSync(sessionAccountsPath, 'utf8')) } catch {}
+    let result
+    updateRouterJson(sessionAccountsPath, {}, stored => {
       const now = Date.now()
-      const store = {
-        sessions: Object.fromEntries(Object.entries(stored?.sessions || {}).filter(([, pin]) => pin?.updatedAt > now - sessionMaxAge)),
-        cooldowns: Object.fromEntries(Object.entries(stored?.cooldowns || {}).filter(([, until]) => until > now)),
-        inFlight: (Array.isArray(stored?.inFlight) ? stored.inFlight : [])
-          .filter(entry => entry?.startedAt > now - 15 * 60 * 1000 && isPidAlive(entry.pid)),
-      }
-      const result = update(store, now)
-      store.sessions = Object.fromEntries(Object.entries(store.sessions)
-        .sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 50))
-      writeFileSync(lock, JSON.stringify(store) + '\n', 'utf8')
-      renameSync(lock, sessionAccountsPath)
-      return result
-    } catch (err) {
-      rmSync(lock, { force: true })
-      throw err
-    }
+      const store = sessionState(stored, now)
+      result = update(store, now)
+      return store
+    })
+    return result
   } catch {
-    return fallbackValue
+    // A busy or invalid state file cannot safely grant a reservation.
   }
 }
 
@@ -242,22 +239,32 @@ function setRunningAccount(label) {
 }
 
 function runFallback(reason) {
+  if (args['mcp-route']) return null
   return runCliFallback('codex', { ...args, tier, session, cd, ledger }, prompt, writeOn, reason)
 }
 
-const accountsStore = readAccountsStore()
+const accountsStore = claude ? { accounts: readUnlockedClaudeAccounts(dirname(ledger)) } : readAccountsStore()
 const orderedAccounts = [
   ...accountsStore.accounts.filter((a) => a.id === accountsStore.activeId),
   ...accountsStore.accounts.filter((a) => a.id !== accountsStore.activeId),
 ]
 const unlockedAccounts = orderedAccounts.filter((a) => !a.locked)
 if (unlockedAccounts.length === 0) {
+  if (claude) {
+    console.error('Claude CLI unavailable: all accounts locked.')
+    process.exit(UNAVAILABLE)
+  }
   const fb = await runFallback('all Codex accounts locked')
   if (fb !== null) process.exit(fb)
   console.log('[codex is paused: all Codex accounts are currently locked by the user. Nothing was sent to Codex. Unlock an account in Codex Router to resume.]')
   process.exit(0)
 }
-const signedInAccounts = unlockedAccounts.filter(hasAccountAuth)
+const signedIn = args['mcp-route'] === 'secondary' ? await signedInIds(provider, unlockedAccounts) : null
+const signedInAccounts = unlockedAccounts.filter(acc => signedIn ? signedIn.has(acc.id) : claude || hasAccountAuth(acc))
+if (signedIn && !signedInAccounts.length) {
+  console.error(provider + ' CLI unavailable: no signed-in account.')
+  process.exit(UNAVAILABLE)
+}
 const candidatePool = signedInAccounts.length > 0 ? signedInAccounts : [unlockedAccounts[0]]
 
 // Keep a reserve of the 5 hour limit for the user's own use: when an account's 5h window
@@ -269,7 +276,7 @@ let guardOff = false
 try { guardOff = readFileSync(join(dirname(ledger), 'codex-guard.txt'), 'utf8').trim() === 'off' } catch {}
 const limitsById = new Map()
 let eligibleAccounts = candidatePool
-if (strategy === 'smart' || (reserve > 0 && !guardOff)) {
+if (!claude && (strategy === 'smart' || (reserve > 0 && !guardOff))) {
   for (const acc of candidatePool) {
     const limits = readLocalLimitsFor(here, acc)
     const now = Date.now()
@@ -280,12 +287,12 @@ if (strategy === 'smart' || (reserve > 0 && !guardOff)) {
     })
   }
 }
-if (reserve > 0 && !guardOff) {
+if (!claude && reserve > 0 && !guardOff) {
   let earliestReset = 0
   let bestLeft = 0
   eligibleAccounts = candidatePool.filter(acc => {
     const { left5h, pResetsAt } = limitsById.get(acc.id)
-    if (left5h !== null && left5h <= reserve && (pResetsAt > Date.now() || (!pResetsAt && strategy === 'smart'))) {
+    if (left5h !== null && left5h <= reserve && (!pResetsAt || pResetsAt > Date.now())) {
       if (!earliestReset || (pResetsAt && pResetsAt < earliestReset)) {
         earliestReset = pResetsAt
         bestLeft = Math.round(left5h)
@@ -311,10 +318,19 @@ function remaining(window, now) {
   return Math.max(0, Math.min(100, 100 - window.used))
 }
 
-function smartOrder(accounts, store, now) {
-  const nonCooldown = accounts.filter(acc => !(store.cooldowns[acc.id] > now))
-  const pool = nonCooldown.length ? nonCooldown : accounts
+function selectAccount(store, now, triedAccountIds) {
+  if (triedAccountIds.size && now - startMs >= 110_000) return
+  const available = claude ? readUnlockedClaudeAccounts(dirname(ledger)) : readAccountsStore().accounts.filter(a => !a.locked)
+  const unlocked = new Set(available.map(a => a.id))
+  let limits
+  if (claude) {
+    try { limits = JSON.parse(readFileSync(join(dirname(ledger), 'claude-limits-cache.json'), 'utf8')) } catch {}
+  }
+  const pool = eligibleAccounts.filter(a => unlocked.has(a.id) && !triedAccountIds.has(a.id) &&
+    !Object.hasOwn(store.cooldowns, a.id) && (!claude || aboveClaudeReserve(limits?.[a.configDir || 'default']?.limits, reserve, now)))
+  if (strategy === 'sticky') return pool[0]
   const { candidates, pinned } = smartCandidates(pool, store, sessionId, now)
+  if (pinned) return pinned
   const ranked = candidates.map(({ acc, inFlightCount, recentPins }) => {
     const limits = limitsById.get(acc.id)
     const left5h = limits?.left5h ?? 50
@@ -326,10 +342,7 @@ function smartOrder(accounts, store, now) {
     return { acc, inFlightCount, baseQuota, score }
   }).sort((a, b) => a.inFlightCount - b.inFlightCount || b.score - a.score ||
     b.baseQuota - a.baseQuota || Number(b.acc.id === accountsStore.activeId) - Number(a.acc.id === accountsStore.activeId))
-  const ordered = ranked.map(item => item.acc)
-  const pinIndex = nonCooldown.length ? ordered.indexOf(pinned) : -1
-  if (pinIndex > 0) ordered.unshift(...ordered.splice(pinIndex, 1))
-  return ordered.concat(accounts.filter(acc => !pool.includes(acc)))
+  return ranked[0]?.acc
 }
 
 const isWin = process.platform === 'win32'
@@ -345,12 +358,15 @@ if (isWin) {
   }
 }
 const q = a => (isWin && /[\s()]/.test(a) ? `"${a}"` : a)
-const argv = [
+const argv = claude ? [
+  '-p', '--output-format', 'json', '--no-session-persistence', '--model', q(model),
+  '--permission-mode', writeOn ? 'acceptEdits' : 'plan',
+  '--allowedTools', writeOn ? 'Read,Grep,Glob,LS,Edit,Write,MultiEdit' : 'Read,Grep,Glob,LS',
+  '--effort', q(effort),
+] : [
   'exec', '-m', model, '-c', `model_reasoning_effort=${effort}`,
   '-s', sandbox, '-C', cd, '--skip-git-repo-check', '--json', '-',
 ].map(q)
-
-const RATE_LIMIT_RE = /usage.?limit|rate.?limit|too many requests|\b429\b|limit reached|insufficient_quota|quota exceeded/i
 
 function runOnceOnAccount(acc) {
   return new Promise((resolve) => {
@@ -360,24 +376,32 @@ function runOnceOnAccount(acc) {
     // exec_command calls ("blocked by policy") even in workspace-write mode. Use the built-in
     // unelevated Windows Restricted Token sandbox whenever setup_marker.json is absent.
     const accHome = acc?.codexHome || join(homedir(), '.codex')
-    const needsWinUnelevated = isWin && !existsSync(join(accHome, '.sandbox', 'setup_marker.json'))
+    const needsWinUnelevated = !claude && isWin && !existsSync(join(accHome, '.sandbox', 'setup_marker.json'))
     const runArgv = needsWinUnelevated
       ? [...argv.slice(0, -1), '-c', 'windows.sandbox=unelevated', argv[argv.length - 1]]
       : argv
-    const child = spawn('codex', runArgv, {
+    const child = spawn(provider, runArgv, {
+      cwd: claude ? cd : undefined, windowsHide: true,
       shell: isWin,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: envForAccount(acc),
+      env: acc.configDir ? { ...process.env, CLAUDE_CONFIG_DIR: acc.configDir } : envForAccount(acc),
     })
     let carry = ''
     let err = Buffer.alloc(0)
     let input = 0, cached = 0, output = 0, reasoning = 0, reply = '', errMsg = '', failed = false
 
     function parseEvent(line) {
-      if (!line.startsWith('{')) return
+      if (!line.startsWith('{')) {
+        if (line.trim()) err = Buffer.concat([err, Buffer.from(line + '\n')]).subarray(-64 * 1024)
+        return
+      }
       let ev
       try { ev = JSON.parse(line) } catch { return }
-      if (ev.type === 'turn.completed' && ev.usage) {
+      if (ev.type === 'turn.completed') {
+        // The CLI can recover from a streaming error before the turn completes.
+        failed = false
+        errMsg = ''
+        if (!ev.usage) return
         input += ev.usage.input_tokens ?? 0
         cached += ev.usage.cached_input_tokens ?? 0
         output += ev.usage.output_tokens ?? 0
@@ -387,12 +411,14 @@ function runOnceOnAccount(acc) {
       } else if (ev.type === 'turn.failed' || ev.type === 'error') {
         failed = true
         errMsg = ev.error?.message || ev.message || errMsg
+        err = Buffer.concat([err, Buffer.from('\n' + line + '\n')]).subarray(-64 * 1024)
       }
     }
 
     child.stdout.setEncoding('utf8')
     child.stdin.on('error', () => {})
     child.stdout.on('data', chunk => {
+      if (claude) { carry += chunk; return }
       const lines = (carry + chunk).split('\n')
       carry = lines.pop()
       for (const line of lines) parseEvent(line)
@@ -401,80 +427,113 @@ function runOnceOnAccount(acc) {
       err = Buffer.concat([err, chunk]).subarray(-64 * 1024)
     })
     child.on('error', e => {
-      resolve({ spawnErr: e.message, acc, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText: '', failed: true })
+      resolve({ spawnErr: e.message, code: e.code, acc, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText: '', failed: true })
     })
     child.stdin.end(GUARD + prompt)
 
-    child.on('close', code => {
-      parseEvent(carry)
+    child.on('close', (code, signal) => {
+      let modelUsage
+      if (claude) {
+        let response
+        try { response = JSON.parse(carry) } catch {}
+        reply = typeof response?.result === 'string' ? response.result : ''
+        failed = code !== 0 || response?.is_error === true || !reply.trim()
+        if (failed) errMsg = [reply, response?.message, response?.status, response?.status_code,
+          JSON.stringify(response?.error), JSON.stringify(response?.errors), response ? '' : carry].filter(Boolean).join('\n')
+        modelUsage = response?.modelUsage
+        const count = (key, modelKey) => {
+          const total = response?.usage?.[key]
+          if (Number.isSafeInteger(total) && total >= 0) return total
+          return Object.values(modelUsage ?? {}).reduce((sum, usage) => {
+            const value = usage?.[modelKey]
+            return Number.isSafeInteger(value) && value >= 0 ? sum + value : sum
+          }, 0)
+        }
+        cached = count('cache_read_input_tokens', 'cacheReadInputTokens')
+        input = count('input_tokens', 'inputTokens') + cached + count('cache_creation_input_tokens', 'cacheCreationInputTokens')
+        output = count('output_tokens', 'outputTokens')
+      } else parseEvent(carry)
       failed ||= code !== 0
       const errText = err.toString('utf8').trim()
-      if (isWin && failed && (code === 9009 || /'codex' is not recognized/i.test(errText))) {
-        resolve({ spawnErr: errText || 'command not found', failed: true })
+      if (isWin && failed && !signal && (code === 9009 || /'(?:codex|claude)' is not recognized/i.test(errText))) {
+        resolve({ spawnErr: errText || 'command not found', code: 'ENOENT', failed: true })
         return
       }
-      resolve({ acc, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText, failed })
+      resolve({ acc, code, signal, modelUsage, ms: Date.now() - started, input, cached, output, reasoning, reply, errMsg, errText, failed })
     })
   })
 }
 
-let finalResult = null
-for (let idx = 0; idx < eligibleAccounts.length; idx += 1) {
+const triedAccountIds = new Set()
+const failoverSteps = []
+let finalResult, retry
+while (triedAccountIds.size < 3) {
   const acc = updateSessionAccounts((store, now) => {
-    if (idx === 0 && strategy === 'smart') eligibleAccounts = smartOrder(eligibleAccounts, store, now)
-    const selected = eligibleAccounts[idx]
-    if (strategy === 'smart' && sessionId) {
-      delete store.sessions[sessionId]
-      store.sessions = { [sessionId]: { accountId: selected.id, updatedAt: now }, ...store.sessions }
-    }
-    store.inFlight.push({ pid: process.pid, accountId: selected.id, session: sessionId, startedAt: now })
+    const selected = selectAccount(store, now, triedAccountIds)
+    if (selected) store.inFlight.push({ pid: process.pid, accountId: selected.id, session: sessionId, startedAt: now })
     return selected
-  }, eligibleAccounts[idx])
-  if (strategy === 'sticky' || session === 'unknown') saveActiveAccount(accountsStore, acc.id)
-  const accIdx = accountsStore.accounts.findIndex((a) => a.id === acc.id)
-  setRunningAccount(accIdx >= 0 ? `#${accIdx + 1}` : (acc.label || acc.id))
+  })
+  if (!acc) break
+  if (finalResult) failoverSteps.push(`${finalResult.acc.label}->${acc.label}`)
+  triedAccountIds.add(acc.id)
   let res
-  let rateLimited = false
+  retry = null
   try {
+    const accIdx = accountsStore.accounts.findIndex(a => a.id === acc.id)
+    setRunningAccount(claude ? acc.label : `#${accIdx + 1}`)
     res = await runOnceOnAccount(acc)
-    rateLimited = res.failed && RATE_LIMIT_RE.test(`${res.errMsg || ''}\n${res.errText || ''}`)
+    // Shells may return exit codes for invalid arguments, SIGINT or SIGTERM.
+    if (res.failed && !res.signal && ![2, 130, 143, 0xc000013a].includes(res.code)) {
+      const combinedOutput = [res.spawnErr, res.errMsg, res.errText].join('\n')
+      retry = classifyFailure(combinedOutput, res.code, res.signal)
+    }
   } finally {
-    updateSessionAccounts((store, now) => {
-      store.inFlight = store.inFlight.filter(entry => entry.pid !== process.pid)
-      if (rateLimited) store.cooldowns = { ...store.cooldowns, [acc.id]: now + 5 * 60 * 1000 }
-    })
+    updateSessionAccounts((store, now) => recordOutcome(store, now, acc.id, retry, res && !res.failed && sessionId))
   }
-  if (res.spawnErr) {
-    const fb = await runFallback('Codex CLI unavailable')
-    if (fb !== null) process.exit(fb)
-    console.error(`codex-delegate: cannot start codex (${res.spawnErr}). Install it and sign in first.`)
-    process.exit(127)
+  if (res.spawnErr && !retry) {
+    if (['ENOENT', 'EACCES', 'EPERM'].includes(res.code) && existsSync(cd)) {
+      const fb = await runFallback('Codex CLI unavailable')
+      if (fb !== null) process.exit(fb)
+      console.error(`Cannot start ${claude ? 'Claude' : 'Codex'} CLI (${res.spawnErr}). Install it and sign in first.`)
+      process.exit(args['mcp-route'] ? UNAVAILABLE : 127)
+    }
+    console.error(res.spawnErr)
+    process.exit(1)
   }
   finalResult = res
-  if (!res.failed) break
-  // Failover automatically to the next eligible account if this account hit a rate/quota limit
-  if (rateLimited) {
-    if (idx + 1 < eligibleAccounts.length) continue
-    const fb = await runFallback('Codex rate/quota limit reached')
-    if (fb !== null) process.exit(fb)
+  if (!retry) break
+}
+
+if (!finalResult || retry) {
+  const reason = provider + (retry ? ' CLI failed: ' + retry.reason : ' CLI unavailable: no accounts above reserve and ready')
+  const fb = await runFallback(reason)
+  if (fb !== null) process.exit(fb)
+  if (!finalResult) {
+    console.error(reason)
+    process.exit(UNAVAILABLE)
   }
-  break
 }
 
 const { acc, ms, input, cached, output, reasoning, reply, errMsg, errText, failed } = finalResult
+if (!claude && !failed && (strategy === 'sticky' || session === 'unknown')) saveActiveAccount(readAccountsStore(), acc.id)
 try {
   mkdirSync(dirname(ledger), { recursive: true })
   appendFileSync(ledger, JSON.stringify({
-    ts: new Date().toISOString(), session, tier, model, effort, task: args.task || '',
-    account: acc.id,
+    ts: new Date().toISOString(), session, tier, model: claude ? 'claude:' + model : model, effort, task: args.task || '',
+    modelUsage: finalResult.modelUsage,
+    account: claude ? (acc.id === 'default' ? 'claude-cli' : 'claude:' + acc.id) : acc.id,
     input, cached, output, reasoning, ms, ok: !failed, mode,
   }) + '\n')
 } catch (e) {
   console.error(`codex-delegate: ledger not written (${e.message})`)
 }
 const fresh = Math.max(0, input - cached) + output
-if (reply) console.log(reply)
-else if (failed) console.log('[codex error] ' + errMsg + '\n' + errText.split('\n').slice(-10).join('\n'))
-console.log(`---\n[codex ${model} effort=${effort} tier=${tier} mode=${mode} account=${acc.label} ok=${!failed}: input=${input} cached=${cached} output=${output} fresh=${fresh} time=${Math.round(ms / 1000)}s session=${session}]`)
-if (writeOn) console.log('[write mode: Codex may have changed files. Run git diff (or compare) and review every change before reporting it as done.]')
-process.exitCode = failed ? 1 : 0
+const failover = !failed && failoverSteps.length ? ` failover=${failoverSteps.join(',')}` : ''
+if (failed) {
+  const detail = errMsg || finalResult.spawnErr || errText.split('\n').slice(-10).join('\n') || finalResult.signal || 'No result'
+  const reason = retry && !detail.includes(retry.reason) ? retry.reason + ': ' : ''
+  console.log(`[${provider} error] ${reason}${detail}`)
+} else if (reply) console.log(reply)
+console.log(`---\n[${provider} ${model} effort=${effort} tier=${tier} mode=${mode} account=${acc.label} ok=${!failed}: input=${input} cached=${cached} output=${output} fresh=${fresh} time=${Math.round(ms / 1000)}s session=${session}${failover}]`)
+if (writeOn && !claude) console.log('[write mode: Codex may have changed files. Run git diff (or compare) and review every change before reporting it as done.]')
+process.exitCode = args['mcp-route'] && retry ? RETRYABLE : failed ? 1 : 0

@@ -646,24 +646,14 @@ export function readRunningTasks(): RunningTask[] {
     const arr = JSON.parse(readFileSync(RUNNING_PATH, 'utf8'))
     if (!Array.isArray(arr)) return []
     const now = Date.now()
-    const alive = arr.filter(
+    // Snapshot reads must not overwrite concurrent registrations or cancellations.
+    return arr.filter(
       (item): item is RunningTask => {
         if (!item || typeof item.id !== 'string' || typeof item.startedAt !== 'number') return false
-        if (now - item.startedAt >= STALE_RUNNING_MS) return false
-        if (typeof item.pid === 'number' && Number.isInteger(item.pid) && item.pid > 0 && !isPidAlive(item.pid)) {
-          return false
-        }
-        return true
+        if (typeof item.pid === 'number' && Number.isInteger(item.pid) && item.pid > 0) return isPidAlive(item.pid)
+        return now - item.startedAt < STALE_RUNNING_MS
       },
     )
-    if (alive.length !== arr.length) {
-      try {
-        writeFileSync(RUNNING_PATH, JSON.stringify(alive), 'utf8')
-      } catch {
-        // non-fatal
-      }
-    }
-    return alive
   } catch {
     return []
   }

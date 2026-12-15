@@ -52,7 +52,6 @@ export function TokenTable({ data, t, isVi, minimalMode, onPost }: TokenTablePro
   const tipCache = isVi ? 'Token đọc từ bộ nhớ đệm (cached input)' : 'Cached input tokens'
   const tipOut = isVi ? 'Token đầu ra (output)' : 'Output tokens'
   const tipReas = isVi ? 'Token suy luận (reasoning)' : 'Reasoning tokens'
-  const tipCalls = isVi ? 'Số lần gọi Codex' : 'Total Codex calls'
 
   const hasRows = Boolean(ledger?.rows.length)
   const totIn = ledger?.totalInput ?? ledger?.totalFresh ?? 0
@@ -94,6 +93,8 @@ export function TokenTable({ data, t, isVi, minimalMode, onPost }: TokenTablePro
               const time = Number.isNaN(date.getTime()) ? '—' : date.toTimeString().slice(0, 5)
               let account = data.codexAccounts?.find(slot => slot.id === r.account)?.label || r.account
               if (r.account === 'bee-api') account = 'Bee'
+              else if (r.account === 'openai-api') account = 'OpenAI API'
+              else if (r.account === 'claude-api') account = 'Claude API'
               else if (r.account === 'claude-cli' || r.account.startsWith('claude:')) account = 'Claude'
               else if (!account || account === 'default') account = '#1'
               const modelDetails = [r.tier, r.mode].filter(Boolean).join(' · ')
@@ -131,7 +132,7 @@ export function TokenTable({ data, t, isVi, minimalMode, onPost }: TokenTablePro
               <th data-tip={tipCache}>{t.colCache}</th>
               <th data-tip={tipOut}>{colOut}</th>
               <th data-tip={tipReas}>{colReas}</th>
-              <th data-tip={tipCalls}>{t.colCalls}</th>
+              <th data-tip={t.tipCalls}>{t.colCalls}</th>
             </tr>
           </thead>
           <tbody>
