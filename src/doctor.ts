@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { readBeeApiConfig } from './bee-api'
 import { readClaudeAccountsStore, type ClaudeAccountInfo } from './claude-cli'
-import type { Lang } from './i18n'
-import { readCodexAccount } from './metrics'
+import { WEBVIEW_STRINGS, type Lang } from './i18n'
+import { readAccountHealthMap, readCodexAccount, recentAccountHealth, type AccountHealthError } from './metrics'
 import { readProviderApiConfig } from './provider-apis'
 import { DATA_DIR, readCodexAccountsStore, RUNNING_PATH, SESSION_ACCOUNTS_PATH } from './state'
 import { parseSubscriptionDate } from './subscription-date'
@@ -78,34 +78,45 @@ async function readClaudeAccountInfo(configDir: string): Promise<ClaudeAccountIn
 }
 
 function accountCheck(
-  id: 'codex' | 'claude', version: string | undefined, accounts: { subscriptionUntil?: string }[], vi: boolean,
+  id: 'codex' | 'claude', version: string | undefined, profiles: { id: string; label: string; info?: { subscriptionUntil?: string } }[],
+  health: Record<string, AccountHealthError>, lang: Lang,
 ): DoctorCheckItem {
+  const vi = lang === 'vi'
+  const t = WEBVIEW_STRINGS[lang]
+  const labels = { auth: t.healthAuthExpired, expired: t.healthPlanExpired, quota: t.healthQuotaExhausted, error: t.healthCliError }
   const now = Date.now()
-  let expired = 0
+  const issues: string[] = []
+  let failed = false
+  let signedIn = 0
   let soon = 0
-  for (const account of accounts) {
-    const until = parseSubscriptionDate(account.subscriptionUntil)
-    if (!until) continue
-    if (until.getTime() <= now) expired++
-    else if (until.getTime() <= now + THREE_DAYS_MS) soon++
+  for (const profile of profiles) {
+    if (profile.info) signedIn++
+    const until = parseSubscriptionDate(profile.info?.subscriptionUntil)
+    const issue = recentAccountHealth(health[`${id}:${profile.id}`])
+    const expired = until && until.getTime() <= now
+    const kind = issue?.kind ?? (expired ? 'expired' : undefined)
+    if (kind) {
+      issues.push(`${profile.label} — ${labels[kind]}`)
+      if (kind === 'auth' || kind === 'expired') failed = true
+    }
+    if (until && !expired && until.getTime() <= now + THREE_DAYS_MS) soon++
   }
   const parts = [version ? `CLI ${version}` : (vi ? 'Không tìm thấy CLI' : 'CLI unavailable')]
-  parts.push(vi ? `${accounts.length} tài khoản đã đăng nhập` : `${accounts.length} signed in`)
-  if (expired) parts.push(vi ? `${expired} đã hết hạn` : `${expired} expired`)
+  parts.push(vi ? `${signedIn} tài khoản đã đăng nhập` : `${signedIn} signed in`, ...issues)
   if (soon) parts.push(vi ? `${soon} hết hạn trong 3 ngày` : `${soon} expiring within 3 days`)
-  const status = expired && id === 'codex' ? 'err' : expired || soon || !version || !accounts.length ? 'warn' : 'ok'
+  const status = failed ? 'err' : issues.length || soon || !version || !signedIn ? 'warn' : 'ok'
   return { id, status, detail: parts.join(' · ') }
 }
 
-async function checkClaude(vi: boolean): Promise<DoctorCheckItem> {
+async function checkClaude(lang: Lang, health: Record<string, AccountHealthError>): Promise<DoctorCheckItem> {
   try {
     const { accounts } = readClaudeAccountsStore()
     const [version, info] = await Promise.all([
       execVersion('claude'), Promise.all(accounts.map(a => readClaudeAccountInfo(a.configDir))),
     ])
-    return accountCheck('claude', version, info.filter((a): a is ClaudeAccountInfo => !!a), vi)
+    return accountCheck('claude', version, accounts.map((a, i) => ({ ...a, info: info[i] })), health, lang)
   } catch {
-    return { id: 'claude', status: 'err', detail: vi ? 'Không đọc được tài khoản Claude' : 'Cannot read Claude accounts' }
+    return { id: 'claude', status: 'err', detail: lang === 'vi' ? 'Không đọc được tài khoản Claude' : 'Cannot read Claude accounts' }
   }
 }
 
@@ -238,16 +249,20 @@ function stateSummary(counts: ReturnType<typeof inspectState>, vi: boolean) {
 
 export async function runDoctorChecks(lang: Lang = 'en'): Promise<DoctorReport> {
   const vi = lang === 'vi'
-  const [npm, codex, claude] = await Promise.all([execVersion('npm'), execVersion('codex'), checkClaude(vi)])
-  const accounts = readCodexAccountsStore().accounts.map(a => readCodexAccount(a.codexHome))
-    .filter(a => a.email || a.plan || a.accountId || a.authMode || a.subscriptionUntil)
+  const health = readAccountHealthMap()
+  const [npm, codex, claude] = await Promise.all([execVersion('npm'), execVersion('codex'), checkClaude(lang, health)])
+  const accounts = readCodexAccountsStore().accounts.map(a => {
+    const info = readCodexAccount(a.codexHome)
+    const signedIn = info.email || info.plan || info.accountId || info.authMode || info.subscriptionUntil
+    return { ...a, info: signedIn ? info : undefined }
+  })
   const state = stateSummary(inspectState(false), vi)
   const checks: DoctorCheckItem[] = [
     {
       id: 'node', status: npm ? 'ok' : 'warn',
       detail: `Node ${process.version} · ${npm ? `npm ${npm}` : vi ? 'Không tìm thấy npm' : 'npm unavailable'}`,
     },
-    accountCheck('codex', codex, accounts, vi),
+    accountCheck('codex', codex, accounts, health, lang),
     claude,
     checkApis(vi),
     {

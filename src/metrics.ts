@@ -1,13 +1,91 @@
 import { ChildProcess, execFile, spawn } from 'node:child_process'
-import { Stats, closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { Stats, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { HOST_STRINGS, Lang } from './i18n'
-import { CodexLimits, CodexProfileConfig, LEDGER_PATH, readCodexAccountsStore } from './state'
+import { CodexLimits, CodexProfileConfig, DATA_DIR, LEDGER_PATH, readCodexAccountsStore } from './state'
 import { parseSubscriptionDate } from './subscription-date'
 
 export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
+
+export type AccountHealthError = {
+  kind: 'auth' | 'expired' | 'quota' | 'error'
+  message: string
+  at: number
+}
+
+declare module './state' {
+  interface CodexLimits {
+    authError?: AccountHealthError
+    live?: boolean
+  }
+}
+
+const HEALTH_PATH = join(DATA_DIR, 'account-health.json')
+
+function isHealthError(value: unknown): value is AccountHealthError {
+  const issue = value as Partial<AccountHealthError> | null
+  return !!issue && ['auth', 'expired', 'quota', 'error'].includes(issue.kind ?? '') &&
+    typeof issue.message === 'string' && Number.isFinite(issue.at)
+}
+
+function readHealthFile(): Record<string, unknown> {
+  try {
+    const map = JSON.parse(readFileSync(HEALTH_PATH, 'utf8'))
+    if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error('Invalid account health map')
+    return map
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw error
+  }
+}
+
+export function readAccountHealthMap(): Record<string, AccountHealthError> {
+  try {
+    const entries = Object.entries(readHealthFile())
+    return Object.fromEntries(entries.filter((entry): entry is [string, AccountHealthError] => isHealthError(entry[1])))
+  } catch { return {} }
+}
+
+export function recentAccountHealth(issue?: AccountHealthError): AccountHealthError | undefined {
+  if (!issue) return
+  const age = Date.now() - issue.at
+  return age >= 0 && age < 24 * 60 * 60 * 1000 ? issue : undefined
+}
+
+// Use the delegates' exclusive staging file so concurrent probes preserve other accounts.
+function updateAccountHealthEntry(key: string, issue?: AccountHealthError): void {
+  const lock = HEALTH_PATH + '.lock'
+  try {
+    if (!issue && !Object.hasOwn(readHealthFile(), key)) return
+    mkdirSync(DATA_DIR, { recursive: true })
+    writeFileSync(lock, '', { flag: 'wx', mode: 0o600 })
+    try {
+      const map = readHealthFile()
+      if (issue) map[key] = issue
+      else delete map[key]
+      writeFileSync(lock, JSON.stringify(map) + '\n', 'utf8')
+      renameSync(lock, HEALTH_PATH)
+    } catch { unlinkSync(lock) }
+  } catch { /* Health tracking must not interrupt CLI probes. */ }
+}
+
+export function clearAccountHealthEntry(key: string): void {
+  updateAccountHealthEntry(key)
+}
+
+export function probeAccountHealth(key: string, issue?: AccountHealthError, live?: boolean): AccountHealthError | undefined {
+  if (issue) updateAccountHealthEntry(key, issue)
+  else if (live) clearAccountHealthEntry(key)
+  else return recentAccountHealth(readAccountHealthMap()[key])
+  return issue
+}
+
+function clearCodexHealth(codexHome?: string): void {
+  const profile = readCodexAccountsStore().accounts.find(a => a.codexHome === (codexHome || ''))
+  if (profile) clearAccountHealthEntry(`codex:${profile.id}`)
+}
 
 export interface CodexAccountInfo {
   email?: string
@@ -28,6 +106,7 @@ export interface CodexAccountSlot {
   status: CodexCliStatus
   account: CodexAccountInfo
   limits: CodexLimits
+  healthError?: AccountHealthError
 }
 
 export interface AgyBucket {
@@ -266,6 +345,7 @@ export function startCodexLogin(onUrl: (url: string) => void, lang: Lang = 'en',
         return
       }
       if (code === 0) {
+        clearCodexHealth(codexHome)
         resolve({ ok: true, cancelled: false, message: t.loginSuccess })
         return
       }
@@ -317,6 +397,7 @@ export async function runCodexLogout(lang: Lang = 'en', codexHome?: string): Pro
     })
     child.on('close', (code) => {
       if (code === 0) {
+        clearCodexHealth(codexHome)
         resolve({ ok: true, message: t.logoutSuccess })
       } else {
         const tail = text.trim().split('\n').slice(-2).join(' ').trim()
@@ -331,7 +412,7 @@ export async function checkCodexLimits(pluginBinDir: string, codexHome?: string)
   const r = await runExecFile(process.execPath, [script], 15000, codexHome)
   try {
     const o = JSON.parse(r.stdout.trim() || '{}')
-    if (o && o.at) {
+    if (o?.at || isHealthError(o?.authError) || o?.live === true) {
       const rc = o.resetCredits && typeof o.resetCredits === 'object' && typeof o.resetCredits.availableCount === 'number'
         ? {
             availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
@@ -345,6 +426,8 @@ export async function checkCodexLimits(pluginBinDir: string, codexHome?: string)
         plan: String(o.plan || ''),
         p: o.p,
         s: o.s,
+        ...(isHealthError(o.authError) ? { authError: o.authError } : {}),
+        ...(typeof o.live === 'boolean' ? { live: o.live } : {}),
         ...(rc ? { resetCredits: rc } : {}),
       }
     }
@@ -384,6 +467,10 @@ export async function probeAllCodexAccounts(pluginBinDir: string, includeStatus 
           : Promise.resolve<CodexCliStatus>(account.email || account.authMode ? 'ok' : 'login'),
         checkCodexLimits(pluginBinDir, home),
       ])
+      let healthError = probeAccountHealth(`codex:${prof.id}`, limits.authError, limits.live)
+      if (!healthError && account.subscriptionUntil && Date.parse(account.subscriptionUntil) <= Date.now()) {
+        healthError = { kind: 'expired', message: 'Subscription expired', at: Date.now() }
+      }
       return {
         id: prof.id,
         label: prof.label,
@@ -391,7 +478,8 @@ export async function probeAllCodexAccounts(pluginBinDir: string, includeStatus 
         isDefault: prof.id === 'default',
         isActive: prof.id === store.activeId && !prof.locked,
         locked: Boolean(prof.locked),
-        status,
+        status: status === 'ok' && healthError?.kind === 'auth' ? 'login' : status,
+        healthError,
         account: status === 'ok' ? account : {},
         limits: status === 'ok' ? limits : NO_CODEX_LIMITS,
       }

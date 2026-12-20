@@ -16,6 +16,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readUnlockedClaudeAccounts, routingSession, runCliFallback, sessionState, smartCandidates, updateRouterJson } from './claude-delegate.mjs'
 import { aboveClaudeReserve, classifyFailure, RETRYABLE, UNAVAILABLE } from './mcp-server.mjs'
+import { createAccountTracker, healthyAccounts } from './codex-limits.mjs'
+
+const trackAccountExit = createAccountTracker(updateRouterJson)
 
 // Probe secondary profiles without sending the task to a signed-out CLI.
 async function signedInIds(provider, accounts) {
@@ -329,7 +332,7 @@ function selectAccount(store, now, triedAccountIds) {
   const pool = eligibleAccounts.filter(a => unlocked.has(a.id) && !triedAccountIds.has(a.id) &&
     !Object.hasOwn(store.cooldowns, a.id) && (!claude || aboveClaudeReserve(limits?.[a.configDir || 'default']?.limits, reserve, now)))
   if (strategy === 'sticky') return pool[0]
-  const { candidates, pinned } = smartCandidates(pool, store, sessionId, now)
+  const { candidates, pinned } = smartCandidates(healthyAccounts(pool, provider, now), store, sessionId, now)
   if (pinned) return pinned
   const ranked = candidates.map(({ acc, inFlightCount, recentPins }) => {
     const limits = limitsById.get(acc.id)
@@ -376,9 +379,14 @@ function runOnceOnAccount(acc) {
     // exec_command calls ("blocked by policy") even in workspace-write mode. Use the built-in
     // unelevated Windows Restricted Token sandbox whenever setup_marker.json is absent.
     const accHome = acc?.codexHome || join(homedir(), '.codex')
-    const needsWinUnelevated = !claude && isWin && !existsSync(join(accHome, '.sandbox', 'setup_marker.json'))
-    const runArgv = needsWinUnelevated
-      ? [...argv.slice(0, -1), '-c', 'windows.sandbox=unelevated', argv[argv.length - 1]]
+    const needsWinUnelevated = !claude && isWin && (Boolean(acc?.codexHome) || !existsSync(join(accHome, '.sandbox', 'setup_marker.json')))
+    const runArgv = !claude
+      ? [
+          ...argv.slice(0, -1),
+          '-c', 'approval_policy=never',
+          ...(needsWinUnelevated ? ['-c', 'windows.sandbox=unelevated'] : []),
+          argv[argv.length - 1],
+        ]
       : argv
     const child = spawn(provider, runArgv, {
       cwd: claude ? cd : undefined, windowsHide: true,
@@ -482,9 +490,10 @@ while (triedAccountIds.size < 3) {
     const accIdx = accountsStore.accounts.findIndex(a => a.id === acc.id)
     setRunningAccount(claude ? acc.label : `#${accIdx + 1}`)
     res = await runOnceOnAccount(acc)
+    const combinedOutput = [res.spawnErr, res.errMsg, res.errText].join('\n')
+    if (!res.spawnErr) trackAccountExit(provider + ':' + acc.id, res.code, res.signal, combinedOutput)
     // Shells may return exit codes for invalid arguments, SIGINT or SIGTERM.
     if (res.failed && !res.signal && ![2, 130, 143, 0xc000013a].includes(res.code)) {
-      const combinedOutput = [res.spawnErr, res.errMsg, res.errText].join('\n')
       retry = classifyFailure(combinedOutput, res.code, res.signal)
     }
   } finally {

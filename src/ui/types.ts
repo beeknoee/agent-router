@@ -7,6 +7,7 @@ import type { Provider, ProviderApiMode, ProviderApiPublicState, TierModeModelMa
 import type { UpdatesSnapshot } from '../updates'
 import type { BeeModelRouting, CodexModelOption, CodexModelRouting } from '../routing'
 import type {
+  AccountHealthError,
   AgyBucket,
   AgyLimits,
   CodexAccountInfo,
@@ -25,6 +26,7 @@ import type {
 } from '../state'
 
 export type {
+  AccountHealthError,
   AddonId,
   AddonKind,
   AddonState,

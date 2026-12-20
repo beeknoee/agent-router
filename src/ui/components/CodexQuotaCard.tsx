@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ClockIcon, CodexLogoIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, QuotaRing, SpinnerIcon } from '../icons'
-import type { CodexAccountSlot, CodexWin, PanelData, PostMessageFn, WebviewStrings } from '../types'
+import type { AccountHealthError, CodexAccountSlot, CodexWin, PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { barClass, cap, codexLeftPct, fmtSubDateTime, hhmm, leftText, resetLabel, shortWinLabel, subExpirySeverity, winName } from '../utils'
 
 interface CodexQuotaCardProps {
@@ -18,6 +18,40 @@ interface CodexQuotaCardProps {
   isPending: (key: string) => boolean
   onPost: PostMessageFn
   onRequestReset: (accountId: string) => void
+}
+
+export function accountHealthDisplay(issue: AccountHealthError | undefined, t: WebviewStrings) {
+  if (!issue) return
+  const headline = {
+    auth: t.healthAuthExpired, expired: t.healthPlanExpired,
+    quota: t.healthQuotaExhausted, error: t.healthCliError,
+  }[issue.kind]
+  const message = issue.message.trim()
+  const text = message && message !== headline ? `${headline} · ${message}` : headline
+  const warn = issue.kind === 'quota'
+  const className = warn ? 'is-warn' : 'is-err'
+  return {
+    text, className, tone: warn ? 'warn' : 'crit',
+    badge: <span class={`health-dot-badge ${className}`} data-tip={text} role="img" aria-label={text}>!</span>,
+    relogin: issue.kind === 'auth' ? t.reloginBtn : undefined,
+  }
+}
+
+export function AccountHealthAlert({ health, disabled, onLogin }: {
+  health: NonNullable<ReturnType<typeof accountHealthDisplay>>
+  disabled: boolean
+  onLogin: () => void
+}) {
+  return (
+    <div class={`account-health-alert ${health.className}`} data-tip={health.text}>
+      <span>{health.text}</span>
+      {health.relogin && (
+        <button type="button" class="health-relogin-btn" disabled={disabled} onClick={onLogin}>
+          {health.relogin}
+        </button>
+      )}
+    </div>
+  )
 }
 
 export function MinimalQuotaRing({ pct, label, tip }: { pct: number; label: string; tip: string }) {
@@ -101,7 +135,10 @@ export function CodexQuotaCard({
   }
   const expires = fmtSubDateTime(acct.subscriptionUntil)
   const severity = expires ? subExpirySeverity(acct.subscriptionUntil) : null
+  const health = accountHealthDisplay(slot.healthError, t)
+  const compact = minimalMode || isCompact
   if (expires) acctLines.push(t.subscriptionExpiresLabel + expires)
+  if (health) acctLines.push(health.text)
   const logoTip = acctLines.join('\n')
   const isSlotActive = slot.isActive && !slot.locked
 
@@ -154,9 +191,9 @@ export function CodexQuotaCard({
 
   const logo = (
     <span
-      class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}${severity ? ' sub-exp-' + severity : ''}`}
+      class={`brand-logo codex-logo-svg${isSlotActive ? ' is-active' : ''}${canSelect ? ' clickable' : ''}${health ? ' ' + health.className : severity ? ' sub-exp-' + severity : ''}`}
       data-tip={logoTip}
-      data-tip-last-tone={severity}
+      data-tip-last-tone={health?.tone ?? severity}
       role={canSelect ? 'button' : undefined}
       tabIndex={canSelect ? 0 : undefined}
       aria-label={logoTip}
@@ -192,6 +229,7 @@ export function CodexQuotaCard({
           {selectPending && <SpinnerIcon />}
           {' '}
           {logo}{' '}
+          {compact && health?.badge}
           {!minimalMode && slot.status === 'ok' && (
             isThisReset ? (
               <button type="button" class="mini-btn reset-count-btn is-pending" disabled data-tip={t.resetBusy}>
@@ -353,6 +391,11 @@ export function CodexQuotaCard({
         </span>
       </div>
 
+      {!compact && health && (
+        <AccountHealthAlert health={health} disabled={actionBusy || data.authBusy !== 'idle'}
+          onLogin={() => onPost({ type: 'codexLogin', accountId: slot.id })} />
+      )}
+
       {minimalMode && slot.status === 'ok' && slotWins.length > 0 && (
         <div class="minimal-rings">
           {isThisReset ? (
@@ -413,7 +456,7 @@ export function CodexQuotaCard({
         </div>
       )}
 
-      {minimalMode && slot.status === 'missing' ? (
+      {slot.status === 'login' && health?.relogin && !slotWins.length ? null : minimalMode && slot.status === 'missing' ? (
         <div class="muted">{t.accountMissing}</div>
       ) : slotWins.length === 0 || (minimalMode && slot.status !== 'ok') ? (
         <div class="muted">{slot.status === 'login' ? t.accountNotSignedIn : t.codexNoData}</div>

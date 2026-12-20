@@ -5,9 +5,70 @@
 // and falls back to reading ~/.codex/sessions/*.jsonl when offline or when --local is passed.
 // Needs Node 18+.
 import { execFile, spawn } from 'node:child_process'
-import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+// Only emit known reasons. Even a short fragment of CLI output can contain credentials.
+function accountFailure(text) {
+  if (/token[_ ]?expired|refresh_token|invalid_grant|revoked/i.test(text))
+    return { kind: 'auth', message: 'Session expired or revoked. Sign in again.' }
+  if (/401|unauthorized|unauthenticated|not (logged|signed) in|login required|signed out|account_deactivated/i.test(text))
+    return { kind: 'auth', message: 'Account authorization failed. Sign in again.' }
+  if (/subscription|plan expired|billing|payment required|402/i.test(text))
+    return { kind: 'expired', message: 'Check the account subscription or billing status.' }
+  if (/429|rate[_ ]?limit|usage[_ ]?limit|quota|insufficient_quota/i.test(text))
+    return { kind: 'quota', message: 'Rate or usage limit reached.' }
+  return { kind: 'error', message: 'CLI request failed.' }
+}
+
+const healthPath = join(homedir(), '.gemini', 'codex-router', 'account-health.json')
+
+function readAccountHealthMap() {
+  try { return JSON.parse(readFileSync(healthPath, 'utf8')) ?? {} } catch { return {} }
+}
+
+export function healthyAccounts(pool, provider, now) {
+  if (pool.length < 2) return pool
+  const health = readAccountHealthMap()
+  const healthy = pool.filter(acc => {
+    const issue = health[provider + ':' + acc.id]
+    if (issue?.kind !== 'auth' && issue?.kind !== 'expired') return true
+    const age = now - issue.at
+    return !(age >= 0 && age < 24 * 60 * 60 * 1000)
+  })
+  return healthy.length ? healthy : pool
+}
+
+// Both delegates use the router's atomic JSON writer.
+export function createAccountTracker(updateRouterJson) {
+  function updateAccountHealth(update) {
+    try {
+      // The staging lock serializes writers. Keep the last snapshot if publication fails.
+      updateRouterJson(healthPath, {}, stored => {
+        const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}
+        update(map)
+        return map
+      })
+    } catch { /* Health tracking must not interrupt delegation. */ }
+  }
+
+  function recordAccountHealth(key, kind, message) {
+    updateAccountHealth(map => { map[key] = { kind, message, at: Date.now() } })
+  }
+
+  function clearAccountHealth(key) {
+    if (Object.hasOwn(readAccountHealthMap(), key)) updateAccountHealth(map => { delete map[key] })
+  }
+
+  return function trackAccountExit(key, code, signal, diagnostic) {
+    if (signal === 'SIGINT' || signal === 'SIGTERM' || [130, 143, 0xc000013a, -1073741510].includes(code)) return
+    if (code === 0) return clearAccountHealth(key)
+    const { kind, message } = accountFailure(diagnostic)
+    recordAccountHealth(key, kind, message)
+  }
+}
 
 const IS_WIN = process.platform === 'win32'
 const LOCAL_ONLY = process.argv.includes('--local')
@@ -51,7 +112,15 @@ function queryAppServerLimits(timeoutMs = 8000) {
 
     const timer = setTimeout(() => finish(null), timeoutMs)
     child.on('error', () => finish(null))
-    child.on('close', () => finish(null))
+    let stderr = Buffer.alloc(0)
+    child.stderr?.on('data', chunk => {
+      stderr = Buffer.concat([stderr, chunk.subarray(-2048)]).subarray(-2048)
+    })
+    child.on('close', code => {
+      if (settled) return
+      const failure = code && accountFailure(stderr.toString('utf8'))
+      finish(failure && failure.kind !== 'error' ? { error: { ...failure, at: Date.now() } } : null)
+    })
     child.stdin?.on('error', () => {})
 
     child.stdout?.on('data', (chunk) => {
@@ -66,6 +135,12 @@ function queryAppServerLimits(timeoutMs = 8000) {
           msg = JSON.parse(line)
         } catch {
           continue
+        }
+        if ((msg.id === 1 || msg.id === 2) && msg.error != null) {
+          const { code, message } = msg.error
+          const failure = accountFailure([code, message || JSON.stringify(msg.error)].join(' '))
+          finish({ error: { ...failure, at: Date.now() } })
+          return
         }
         if (msg.id === 1) {
           try {
@@ -116,6 +191,7 @@ function queryAppServerLimits(timeoutMs = 8000) {
           }
 
           finish({
+            live: true,
             at: Date.now(),
             plan: String(rl?.planType || ''),
             p: toWin(rl?.primary),
@@ -239,6 +315,9 @@ function readLocalSessionLimits() {
   }
 }
 
-const live = LOCAL_ONLY ? null : await queryAppServerLimits()
-const result = live || readLocalSessionLimits()
-console.log(JSON.stringify(result || {}))
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const live = LOCAL_ONLY ? null : await queryAppServerLimits()
+  const result = live?.live ? live : readLocalSessionLimits() || {}
+  if (live?.error) result.authError = live.error
+  console.log(JSON.stringify(result))
+}

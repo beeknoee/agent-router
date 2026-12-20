@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.10.0",
+  version: "0.10.1",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -398,6 +398,11 @@ var EXTRA_WEBVIEW_STRINGS = {
     authSigningOut: "\u6B63\u5728\u9000\u51FA\u2026",
     logoutTip: "\u9000\u51FA Codex CLI \u8D26\u53F7",
     loginTip: "\u901A\u8FC7\u6D4F\u89C8\u5668\u767B\u5F55 Codex CLI",
+    healthAuthExpired: "\u4F1A\u8BDD\u5DF2\u8FC7\u671F \u2014 \u8BF7\u91CD\u65B0\u767B\u5F55",
+    healthPlanExpired: "\u8BA2\u9605\u5DF2\u8FC7\u671F",
+    healthQuotaExhausted: "\u5DF2\u8FBE\u5230\u914D\u989D\u6216\u901F\u7387\u9650\u5236",
+    healthCliError: "CLI \u9519\u8BEF",
+    reloginBtn: "\u91CD\u65B0\u767B\u5F55",
     resetCountZeroTip: "\u53EF\u7528\u989D\u5EA6\u91CD\u7F6E\u6B21\u6570\uFF1A0\uFF08\u6682\u65E0\u53EF\u7528\u6B21\u6570\uFF09",
     resetCountAvailPrefix: "\u53EF\u7528\u989D\u5EA6\u91CD\u7F6E\u6B21\u6570\uFF1A",
     resetCountAvailSuffix: "\n\u70B9\u51FB\u4F7F\u7528 1 \u6B21\u91CD\u7F6E\u673A\u4F1A\uFF0C\u91CD\u7F6E Codex \u989D\u5EA6\u3002",
@@ -502,6 +507,11 @@ var EXTRA_WEBVIEW_STRINGS = {
     authSigningOut: "Cerrando sesi\xF3n\u2026",
     logoutTip: "Cerrar sesi\xF3n en Codex CLI",
     loginTip: "Iniciar sesi\xF3n en Codex CLI desde el navegador",
+    healthAuthExpired: "Sesi\xF3n caducada \u2014 vuelve a iniciar sesi\xF3n",
+    healthPlanExpired: "Suscripci\xF3n caducada",
+    healthQuotaExhausted: "Se ha alcanzado la cuota o el l\xEDmite de solicitudes",
+    healthCliError: "Error de CLI",
+    reloginBtn: "Volver a iniciar sesi\xF3n",
     resetCountZeroTip: "Cr\xE9ditos para restablecer la cuota: 0 (ninguno disponible)",
     resetCountAvailPrefix: "Cr\xE9ditos para restablecer la cuota: ",
     resetCountAvailSuffix: "\nHaz clic para usar 1 cr\xE9dito y restablecer la cuota de Codex.",
@@ -606,6 +616,11 @@ var EXTRA_WEBVIEW_STRINGS = {
     authSigningOut: "D\xE9connexion\u2026",
     logoutTip: "Se d\xE9connecter du compte Codex CLI",
     loginTip: "Se connecter \xE0 Codex CLI depuis le navigateur",
+    healthAuthExpired: "Session expir\xE9e \u2014 reconnectez-vous",
+    healthPlanExpired: "Abonnement expir\xE9",
+    healthQuotaExhausted: "Quota ou limite de d\xE9bit atteint",
+    healthCliError: "Erreur de la CLI",
+    reloginBtn: "Se reconnecter",
     resetCountZeroTip: "Cr\xE9dits de r\xE9initialisation du quota\xA0: 0 (aucun disponible)",
     resetCountAvailPrefix: "Cr\xE9dits de r\xE9initialisation du quota\xA0: ",
     resetCountAvailSuffix: "\nCliquez pour utiliser 1 cr\xE9dit et r\xE9initialiser le quota Codex.",
@@ -1569,6 +1584,11 @@ var WEBVIEW_STRINGS = {
     authSigningIn: "Signing in...",
     authSigningOut: "Signing out...",
     logoutTip: "Sign out of Codex CLI account",
+    healthAuthExpired: "Session expired \u2014 sign in again",
+    healthPlanExpired: "Subscription expired",
+    healthQuotaExhausted: "Quota / rate limit reached",
+    healthCliError: "CLI error",
+    reloginBtn: "Sign in again",
     loginTip: "Sign in to Codex CLI via browser",
     resetCountZeroTip: "Banked quota resets: 0 (no resets available)",
     resetCountAvailPrefix: "Banked quota resets: ",
@@ -1681,6 +1701,11 @@ var WEBVIEW_STRINGS = {
     authSigningIn: "\u0110ang \u0111\u0103ng nh\u1EADp...",
     authSigningOut: "\u0110ang tho\xE1t...",
     logoutTip: "\u0110\u0103ng xu\u1EA5t t\xE0i kho\u1EA3n Codex CLI",
+    healthAuthExpired: "H\u1EBFt phi\xEAn \u0111\u0103ng nh\u1EADp \u2014 c\u1EA7n \u0111\u0103ng nh\u1EADp l\u1EA1i",
+    healthPlanExpired: "G\xF3i \u0111\u0103ng k\xFD \u0111\xE3 h\u1EBFt h\u1EA1n",
+    healthQuotaExhausted: "H\u1EBFt h\u1EA1n m\u1EE9c / b\u1ECB gi\u1EDBi h\u1EA1n (429)",
+    healthCliError: "L\u1ED7i CLI",
+    reloginBtn: "\u0110\u0103ng nh\u1EADp l\u1EA1i",
     loginTip: "\u0110\u0103ng nh\u1EADp Codex CLI qua tr\xECnh duy\u1EC7t",
     resetCountZeroTip: "L\u01B0\u1EE3t reset quota trong kho: 0 (ch\u01B0a c\xF3 l\u01B0\u1EE3t n\xE0o)",
     resetCountAvailPrefix: "L\u01B0\u1EE3t reset quota trong kho: ",
@@ -2549,7 +2574,7 @@ async function updateCliTool(tool) {
 
 // src/doctor.ts
 import { execFile as execFile5 } from "node:child_process";
-import { lstatSync, readdirSync as readdirSync2, readFileSync as readFileSync8, renameSync as renameSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync6 } from "node:fs";
+import { lstatSync, readdirSync as readdirSync2, readFileSync as readFileSync8, renameSync as renameSync7, unlinkSync as unlinkSync4, writeFileSync as writeFileSync7 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
 import { join as join7 } from "node:path";
 import { promisify as promisify2 } from "node:util";
@@ -2771,6 +2796,17 @@ function writeApiConfig(path, config) {
       break;
     } catch (error) {
       if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
+      try {
+        const owner = Number(readFileSync4(lock, "utf8"));
+        if (Number.isSafeInteger(owner) && owner > 0) {
+          try {
+            process.kill(owner, 0);
+          } catch (err) {
+            if (err.code === "ESRCH" && readFileSync4(lock, "utf8") === String(owner)) unlinkSync(lock);
+          }
+        }
+      } catch {
+      }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
     }
   }
@@ -3513,10 +3549,69 @@ function runClaudeLogout(configDir) {
 
 // src/metrics.ts
 import { execFile as execFile4, spawn as spawn2 } from "node:child_process";
-import { closeSync as closeSync3, openSync as openSync3, readFileSync as readFileSync6, readSync as readSync2, statSync as statSync3 } from "node:fs";
+import { closeSync as closeSync3, mkdirSync as mkdirSync6, openSync as openSync3, readFileSync as readFileSync6, readSync as readSync2, renameSync as renameSync6, statSync as statSync3, unlinkSync as unlinkSync3, writeFileSync as writeFileSync6 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
 import { join as join6 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+var HEALTH_PATH = join6(DATA_DIR, "account-health.json");
+function isHealthError(value) {
+  const issue = value;
+  return !!issue && ["auth", "expired", "quota", "error"].includes(issue.kind ?? "") && typeof issue.message === "string" && Number.isFinite(issue.at);
+}
+function readHealthFile() {
+  try {
+    const map = JSON.parse(readFileSync6(HEALTH_PATH, "utf8"));
+    if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Invalid account health map");
+    return map;
+  } catch (error) {
+    if (error.code === "ENOENT") return {};
+    throw error;
+  }
+}
+function readAccountHealthMap() {
+  try {
+    const entries = Object.entries(readHealthFile());
+    return Object.fromEntries(entries.filter((entry) => isHealthError(entry[1])));
+  } catch {
+    return {};
+  }
+}
+function recentAccountHealth(issue) {
+  if (!issue) return;
+  const age = Date.now() - issue.at;
+  return age >= 0 && age < 24 * 60 * 60 * 1e3 ? issue : void 0;
+}
+function updateAccountHealthEntry(key, issue) {
+  const lock = HEALTH_PATH + ".lock";
+  try {
+    if (!issue && !Object.hasOwn(readHealthFile(), key)) return;
+    mkdirSync6(DATA_DIR, { recursive: true });
+    writeFileSync6(lock, "", { flag: "wx", mode: 384 });
+    try {
+      const map = readHealthFile();
+      if (issue) map[key] = issue;
+      else delete map[key];
+      writeFileSync6(lock, JSON.stringify(map) + "\n", "utf8");
+      renameSync6(lock, HEALTH_PATH);
+    } catch {
+      unlinkSync3(lock);
+    }
+  } catch {
+  }
+}
+function clearAccountHealthEntry(key) {
+  updateAccountHealthEntry(key);
+}
+function probeAccountHealth(key, issue, live) {
+  if (issue) updateAccountHealthEntry(key, issue);
+  else if (live) clearAccountHealthEntry(key);
+  else return recentAccountHealth(readAccountHealthMap()[key]);
+  return issue;
+}
+function clearCodexHealth(codexHome) {
+  const profile = readCodexAccountsStore().accounts.find((a) => a.codexHome === (codexHome || ""));
+  if (profile) clearAccountHealthEntry(`codex:${profile.id}`);
+}
 var NO_CODEX_LIMITS = { at: 0, plan: "" };
 var LEDGER_CHUNK_SIZE = 64 * 1024;
 function parseRecentCall(line) {
@@ -3691,6 +3786,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
         return;
       }
       if (code === 0) {
+        clearCodexHealth(codexHome);
         resolve({ ok: true, cancelled: false, message: t.loginSuccess });
         return;
       }
@@ -3740,6 +3836,7 @@ async function runCodexLogout(lang = "en", codexHome) {
     });
     child.on("close", (code) => {
       if (code === 0) {
+        clearCodexHealth(codexHome);
         resolve({ ok: true, message: t.logoutSuccess });
       } else {
         const tail = text.trim().split("\n").slice(-2).join(" ").trim();
@@ -3753,7 +3850,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
-    if (o && o.at) {
+    if (o?.at || isHealthError(o?.authError) || o?.live === true) {
       const rc = o.resetCredits && typeof o.resetCredits === "object" && typeof o.resetCredits.availableCount === "number" ? {
         availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
         ...typeof o.resetCredits.nextExpiresAt === "number" && o.resetCredits.nextExpiresAt > 0 ? { nextExpiresAt: o.resetCredits.nextExpiresAt } : {}
@@ -3763,6 +3860,8 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
         plan: String(o.plan || ""),
         p: o.p,
         s: o.s,
+        ...isHealthError(o.authError) ? { authError: o.authError } : {},
+        ...typeof o.live === "boolean" ? { live: o.live } : {},
         ...rc ? { resetCredits: rc } : {}
       };
     }
@@ -3797,6 +3896,10 @@ async function probeAllCodexAccounts(pluginBinDir, includeStatus = true) {
         includeStatus ? checkCodexStatus(pluginBinDir, home) : Promise.resolve(account.email || account.authMode ? "ok" : "login"),
         checkCodexLimits(pluginBinDir, home)
       ]);
+      let healthError = probeAccountHealth(`codex:${prof.id}`, limits.authError, limits.live);
+      if (!healthError && account.subscriptionUntil && Date.parse(account.subscriptionUntil) <= Date.now()) {
+        healthError = { kind: "expired", message: "Subscription expired", at: Date.now() };
+      }
       return {
         id: prof.id,
         label: prof.label,
@@ -3804,7 +3907,8 @@ async function probeAllCodexAccounts(pluginBinDir, includeStatus = true) {
         isDefault: prof.id === "default",
         isActive: prof.id === store.activeId && !prof.locked,
         locked: Boolean(prof.locked),
-        status,
+        status: status === "ok" && healthError?.kind === "auth" ? "login" : status,
+        healthError,
         account: status === "ok" ? account : {},
         limits: status === "ok" ? limits : NO_CODEX_LIMITS
       };
@@ -4258,33 +4362,43 @@ async function readClaudeAccountInfo(configDir) {
   }
   return {};
 }
-function accountCheck(id, version, accounts, vi) {
+function accountCheck(id, version, profiles, health, lang) {
+  const vi = lang === "vi";
+  const t = WEBVIEW_STRINGS[lang];
+  const labels = { auth: t.healthAuthExpired, expired: t.healthPlanExpired, quota: t.healthQuotaExhausted, error: t.healthCliError };
   const now = Date.now();
-  let expired = 0;
+  const issues = [];
+  let failed = false;
+  let signedIn = 0;
   let soon = 0;
-  for (const account of accounts) {
-    const until = parseSubscriptionDate(account.subscriptionUntil);
-    if (!until) continue;
-    if (until.getTime() <= now) expired++;
-    else if (until.getTime() <= now + THREE_DAYS_MS) soon++;
+  for (const profile of profiles) {
+    if (profile.info) signedIn++;
+    const until = parseSubscriptionDate(profile.info?.subscriptionUntil);
+    const issue = recentAccountHealth(health[`${id}:${profile.id}`]);
+    const expired = until && until.getTime() <= now;
+    const kind = issue?.kind ?? (expired ? "expired" : void 0);
+    if (kind) {
+      issues.push(`${profile.label} \u2014 ${labels[kind]}`);
+      if (kind === "auth" || kind === "expired") failed = true;
+    }
+    if (until && !expired && until.getTime() <= now + THREE_DAYS_MS) soon++;
   }
   const parts = [version ? `CLI ${version}` : vi ? "Kh\xF4ng t\xECm th\u1EA5y CLI" : "CLI unavailable"];
-  parts.push(vi ? `${accounts.length} t\xE0i kho\u1EA3n \u0111\xE3 \u0111\u0103ng nh\u1EADp` : `${accounts.length} signed in`);
-  if (expired) parts.push(vi ? `${expired} \u0111\xE3 h\u1EBFt h\u1EA1n` : `${expired} expired`);
+  parts.push(vi ? `${signedIn} t\xE0i kho\u1EA3n \u0111\xE3 \u0111\u0103ng nh\u1EADp` : `${signedIn} signed in`, ...issues);
   if (soon) parts.push(vi ? `${soon} h\u1EBFt h\u1EA1n trong 3 ng\xE0y` : `${soon} expiring within 3 days`);
-  const status = expired && id === "codex" ? "err" : expired || soon || !version || !accounts.length ? "warn" : "ok";
+  const status = failed ? "err" : issues.length || soon || !version || !signedIn ? "warn" : "ok";
   return { id, status, detail: parts.join(" \xB7 ") };
 }
-async function checkClaude(vi) {
+async function checkClaude(lang, health) {
   try {
     const { accounts } = readClaudeAccountsStore();
     const [version, info] = await Promise.all([
       execVersion("claude"),
       Promise.all(accounts.map((a) => readClaudeAccountInfo(a.configDir)))
     ]);
-    return accountCheck("claude", version, info.filter((a) => !!a), vi);
+    return accountCheck("claude", version, accounts.map((a, i) => ({ ...a, info: info[i] })), health, lang);
   } catch {
-    return { id: "claude", status: "err", detail: vi ? "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c t\xE0i kho\u1EA3n Claude" : "Cannot read Claude accounts" };
+    return { id: "claude", status: "err", detail: lang === "vi" ? "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c t\xE0i kho\u1EA3n Claude" : "Cannot read Claude accounts" };
   }
 }
 function checkApis(vi) {
@@ -4351,7 +4465,7 @@ function inspectState(fix) {
     try {
       if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
       if (fix) {
-        writeFileSync6(lock, "", { flag: "wx", mode: 384 });
+        writeFileSync7(lock, "", { flag: "wx", mode: 384 });
         acquired = true;
       }
       const data = JSON.parse(readFileSync8(path, "utf8"));
@@ -4376,8 +4490,8 @@ function inspectState(fix) {
       }
       if (fix && (dead || cooldowns)) {
         if (running && !Array.isArray(data)) data.tasks = kept;
-        writeFileSync6(lock, JSON.stringify(Array.isArray(data) ? kept : data) + "\n", "utf8");
-        renameSync6(lock, path);
+        writeFileSync7(lock, JSON.stringify(Array.isArray(data) ? kept : data) + "\n", "utf8");
+        renameSync7(lock, path);
         acquired = false;
       }
       counts[running ? "running" : "inFlight"] += dead;
@@ -4387,7 +4501,7 @@ function inspectState(fix) {
     } finally {
       if (acquired) {
         try {
-          unlinkSync3(lock);
+          unlinkSync4(lock);
         } catch {
           counts.skipped++;
         }
@@ -4409,8 +4523,13 @@ function stateSummary(counts, vi) {
 }
 async function runDoctorChecks(lang = "en") {
   const vi = lang === "vi";
-  const [npm, codex, claude] = await Promise.all([execVersion("npm"), execVersion("codex"), checkClaude(vi)]);
-  const accounts = readCodexAccountsStore().accounts.map((a) => readCodexAccount(a.codexHome)).filter((a) => a.email || a.plan || a.accountId || a.authMode || a.subscriptionUntil);
+  const health = readAccountHealthMap();
+  const [npm, codex, claude] = await Promise.all([execVersion("npm"), execVersion("codex"), checkClaude(lang, health)]);
+  const accounts = readCodexAccountsStore().accounts.map((a) => {
+    const info = readCodexAccount(a.codexHome);
+    const signedIn = info.email || info.plan || info.accountId || info.authMode || info.subscriptionUntil;
+    return { ...a, info: signedIn ? info : void 0 };
+  });
   const state = stateSummary(inspectState(false), vi);
   const checks = [
     {
@@ -4418,7 +4537,7 @@ async function runDoctorChecks(lang = "en") {
       status: npm ? "ok" : "warn",
       detail: `Node ${process.version} \xB7 ${npm ? `npm ${npm}` : vi ? "Kh\xF4ng t\xECm th\u1EA5y npm" : "npm unavailable"}`
     },
-    accountCheck("codex", codex, accounts, vi),
+    accountCheck("codex", codex, accounts, health, lang),
     claude,
     checkApis(vi),
     {
@@ -4444,12 +4563,12 @@ import { execFile as execFile6 } from "node:child_process";
 import {
   cpSync,
   existsSync,
-  mkdirSync as mkdirSync6,
+  mkdirSync as mkdirSync7,
   mkdtempSync,
   readFileSync as readFileSync9,
-  renameSync as renameSync7,
+  renameSync as renameSync8,
   rmSync as rmSync3,
-  writeFileSync as writeFileSync7
+  writeFileSync as writeFileSync8
 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
 import { dirname as dirname2, join as join8 } from "node:path";
@@ -4521,12 +4640,12 @@ function readMcpConfig() {
 }
 function writeAtomically(path, contents) {
   const parent = dirname2(path);
-  mkdirSync6(parent, { recursive: true });
+  mkdirSync7(parent, { recursive: true });
   const tempDir = mkdtempSync(join8(parent, ".addon-"));
   try {
     const tempFile = join8(tempDir, "contents");
-    writeFileSync7(tempFile, contents, { encoding: "utf8", mode: 384 });
-    renameSync7(tempFile, path);
+    writeFileSync8(tempFile, contents, { encoding: "utf8", mode: 384 });
+    renameSync8(tempFile, path);
   } finally {
     rmSync3(tempDir, { recursive: true, force: true });
   }
@@ -4646,12 +4765,12 @@ async function downloadSkill() {
 }
 function moveSkill(source, destination) {
   const parent = dirname2(destination);
-  mkdirSync6(parent, { recursive: true });
+  mkdirSync7(parent, { recursive: true });
   if (existsSync(destination)) {
     rmSync3(destination, { recursive: true, force: true });
   }
   try {
-    renameSync7(source, destination);
+    renameSync8(source, destination);
     return;
   } catch (error) {
     const code = isRecord2(error) ? error.code : void 0;
@@ -4664,7 +4783,7 @@ function moveSkill(source, destination) {
     if (existsSync(destination)) {
       rmSync3(destination, { recursive: true, force: true });
     }
-    renameSync7(copy, destination);
+    renameSync8(copy, destination);
     rmSync3(source, { recursive: true, force: true });
   } finally {
     rmSync3(tempDir, { recursive: true, force: true });
@@ -4759,7 +4878,7 @@ function toProviderTestResult(provider, result) {
 }
 
 // src/logger.ts
-import { appendFileSync, mkdirSync as mkdirSync7, renameSync as renameSync8, statSync as statSync4, unlinkSync as unlinkSync4 } from "node:fs";
+import { appendFileSync, mkdirSync as mkdirSync8, renameSync as renameSync9, statSync as statSync4, unlinkSync as unlinkSync5 } from "node:fs";
 import { homedir as homedir8 } from "node:os";
 import { join as join9 } from "node:path";
 var LOG_DIR = join9(homedir8(), ".gemini", "codex-router", "logs");
@@ -4772,16 +4891,16 @@ function shortId(id) {
 }
 function logActivity(src, event, fields = {}) {
   try {
-    mkdirSync7(LOG_DIR, { recursive: true });
+    mkdirSync8(LOG_DIR, { recursive: true });
     try {
       const st = statSync4(ACTIVITY_LOG_PATH);
       if (st.size >= MAX_BYTES) {
         try {
-          unlinkSync4(BACKUP_LOG_PATH);
+          unlinkSync5(BACKUP_LOG_PATH);
         } catch {
         }
         try {
-          renameSync8(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
+          renameSync9(ACTIVITY_LOG_PATH, BACKUP_LOG_PATH);
         } catch {
         }
       }
