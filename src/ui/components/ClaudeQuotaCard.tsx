@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ClaudeAccountSlot } from '../../claude-cli'
-import { MinimalQuotaRing } from './CodexQuotaCard'
+import { AccountHealthAlert, MinimalQuotaRing, accountHealthDisplay } from './CodexQuotaCard'
 import { CliInstallButton } from './InstallGuideModal'
 import { ClaudeLogo, ClockIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { PostMessageFn, WebviewStrings } from '../types'
@@ -68,14 +68,17 @@ export function ClaudeQuotaCard({
     .filter(Boolean).join('\n')
   const expires = fmtSubDateTime(account?.subscriptionUntil)
   const severity = expires ? subExpirySeverity(account?.subscriptionUntil) : null
+  const health = accountHealthDisplay(slot.healthError, t)
+  const compact = minimalMode || isCompact
   const logoTip = [
     accountTip, canSelect && selectTip,
     expires && `${t.subscriptionExpiresLabel}${account?.subscriptionEstimated ? '~' : ''}${expires}`,
+    health?.text,
   ].filter(Boolean).join('\n')
   const logoProps = {
-    class: `brand-logo claude-logo-svg${canSelect ? ' clickable' : ''}${severity ? ' sub-exp-' + severity : ''}`,
+    class: `brand-logo claude-logo-svg${canSelect ? ' clickable' : ''}${health ? ' ' + health.className : severity ? ' sub-exp-' + severity : ''}`,
     'data-tip': logoTip,
-    'data-tip-last-tone': severity,
+    'data-tip-last-tone': health?.tone ?? severity,
     'aria-label': logoTip,
   }
   const authType = status === 'ok' ? 'claudeLogout' : 'claudeLogin'
@@ -112,6 +115,7 @@ export function ClaudeQuotaCard({
               <ClaudeLogo />
             </span>
           )}
+          {compact && health?.badge}
         </span>
         <span class="title-right">
           {!minimalMode && time && (
@@ -188,6 +192,11 @@ export function ClaudeQuotaCard({
           )}
         </span>
       </div>
+
+      {!compact && health && (
+        <AccountHealthAlert health={health} disabled={authPending}
+          onLogin={() => onPost({ type: 'claudeLogin', accountId: slot.id })} />
+      )}
 
       {minimalMode && status !== 'login' && status !== 'missing' && windows.length > 0 && (
         <div class="minimal-rings">

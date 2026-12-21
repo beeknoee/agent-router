@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.10.1",
+  version: "0.10.2",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -3087,11 +3087,18 @@ async function testBeeApiConnection(input) {
 }
 
 // src/claude-cli.ts
-import { execFile as execFile3, spawn } from "node:child_process";
+import { execFile as execFile4, spawn as spawn2 } from "node:child_process";
 import { randomUUID as randomUUID5 } from "node:crypto";
-import { mkdirSync as mkdirSync5, readdirSync, readFileSync as readFileSync5, renameSync as renameSync5, statSync as statSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import { mkdirSync as mkdirSync6, readdirSync, readFileSync as readFileSync6, renameSync as renameSync6, statSync as statSync3, unlinkSync as unlinkSync3, writeFileSync as writeFileSync6 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
+import { join as join6 } from "node:path";
+
+// src/metrics.ts
+import { execFile as execFile3, spawn } from "node:child_process";
+import { closeSync as closeSync3, mkdirSync as mkdirSync5, openSync as openSync3, readFileSync as readFileSync5, readSync as readSync2, renameSync as renameSync5, statSync as statSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { join as join5 } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 // src/subscription-date.ts
 function parseSubscriptionDate(value) {
@@ -3103,464 +3110,15 @@ function parseSubscriptionDate(value) {
   return date;
 }
 
-// src/claude-cli.ts
-var CLAUDE_MODEL_OPTIONS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
-var CLAUDE_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"];
-var DEFAULT_CLAUDE_ROUTING = {
-  read: {
-    easy: { model: "claude-haiku-5-5", effort: "low" },
-    medium: { model: "claude-sonnet-5-5", effort: "medium" },
-    hard: { model: "claude-opus-5-5", effort: "high" }
-  },
-  write: {
-    easy: { model: "claude-sonnet-5-5", effort: "high" },
-    medium: { model: "claude-sonnet-5-5", effort: "high" },
-    hard: { model: "claude-opus-5-5", effort: "high" }
-  }
-};
-var CLAUDE_CLI_PATH = join5(DATA_DIR, "claude-cli.json");
-var CLAUDE_ACCOUNTS_PATH = join5(DATA_DIR, "claude-accounts.json");
-var LIMITS_CACHE_PATH = join5(DATA_DIR, "claude-limits-cache.json");
-var SESSION_PATH = join5(DATA_DIR, "claude-session-accounts.json");
-var PROVIDERS_PATH = join5(DATA_DIR, "session-providers.json");
-var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
-var BARE_ALIAS_MAP = {
-  opus: "claude-opus-5-5",
-  sonnet: "claude-sonnet-5-5",
-  haiku: "claude-haiku-5-5",
-  fable: "claude-fable-5-2"
-};
-function resolveRouting2(routing, fallback = DEFAULT_CLAUDE_ROUTING) {
-  return mapRouting((mode, tier) => {
-    const target = routing?.[mode]?.[tier];
-    const rawModel = typeof target === "string" ? target : target?.model;
-    const trimmed = typeof rawModel === "string" ? rawModel.trim() : "";
-    const migrated = BARE_ALIAS_MAP[trimmed.toLowerCase()] || trimmed;
-    const effort = typeof target === "object" ? target?.effort : void 0;
-    return {
-      model: migrated || fallback[mode][tier].model,
-      effort: CLAUDE_EFFORT_OPTIONS.find((level) => level === effort) ?? fallback[mode][tier].effort
-    };
-  });
-}
-function normalizeMode(mode) {
-  return mode === "off" ? "off" : "on";
-}
-function readClaudeCliConfig() {
-  let cfg = {};
-  try {
-    cfg = JSON.parse(readFileSync5(CLAUDE_CLI_PATH, "utf8")) ?? {};
-  } catch {
-  }
-  return {
-    mode: normalizeMode(cfg.mode),
-    showCard: cfg.showCard !== false,
-    routing: resolveRouting2(cfg.routing)
-  };
-}
-function writeJson(path, value) {
-  mkdirSync5(DATA_DIR, { recursive: true });
-  const temp = `${path}.${randomUUID5()}.tmp`;
-  writeFileSync5(temp, JSON.stringify(value, null, 2) + "\n", "utf8");
-  renameSync5(temp, path);
-}
-function saveConfig(cfg) {
-  writeJson(CLAUDE_CLI_PATH, cfg);
-  return cfg;
-}
-function setClaudeCliMode(mode) {
-  return saveConfig({ ...readClaudeCliConfig(), mode: normalizeMode(mode) });
-}
-function setClaudeShowCard(show) {
-  return saveConfig({ ...readClaudeCliConfig(), showCard: show });
-}
-function saveClaudeModelRouting(routing) {
-  const cfg = readClaudeCliConfig();
-  return saveConfig({ ...cfg, routing: resolveRouting2(routing, cfg.routing) });
-}
-function resetClaudeModelRouting() {
-  return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING);
-}
-var claudeCatalog = cacheModelCatalog((configDir) => {
-  const models = /* @__PURE__ */ new Set();
-  const dirs = [...new Set([configDir, join5(homedir4(), ".claude")].filter((d) => Boolean(d)))];
-  for (const baseDir of dirs) {
-    try {
-      const catDir = join5(baseDir, "cache", "model-catalog");
-      const files = readdirSync(catDir).filter((f) => f.endsWith(".json"));
-      const parsed = [];
-      for (const file of files) {
-        try {
-          const data = JSON.parse(readFileSync5(join5(catDir, file), "utf8"));
-          const list = data?.catalog?.config?.models;
-          if (!Array.isArray(list)) continue;
-          const ids = list.map((m) => typeof m?.id === "string" ? m.id.trim() : "").filter((id) => id.startsWith("claude-") && !id.includes("/"));
-          if (ids.length > 0) {
-            parsed.push({
-              isCc: file.endsWith("-cc.json") || data?.catalog?.surface === "cc",
-              fetchedAt: typeof data?.fetchedAt === "number" ? data.fetchedAt : 0,
-              ids
-            });
-          }
-        } catch {
-        }
-      }
-      parsed.sort((a, b) => Number(b.isCc) - Number(a.isCc) || b.fetchedAt - a.fetchedAt);
-      if (parsed.length > 0) {
-        for (const id of parsed[0].ids) models.add(id);
-        break;
-      }
-    } catch {
-    }
-  }
-  if (models.size === 0) {
-    for (const model of CLAUDE_MODEL_OPTIONS) models.add(model);
-    try {
-      const stats = JSON.parse(readFileSync5(join5(configDir || join5(homedir4(), ".claude"), "stats-cache.json"), "utf8"));
-      for (const model of Object.keys(stats?.modelUsage || {})) {
-        if (model.startsWith("claude-") && !model.includes("/")) models.add(model);
-      }
-    } catch {
-    }
-  }
-  return models;
-});
-function readClaudeModelCatalog(configDir, routing = readClaudeCliConfig().routing) {
-  const models = new Set(claudeCatalog(configDir));
-  for (const tiers of Object.values(routing)) {
-    for (const { model } of Object.values(tiers)) {
-      if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model);
-    }
-  }
-  return [...models];
-}
-function withLock(path, action) {
-  mkdirSync5(DATA_DIR, { recursive: true });
-  const lock = path + ".lock";
-  const deadline = Date.now() + 2e3;
-  for (; ; ) {
-    try {
-      writeFileSync5(lock, "", { flag: "wx" });
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
-      const stat = statSync2(lock, { throwIfNoEntry: false });
-      if (stat && Date.now() - stat.mtimeMs > 6e4) {
-        try {
-          unlinkSync2(lock);
-        } catch {
-        }
-      } else {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-      }
-    }
-  }
-  try {
-    return action();
-  } finally {
-    unlinkSync2(lock);
-  }
-}
-function readStoredObject(path, initial) {
-  try {
-    return JSON.parse(readFileSync5(path, "utf8")) ?? initial;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return initial;
-  }
-}
-function setActiveCliProvider(provider) {
-  withLock(CONFIG_PATH, () => {
-    writeJson(CONFIG_PATH, { ...readStoredObject(CONFIG_PATH, {}), active_cli_provider: provider });
-  });
-}
-function pinSessionProvider(sessionId, provider) {
-  if (!sessionId || sessionId === "unknown") return;
-  withLock(PROVIDERS_PATH, () => {
-    const { sessions } = readStoredObject(PROVIDERS_PATH, { sessions: {} });
-    const now = Date.now();
-    const recent = Object.entries(sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
-    writeJson(PROVIDERS_PATH, { sessions: { [sessionId]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } });
-  });
-}
-function readClaudeAccountsStore() {
-  const defaultAccount = { id: "default", label: "Claude #1", configDir: "" };
-  const accounts = [];
-  let defaultIndex;
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync5(CLAUDE_ACCOUNTS_PATH, "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return { activeId: "default", accounts: [defaultAccount] };
-  }
-  if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
-  for (const item of parsed.accounts) {
-    if (item?.id === "default") {
-      defaultIndex ??= accounts.length;
-      defaultAccount.locked = item.locked === true;
-    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
-      const configDir = typeof item.configDir === "string" && item.configDir.trim();
-      accounts.push({
-        id: item.id,
-        label: `Claude #${accounts.length + 1}`,
-        configDir: configDir || join5(DATA_DIR, "claude-profiles", item.id),
-        locked: item.locked === true
-      });
-    }
-  }
-  accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
-  numberClaudeAccounts(accounts);
-  const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
-  return { activeId, accounts };
-}
-function editAccounts(edit) {
-  return withLock(CLAUDE_ACCOUNTS_PATH, () => {
-    const store = readClaudeAccountsStore();
-    const result = edit(store);
-    if (result.ok) writeJson(CLAUDE_ACCOUNTS_PATH, store);
-    return { ...result, store };
-  });
-}
-function addClaudeAccount() {
-  return editAccounts((store) => {
-    if (store.accounts.length >= 10) return { ok: false };
-    const id = randomUUID5();
-    const configDir = join5(DATA_DIR, "claude-profiles", id);
-    mkdirSync5(configDir, { recursive: true });
-    const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir };
-    store.accounts.push(account);
-    return { ok: true, account };
-  });
-}
-function numberClaudeAccounts(accounts) {
-  accounts.forEach((account, i) => {
-    account.label = `Claude #${i + 1}`;
-  });
-}
-function reorderClaudeAccounts(order) {
-  return editAccounts((store) => {
-    store.accounts = accountsInOrder(store.accounts, order);
-    numberClaudeAccounts(store.accounts);
-    return { ok: true };
-  });
-}
-function removeClaudeAccount(id) {
-  return editAccounts((store) => {
-    const index = store.accounts.findIndex((a) => a.id === id);
-    if (id === "default" || index < 0) return { ok: false };
-    store.accounts.splice(index, 1);
-    numberClaudeAccounts(store.accounts);
-    if (store.activeId === id) store.activeId = store.accounts.find((a) => !a.locked)?.id ?? "default";
-    return { ok: true };
-  });
-}
-function setActiveClaudeAccount(id) {
-  return editAccounts((store) => {
-    const account = store.accounts.find((a) => a.id === id);
-    if (!account || account.locked) return { ok: false, reason: account ? "locked" : "missing" };
-    store.activeId = id;
-    return { ok: true };
-  });
-}
-function toggleClaudeAccountLock(id) {
-  return editAccounts((store) => {
-    const account = store.accounts.find((a) => a.id === id);
-    if (!account) return { ok: false, locked: false, label: id };
-    account.locked = !account.locked;
-    if (store.accounts.find((a) => a.id === store.activeId)?.locked) {
-      store.activeId = store.accounts.find((a) => !a.locked)?.id ?? store.activeId;
-    }
-    return { ok: true, locked: account.locked, label: account.label };
-  });
-}
-function readSessions() {
-  try {
-    return JSON.parse(readFileSync5(SESSION_PATH, "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return { sessions: {}, cooldowns: {}, inFlight: [] };
-  }
-}
-function readClaudeSessionAccountId(sessionId) {
-  try {
-    const pin = readSessions().sessions?.[sessionId];
-    if (typeof pin?.accountId === "string" && pin.updatedAt > Date.now() - SESSION_MAX_AGE2) return pin.accountId;
-  } catch {
-  }
-  return "";
-}
-function pinClaudeSessionAccount(sessionId, accountId) {
-  if (!sessionId || sessionId === "unknown" || !accountId) return;
-  withLock(SESSION_PATH, () => {
-    const store = readSessions();
-    const now = Date.now();
-    const recent = Object.entries(store.sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
-    store.sessions = { ...Object.fromEntries(recent), [sessionId]: { accountId, updatedAt: now } };
-    writeJson(SESSION_PATH, store);
-  });
-}
-function profileEnv(configDir) {
-  return configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
-}
-function usageWindow(window, mins) {
-  if (typeof window?.utilization !== "number" || !Number.isFinite(window.utilization) || typeof window.resets_at !== "string") return;
-  const resetsAt = Date.parse(window.resets_at);
-  if (Number.isFinite(resetsAt)) return { used: window.utilization, resetsAt, mins };
-}
-function readLimitsCache() {
-  try {
-    const parsed = JSON.parse(readFileSync5(LIMITS_CACHE_PATH, "utf8"));
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-function writeLimitsCache(cache) {
-  try {
-    writeJson(LIMITS_CACHE_PATH, cache);
-  } catch {
-  }
-}
-async function fetchClaudeLimits(configDir) {
-  const cacheKey = configDir || "default";
-  const cache = readLimitsCache();
-  const cached = cache[cacheKey];
-  const now = Date.now();
-  if (cached && now < cached.nextFetchAfter) {
-    return cached.limits;
-  }
-  try {
-    const credentials = JSON.parse(readFileSync5(join5(configDir || join5(homedir4(), ".claude"), ".credentials.json"), "utf8"));
-    const token = credentials?.claudeAiOauth?.accessToken;
-    if (typeof token !== "string" || !token) return cached?.limits;
-    const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "anthropic-beta": "oauth-2025-04-20",
-        "User-Agent": "claude-code/2.1"
-      },
-      signal: AbortSignal.timeout(4e3),
-      redirect: "error"
-    });
-    if (res.status === 429) {
-      const retrySec = Number(res.headers.get("retry-after"));
-      const waitMs = Number.isFinite(retrySec) && retrySec > 0 ? Math.max(retrySec * 1e3, 5 * 60 * 1e3) : 5 * 60 * 1e3;
-      cache[cacheKey] = { limits: cached?.limits, nextFetchAfter: now + waitMs };
-      writeLimitsCache(cache);
-      return cached?.limits;
-    }
-    if (!res.ok) {
-      cache[cacheKey] = { limits: cached?.limits, nextFetchAfter: now + 60 * 1e3 };
-      writeLimitsCache(cache);
-      return cached?.limits;
-    }
-    const usage = await res.json();
-    const p = usageWindow(usage?.five_hour, 300);
-    const s = usageWindow(usage?.seven_day, 10080);
-    const limits = p || s ? { at: now, p, s } : cached?.limits;
-    cache[cacheKey] = { limits, nextFetchAfter: now + 3 * 60 * 1e3 };
-    writeLimitsCache(cache);
-    return limits;
-  } catch {
-    return cached?.limits;
-  }
-}
-function readClaudeSubscription(configDir) {
-  const dirs = configDir ? [configDir] : [join5(homedir4(), ".claude"), homedir4()];
-  for (const dir of dirs) {
-    try {
-      const { oauthAccount } = JSON.parse(readFileSync5(join5(dir, ".claude.json"), "utf8"));
-      const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt);
-      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
-      const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt);
-      if (!renewal) continue;
-      const day = renewal.getUTCDate();
-      const now = Date.now();
-      while (renewal.getTime() <= now) {
-        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0);
-        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()));
-      }
-      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true };
-    } catch {
-    }
-  }
-  return {};
-}
-function probeClaudeCliStatus(configDir) {
-  return new Promise((resolve) => {
-    execFile3("claude", ["auth", "status"], {
-      shell: process.platform === "win32",
-      timeout: 6e3,
-      windowsHide: true,
-      env: profileEnv(configDir)
-    }, async (err, stdout, stderr) => {
-      if (err?.code === "ENOENT" || err?.code === 127 || err?.code === 9009) return resolve({ status: "missing" });
-      try {
-        const parsed = JSON.parse(stdout);
-        if (parsed?.loggedIn === true) {
-          const { email, planTier, subscriptionType, authMethod } = parsed;
-          const limits = await fetchClaudeLimits(configDir);
-          const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
-          return resolve({ status: "ok", account, limits });
-        }
-        if (parsed?.loggedIn === false) return resolve({ status: "login" });
-      } catch {
-      }
-      const missing = err && /'claude' is not recognized|not found/i.test(`${stderr}
-${stdout}`);
-      resolve({ status: missing ? "missing" : "unknown" });
-    });
-  });
-}
-async function probeAllClaudeAccounts() {
-  const { activeId, accounts } = readClaudeAccountsStore();
-  const slots = await Promise.all(accounts.map(async (account) => ({
-    ...account,
-    locked: !!account.locked,
-    isDefault: account.id === "default",
-    isActive: account.id === activeId,
-    ...await probeClaudeCliStatus(account.configDir)
-  })));
-  return { activeId, slots };
-}
-function toPublicClaudeState(cfg, probe2, accounts) {
-  const active = accounts?.slots.find((slot) => slot.id === accounts.activeId);
-  const current = active ?? probe2;
-  return {
-    ...cfg,
-    status: current?.status ?? "unknown",
-    account: current?.account,
-    limits: current?.limits,
-    ...accounts && { accounts: accounts.slots, activeAccountId: accounts.activeId },
-    catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing)
-  };
-}
-function runClaudeLogout(configDir) {
-  return new Promise((resolve) => {
-    execFile3("claude", ["auth", "logout"], {
-      shell: process.platform === "win32",
-      timeout: 1e4,
-      windowsHide: true,
-      env: profileEnv(configDir)
-    }, (err) => resolve(err ? { ok: false, message: "Claude logout failed." } : { ok: true, message: "Signed out of Claude." }));
-  });
-}
-
 // src/metrics.ts
-import { execFile as execFile4, spawn as spawn2 } from "node:child_process";
-import { closeSync as closeSync3, mkdirSync as mkdirSync6, openSync as openSync3, readFileSync as readFileSync6, readSync as readSync2, renameSync as renameSync6, statSync as statSync3, unlinkSync as unlinkSync3, writeFileSync as writeFileSync6 } from "node:fs";
-import { homedir as homedir5 } from "node:os";
-import { join as join6 } from "node:path";
-import { StringDecoder } from "node:string_decoder";
-var HEALTH_PATH = join6(DATA_DIR, "account-health.json");
+var HEALTH_PATH = join5(DATA_DIR, "account-health.json");
 function isHealthError(value) {
   const issue = value;
   return !!issue && ["auth", "expired", "quota", "error"].includes(issue.kind ?? "") && typeof issue.message === "string" && Number.isFinite(issue.at);
 }
 function readHealthFile() {
   try {
-    const map = JSON.parse(readFileSync6(HEALTH_PATH, "utf8"));
+    const map = JSON.parse(readFileSync5(HEALTH_PATH, "utf8"));
     if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Invalid account health map");
     return map;
   } catch (error) {
@@ -3585,16 +3143,16 @@ function updateAccountHealthEntry(key, issue) {
   const lock = HEALTH_PATH + ".lock";
   try {
     if (!issue && !Object.hasOwn(readHealthFile(), key)) return;
-    mkdirSync6(DATA_DIR, { recursive: true });
-    writeFileSync6(lock, "", { flag: "wx", mode: 384 });
+    mkdirSync5(DATA_DIR, { recursive: true });
+    writeFileSync5(lock, "", { flag: "wx", mode: 384 });
     try {
       const map = readHealthFile();
       if (issue) map[key] = issue;
       else delete map[key];
-      writeFileSync6(lock, JSON.stringify(map) + "\n", "utf8");
-      renameSync6(lock, HEALTH_PATH);
+      writeFileSync5(lock, JSON.stringify(map) + "\n", "utf8");
+      renameSync5(lock, HEALTH_PATH);
     } catch {
-      unlinkSync3(lock);
+      unlinkSync2(lock);
     }
   } catch {
   }
@@ -3645,7 +3203,7 @@ function readRecentCalls(limit = 10, stat) {
   if (!(limit > 0)) return calls;
   let fd;
   try {
-    const { size, mtimeMs } = stat ?? statSync3(LEDGER_PATH);
+    const { size, mtimeMs } = stat ?? statSync2(LEDGER_PATH);
     if (recentCache?.path === LEDGER_PATH && recentCache.size === size && recentCache.mtimeMs === mtimeMs && recentCache.limit === limit) return recentCache.calls;
     fd = openSync3(LEDGER_PATH, "r");
     let position = size;
@@ -3681,7 +3239,7 @@ function envWithCodexHome(codexHome) {
 }
 function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile4(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
+    execFile3(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -3692,7 +3250,7 @@ function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   });
 }
 async function checkCodexStatus(pluginBinDir, codexHome) {
-  const script = join6(pluginBinDir, "codex-status.mjs");
+  const script = join5(pluginBinDir, "codex-status.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   const word = r.stdout.trim();
   if (word === "ok" || word === "login" || word === "missing") return word;
@@ -3700,8 +3258,8 @@ async function checkCodexStatus(pluginBinDir, codexHome) {
 }
 function readCodexAccount(codexHome) {
   try {
-    const authPath = join6(codexHome || join6(homedir5(), ".codex"), "auth.json");
-    const raw = readFileSync6(authPath, "utf8");
+    const authPath = join5(codexHome || join5(homedir4(), ".codex"), "auth.json");
+    const raw = readFileSync5(authPath, "utf8");
     const parsed = JSON.parse(raw);
     const authMode = typeof parsed.auth_mode === "string" ? parsed.auth_mode : void 0;
     const tokens = parsed.tokens && typeof parsed.tokens === "object" ? parsed.tokens : void 0;
@@ -3742,7 +3300,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
   let output = "";
   const done = new Promise((resolve) => {
     try {
-      child = spawn2("codex", ["login"], {
+      child = spawn("codex", ["login"], {
         shell: isWin,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
@@ -3804,7 +3362,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       if (child && !child.killed) {
         try {
           if (isWin && child.pid) {
-            execFile4("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+            execFile3("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
             });
           } else {
             child.kill();
@@ -3820,7 +3378,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
   const isWin = process.platform === "win32";
   return new Promise((resolve) => {
-    const child = spawn2("codex", ["logout"], {
+    const child = spawn("codex", ["logout"], {
       shell: isWin,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -3846,7 +3404,7 @@ async function runCodexLogout(lang = "en", codexHome) {
   });
 }
 async function checkCodexLimits(pluginBinDir, codexHome) {
-  const script = join6(pluginBinDir, "codex-limits.mjs");
+  const script = join5(pluginBinDir, "codex-limits.mjs");
   const r = await runExecFile(process.execPath, [script], 15e3, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -3871,7 +3429,7 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
 }
 async function runCodexResetQuota(pluginBinDir, lang = "en", codexHome) {
   const t = HOST_STRINGS[lang];
-  const script = join6(pluginBinDir, "codex-reset.mjs");
+  const script = join5(pluginBinDir, "codex-reset.mjs");
   const r = await runExecFile(process.execPath, [script], 2e4, codexHome);
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
@@ -3963,7 +3521,7 @@ function parseAgyUsageJson(raw) {
 async function checkAntigravityLimits(lang = "en") {
   const t = HOST_STRINGS[lang];
   const candidates = [];
-  const fallbackExe = join6(homedir5(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
+  const fallbackExe = join5(homedir4(), ".gemini", "bin", process.platform === "win32" ? "agy.exe" : "agy");
   candidates.push("agy");
   candidates.push(fallbackExe);
   let lastErr = "";
@@ -4039,7 +3597,7 @@ function addTokenRow(byModel, entry) {
 function updateLedgerCache() {
   let fd;
   try {
-    const stat = statSync3(LEDGER_PATH);
+    const stat = statSync2(LEDGER_PATH);
     const previous = ledgerCache.stat;
     if (previous && (stat.size < previous.size || stat.dev !== previous.dev || stat.ino !== previous.ino || stat.size === previous.size && stat.mtimeMs !== previous.mtimeMs)) {
       ledgerCache = createLedgerCache(stat);
@@ -4143,6 +3701,489 @@ function readPanelLedger(sessionId, accountId, scope) {
   const tokens = tokensByScope[scope === "history" ? "all" : scope];
   const recentCalls = ledgerCache.stat ? readRecentCalls(10, ledgerCache.stat) : [];
   return { tokensByScope, tokens, ledger: tokens, recentCalls };
+}
+
+// src/claude-cli.ts
+var CLAUDE_MODEL_OPTIONS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+var CLAUDE_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"];
+var DEFAULT_CLAUDE_ROUTING = {
+  read: {
+    easy: { model: "claude-haiku-5-5", effort: "low" },
+    medium: { model: "claude-sonnet-5-5", effort: "medium" },
+    hard: { model: "claude-opus-5-5", effort: "high" }
+  },
+  write: {
+    easy: { model: "claude-sonnet-5-5", effort: "high" },
+    medium: { model: "claude-sonnet-5-5", effort: "high" },
+    hard: { model: "claude-opus-5-5", effort: "high" }
+  }
+};
+var CLAUDE_CLI_PATH = join6(DATA_DIR, "claude-cli.json");
+var CLAUDE_ACCOUNTS_PATH = join6(DATA_DIR, "claude-accounts.json");
+var LIMITS_CACHE_PATH = join6(DATA_DIR, "claude-limits-cache.json");
+var SESSION_PATH = join6(DATA_DIR, "claude-session-accounts.json");
+var PROVIDERS_PATH = join6(DATA_DIR, "session-providers.json");
+var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
+var BARE_ALIAS_MAP = {
+  opus: "claude-opus-5-5",
+  sonnet: "claude-sonnet-5-5",
+  haiku: "claude-haiku-5-5",
+  fable: "claude-fable-5-2"
+};
+function resolveRouting2(routing, fallback = DEFAULT_CLAUDE_ROUTING) {
+  return mapRouting((mode, tier) => {
+    const target = routing?.[mode]?.[tier];
+    const rawModel = typeof target === "string" ? target : target?.model;
+    const trimmed = typeof rawModel === "string" ? rawModel.trim() : "";
+    const migrated = BARE_ALIAS_MAP[trimmed.toLowerCase()] || trimmed;
+    const effort = typeof target === "object" ? target?.effort : void 0;
+    return {
+      model: migrated || fallback[mode][tier].model,
+      effort: CLAUDE_EFFORT_OPTIONS.find((level) => level === effort) ?? fallback[mode][tier].effort
+    };
+  });
+}
+function normalizeMode(mode) {
+  return mode === "off" ? "off" : "on";
+}
+function readClaudeCliConfig() {
+  let cfg = {};
+  try {
+    cfg = JSON.parse(readFileSync6(CLAUDE_CLI_PATH, "utf8")) ?? {};
+  } catch {
+  }
+  return {
+    mode: normalizeMode(cfg.mode),
+    showCard: cfg.showCard !== false,
+    routing: resolveRouting2(cfg.routing)
+  };
+}
+function writeJson(path, value) {
+  mkdirSync6(DATA_DIR, { recursive: true });
+  const temp = `${path}.${randomUUID5()}.tmp`;
+  writeFileSync6(temp, JSON.stringify(value, null, 2) + "\n", "utf8");
+  renameSync6(temp, path);
+}
+function saveConfig(cfg) {
+  writeJson(CLAUDE_CLI_PATH, cfg);
+  return cfg;
+}
+function setClaudeCliMode(mode) {
+  return saveConfig({ ...readClaudeCliConfig(), mode: normalizeMode(mode) });
+}
+function setClaudeShowCard(show) {
+  return saveConfig({ ...readClaudeCliConfig(), showCard: show });
+}
+function saveClaudeModelRouting(routing) {
+  const cfg = readClaudeCliConfig();
+  return saveConfig({ ...cfg, routing: resolveRouting2(routing, cfg.routing) });
+}
+function resetClaudeModelRouting() {
+  return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING);
+}
+var claudeCatalog = cacheModelCatalog((configDir) => {
+  const models = /* @__PURE__ */ new Set();
+  const dirs = [...new Set([configDir, join6(homedir5(), ".claude")].filter((d) => Boolean(d)))];
+  for (const baseDir of dirs) {
+    try {
+      const catDir = join6(baseDir, "cache", "model-catalog");
+      const files = readdirSync(catDir).filter((f) => f.endsWith(".json"));
+      const parsed = [];
+      for (const file of files) {
+        try {
+          const data = JSON.parse(readFileSync6(join6(catDir, file), "utf8"));
+          const list = data?.catalog?.config?.models;
+          if (!Array.isArray(list)) continue;
+          const ids = list.map((m) => typeof m?.id === "string" ? m.id.trim() : "").filter((id) => id.startsWith("claude-") && !id.includes("/"));
+          if (ids.length > 0) {
+            parsed.push({
+              isCc: file.endsWith("-cc.json") || data?.catalog?.surface === "cc",
+              fetchedAt: typeof data?.fetchedAt === "number" ? data.fetchedAt : 0,
+              ids
+            });
+          }
+        } catch {
+        }
+      }
+      parsed.sort((a, b) => Number(b.isCc) - Number(a.isCc) || b.fetchedAt - a.fetchedAt);
+      if (parsed.length > 0) {
+        for (const id of parsed[0].ids) models.add(id);
+        break;
+      }
+    } catch {
+    }
+  }
+  if (models.size === 0) {
+    for (const model of CLAUDE_MODEL_OPTIONS) models.add(model);
+    try {
+      const stats = JSON.parse(readFileSync6(join6(configDir || join6(homedir5(), ".claude"), "stats-cache.json"), "utf8"));
+      for (const model of Object.keys(stats?.modelUsage || {})) {
+        if (model.startsWith("claude-") && !model.includes("/")) models.add(model);
+      }
+    } catch {
+    }
+  }
+  return models;
+});
+function readClaudeModelCatalog(configDir, routing = readClaudeCliConfig().routing) {
+  const models = new Set(claudeCatalog(configDir));
+  for (const tiers of Object.values(routing)) {
+    for (const { model } of Object.values(tiers)) {
+      if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model);
+    }
+  }
+  return [...models];
+}
+function withLock(path, action) {
+  mkdirSync6(DATA_DIR, { recursive: true });
+  const lock = path + ".lock";
+  const deadline = Date.now() + 2e3;
+  for (; ; ) {
+    try {
+      writeFileSync6(lock, "", { flag: "wx" });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST" || Date.now() >= deadline) throw error;
+      const stat = statSync3(lock, { throwIfNoEntry: false });
+      if (stat && Date.now() - stat.mtimeMs > 6e4) {
+        try {
+          unlinkSync3(lock);
+        } catch {
+        }
+      } else {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+  }
+  try {
+    return action();
+  } finally {
+    unlinkSync3(lock);
+  }
+}
+function readStoredObject(path, initial) {
+  try {
+    return JSON.parse(readFileSync6(path, "utf8")) ?? initial;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return initial;
+  }
+}
+function setActiveCliProvider(provider) {
+  withLock(CONFIG_PATH, () => {
+    writeJson(CONFIG_PATH, { ...readStoredObject(CONFIG_PATH, {}), active_cli_provider: provider });
+  });
+}
+function pinSessionProvider(sessionId, provider) {
+  if (!sessionId || sessionId === "unknown") return;
+  withLock(PROVIDERS_PATH, () => {
+    const { sessions } = readStoredObject(PROVIDERS_PATH, { sessions: {} });
+    const now = Date.now();
+    const recent = Object.entries(sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
+    writeJson(PROVIDERS_PATH, { sessions: { [sessionId]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } });
+  });
+}
+function readClaudeAccountsStore() {
+  const defaultAccount = { id: "default", label: "Claude #1", configDir: "" };
+  const accounts = [];
+  let defaultIndex;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync6(CLAUDE_ACCOUNTS_PATH, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return { activeId: "default", accounts: [defaultAccount] };
+  }
+  if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
+  for (const item of parsed.accounts) {
+    if (item?.id === "default") {
+      defaultIndex ??= accounts.length;
+      defaultAccount.locked = item.locked === true;
+    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
+      const configDir = typeof item.configDir === "string" && item.configDir.trim();
+      accounts.push({
+        id: item.id,
+        label: `Claude #${accounts.length + 1}`,
+        configDir: configDir || join6(DATA_DIR, "claude-profiles", item.id),
+        locked: item.locked === true
+      });
+    }
+  }
+  accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
+  numberClaudeAccounts(accounts);
+  const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
+  return { activeId, accounts };
+}
+function editAccounts(edit) {
+  return withLock(CLAUDE_ACCOUNTS_PATH, () => {
+    const store = readClaudeAccountsStore();
+    const result = edit(store);
+    if (result.ok) writeJson(CLAUDE_ACCOUNTS_PATH, store);
+    return { ...result, store };
+  });
+}
+function addClaudeAccount() {
+  return editAccounts((store) => {
+    if (store.accounts.length >= 10) return { ok: false };
+    const id = randomUUID5();
+    const configDir = join6(DATA_DIR, "claude-profiles", id);
+    mkdirSync6(configDir, { recursive: true });
+    const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir };
+    store.accounts.push(account);
+    return { ok: true, account };
+  });
+}
+function numberClaudeAccounts(accounts) {
+  accounts.forEach((account, i) => {
+    account.label = `Claude #${i + 1}`;
+  });
+}
+function reorderClaudeAccounts(order) {
+  return editAccounts((store) => {
+    store.accounts = accountsInOrder(store.accounts, order);
+    numberClaudeAccounts(store.accounts);
+    return { ok: true };
+  });
+}
+function removeClaudeAccount(id) {
+  return editAccounts((store) => {
+    const index = store.accounts.findIndex((a) => a.id === id);
+    if (id === "default" || index < 0) return { ok: false };
+    store.accounts.splice(index, 1);
+    numberClaudeAccounts(store.accounts);
+    if (store.activeId === id) store.activeId = store.accounts.find((a) => !a.locked)?.id ?? "default";
+    return { ok: true };
+  });
+}
+function setActiveClaudeAccount(id) {
+  return editAccounts((store) => {
+    const account = store.accounts.find((a) => a.id === id);
+    if (!account || account.locked) return { ok: false, reason: account ? "locked" : "missing" };
+    store.activeId = id;
+    return { ok: true };
+  });
+}
+function toggleClaudeAccountLock(id) {
+  return editAccounts((store) => {
+    const account = store.accounts.find((a) => a.id === id);
+    if (!account) return { ok: false, locked: false, label: id };
+    account.locked = !account.locked;
+    if (store.accounts.find((a) => a.id === store.activeId)?.locked) {
+      store.activeId = store.accounts.find((a) => !a.locked)?.id ?? store.activeId;
+    }
+    return { ok: true, locked: account.locked, label: account.label };
+  });
+}
+function readSessions() {
+  try {
+    return JSON.parse(readFileSync6(SESSION_PATH, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return { sessions: {}, cooldowns: {}, inFlight: [] };
+  }
+}
+function readClaudeSessionAccountId(sessionId) {
+  try {
+    const pin = readSessions().sessions?.[sessionId];
+    if (typeof pin?.accountId === "string" && pin.updatedAt > Date.now() - SESSION_MAX_AGE2) return pin.accountId;
+  } catch {
+  }
+  return "";
+}
+function pinClaudeSessionAccount(sessionId, accountId) {
+  if (!sessionId || sessionId === "unknown" || !accountId) return;
+  withLock(SESSION_PATH, () => {
+    const store = readSessions();
+    const now = Date.now();
+    const recent = Object.entries(store.sessions || {}).filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE2).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49);
+    store.sessions = { ...Object.fromEntries(recent), [sessionId]: { accountId, updatedAt: now } };
+    writeJson(SESSION_PATH, store);
+  });
+}
+function profileEnv(configDir) {
+  return configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
+}
+function usageWindow(window, mins) {
+  if (typeof window?.utilization !== "number" || !Number.isFinite(window.utilization) || typeof window.resets_at !== "string") return;
+  const resetsAt = Date.parse(window.resets_at);
+  if (Number.isFinite(resetsAt)) return { used: window.utilization, resetsAt, mins };
+}
+function normalizeLimits(limits, now) {
+  if (!limits) return void 0;
+  const p = limits.p ? limits.p.resetsAt > 0 && limits.p.resetsAt <= now ? { ...limits.p, used: 0 } : limits.p : void 0;
+  const s = limits.s ? limits.s.resetsAt > 0 && limits.s.resetsAt <= now ? { ...limits.s, used: 0 } : limits.s : void 0;
+  return { ...limits, p, s };
+}
+function readLimitsCache() {
+  try {
+    const parsed = JSON.parse(readFileSync6(LIMITS_CACHE_PATH, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function writeLimitsCache(cache) {
+  try {
+    writeJson(LIMITS_CACHE_PATH, cache);
+  } catch {
+  }
+}
+async function fetchClaudeLimits(configDir, accountId = "default") {
+  const cacheKey = configDir || "default";
+  const cache = readLimitsCache();
+  const cached = cache[cacheKey];
+  const now = Date.now();
+  const cachedLimits = normalizeLimits(cached?.limits, now);
+  if (cached && now < cached.nextFetchAfter) {
+    return { limits: cachedLimits, healthError: cached.healthError };
+  }
+  try {
+    const credentials = JSON.parse(readFileSync6(join6(configDir || join6(homedir5(), ".claude"), ".credentials.json"), "utf8"));
+    const oauth = credentials?.claudeAiOauth;
+    const token = oauth?.accessToken;
+    if (typeof token !== "string" || !token) return { limits: cachedLimits };
+    if (typeof oauth?.expiresAt === "number" && Number.isFinite(oauth.expiresAt) && oauth.expiresAt <= now) {
+      const healthError = {
+        kind: "auth",
+        message: "OAuth token expired. Sign in again or run Claude CLI once.",
+        at: now
+      };
+      return { limits: cachedLimits, healthError };
+    }
+    const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "anthropic-beta": "oauth-2025-04-20",
+        "User-Agent": "claude-code/2.1"
+      },
+      signal: AbortSignal.timeout(4e3),
+      redirect: "error"
+    });
+    if (res.status === 429) {
+      const retrySec = Number(res.headers.get("retry-after"));
+      const waitMs = Number.isFinite(retrySec) && retrySec > 0 ? Math.max(retrySec * 1e3, 30 * 60 * 1e3) : 30 * 60 * 1e3;
+      const healthError = {
+        kind: "quota",
+        message: "Usage API rate limited (429). Retrying later.",
+        at: now
+      };
+      cache[cacheKey] = { limits: cachedLimits, healthError, nextFetchAfter: now + waitMs };
+      writeLimitsCache(cache);
+      return { limits: cachedLimits, healthError };
+    }
+    if (res.status === 401 || res.status === 403) {
+      const healthError = {
+        kind: "auth",
+        message: `Claude OAuth rejected (${res.status}). Sign in again.`,
+        at: now
+      };
+      cache[cacheKey] = { limits: cachedLimits, healthError, nextFetchAfter: now + 5 * 60 * 1e3 };
+      writeLimitsCache(cache);
+      return { limits: cachedLimits, healthError };
+    }
+    if (!res.ok) {
+      cache[cacheKey] = { limits: cachedLimits, nextFetchAfter: now + 5 * 60 * 1e3 };
+      writeLimitsCache(cache);
+      return { limits: cachedLimits };
+    }
+    const usage = await res.json();
+    const p = usageWindow(usage?.five_hour, 300);
+    const s = usageWindow(usage?.seven_day, 10080);
+    const limits = normalizeLimits(p || s ? { at: now, p, s } : cachedLimits, now);
+    clearAccountHealthEntry(`claude:${accountId}`);
+    cache[cacheKey] = { limits, nextFetchAfter: now + 15 * 60 * 1e3 };
+    writeLimitsCache(cache);
+    return { limits };
+  } catch {
+    return { limits: cachedLimits };
+  }
+}
+function readClaudeSubscription(configDir) {
+  const dirs = configDir ? [configDir] : [join6(homedir5(), ".claude"), homedir5()];
+  for (const dir of dirs) {
+    try {
+      const { oauthAccount } = JSON.parse(readFileSync6(join6(dir, ".claude.json"), "utf8"));
+      const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt);
+      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
+      const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt);
+      if (!renewal) continue;
+      const day = renewal.getUTCDate();
+      const now = Date.now();
+      while (renewal.getTime() <= now) {
+        renewal.setUTCMonth(renewal.getUTCMonth() + 2, 0);
+        renewal.setUTCDate(Math.min(day, renewal.getUTCDate()));
+      }
+      return { subscriptionUntil: renewal.toISOString(), subscriptionEstimated: true };
+    } catch {
+    }
+  }
+  return {};
+}
+function probeClaudeCliStatus(configDir, accountId = "default") {
+  return new Promise((resolve) => {
+    execFile4("claude", ["auth", "status"], {
+      shell: process.platform === "win32",
+      timeout: 6e3,
+      windowsHide: true,
+      env: profileEnv(configDir)
+    }, async (err, stdout, stderr) => {
+      if (err?.code === "ENOENT" || err?.code === 127 || err?.code === 9009) return resolve({ status: "missing" });
+      try {
+        const parsed = JSON.parse(stdout);
+        if (parsed?.loggedIn === true) {
+          const { email, planTier, subscriptionType, authMethod } = parsed;
+          const { limits, healthError } = await fetchClaudeLimits(configDir, accountId);
+          const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
+          return resolve({ status: "ok", account, limits, healthError });
+        }
+        if (parsed?.loggedIn === false) return resolve({ status: "login" });
+      } catch {
+      }
+      const missing = err && /'claude' is not recognized|not found/i.test(`${stderr}
+${stdout}`);
+      resolve({ status: missing ? "missing" : "unknown" });
+    });
+  });
+}
+async function probeAllClaudeAccounts() {
+  const { activeId, accounts } = readClaudeAccountsStore();
+  const healthMap = readAccountHealthMap();
+  const slots = await Promise.all(accounts.map(async (account) => {
+    const probed = await probeClaudeCliStatus(account.configDir, account.id);
+    const healthError = probed.healthError ?? recentAccountHealth(healthMap[`claude:${account.id}`]);
+    return {
+      ...account,
+      locked: !!account.locked,
+      isDefault: account.id === "default",
+      isActive: account.id === activeId,
+      ...probed,
+      healthError
+    };
+  }));
+  return { activeId, slots };
+}
+function toPublicClaudeState(cfg, probe2, accounts) {
+  const active = accounts?.slots.find((slot) => slot.id === accounts.activeId);
+  const current = active ?? probe2;
+  return {
+    ...cfg,
+    status: current?.status ?? "unknown",
+    account: current?.account,
+    limits: current?.limits,
+    healthError: current?.healthError,
+    ...accounts && { accounts: accounts.slots, activeAccountId: accounts.activeId },
+    catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing)
+  };
+}
+function runClaudeLogout(configDir) {
+  return new Promise((resolve) => {
+    execFile4("claude", ["auth", "logout"], {
+      shell: process.platform === "win32",
+      timeout: 1e4,
+      windowsHide: true,
+      env: profileEnv(configDir)
+    }, (err) => resolve(err ? { ok: false, message: "Claude logout failed." } : { ok: true, message: "Signed out of Claude." }));
+  });
 }
 
 // src/provider-apis.ts
@@ -5052,6 +5093,7 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
       status: probe2?.status ?? "unknown",
       account: probe2?.account,
       limits: probe2?.limits,
+      healthError: probe2?.healthError,
       isDefault: account.id === "default",
       isActive: account.id === claudeId && !account.locked,
       locked: !!account.locked

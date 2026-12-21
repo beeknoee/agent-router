@@ -178,7 +178,7 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   const claudeId = activeClaudeAccountId(claudeStore, accountStrategy, activeId)
   const slots = claudeStore.accounts.map(account => {
     const probe = claudeProbe.slots.find(slot => slot.id === account.id)
-    return { ...account, status: probe?.status ?? 'unknown', account: probe?.account, limits: probe?.limits,
+    return { ...account, status: probe?.status ?? 'unknown', account: probe?.account, limits: probe?.limits, healthError: probe?.healthError,
       isDefault: account.id === 'default', isActive: account.id === claudeId && !account.locked, locked: !!account.locked }
   })
   const activeProbe = slots.find(slot => slot.id === claudeId)
