@@ -62,7 +62,7 @@ async function readClaudeAccountInfo(configDir: string): Promise<ClaudeAccountIn
     try {
       const account = JSON.parse(readFileSync(join(dir, '.claude.json'), 'utf8'))?.oauthAccount
       const trial = parseSubscriptionDate(account?.claudeCodeTrialEndsAt)
-      if (trial) return { subscriptionUntil: trial.toISOString() }
+      if (trial && trial.getTime() > Date.now()) return { subscriptionUntil: trial.toISOString() }
       const renewal = parseSubscriptionDate(account?.subscriptionCreatedAt)
       if (!renewal) continue
       // Match the panel's monthly renewal estimate, including short months.
@@ -79,7 +79,7 @@ async function readClaudeAccountInfo(configDir: string): Promise<ClaudeAccountIn
 
 function accountCheck(
   id: 'codex' | 'claude', version: string | undefined, profiles: { id: string; label: string; info?: { subscriptionUntil?: string } }[],
-  health: Record<string, AccountHealthError>, lang: Lang,
+  health: Record<string, AccountHealthError>, lang: Lang, liveIds: readonly string[] = [],
 ): DoctorCheckItem {
   const vi = lang === 'vi'
   const t = WEBVIEW_STRINGS[lang]
@@ -93,13 +93,15 @@ function accountCheck(
     if (profile.info) signedIn++
     const until = parseSubscriptionDate(profile.info?.subscriptionUntil)
     const issue = recentAccountHealth(health[`${id}:${profile.id}`])
-    const expired = until && until.getTime() <= now
+    const past = until && until.getTime() <= now
+    // A live account already renewed; its local subscription date is just stale.
+    const expired = past && !liveIds.includes(profile.id)
     const kind = issue?.kind ?? (expired ? 'expired' : undefined)
     if (kind) {
       issues.push(`${profile.label} — ${labels[kind]}`)
       if (kind === 'auth' || kind === 'expired') failed = true
     }
-    if (until && !expired && until.getTime() <= now + THREE_DAYS_MS) soon++
+    if (until && !past && until.getTime() <= now + THREE_DAYS_MS) soon++
   }
   const parts = [version ? `CLI ${version}` : (vi ? 'Không tìm thấy CLI' : 'CLI unavailable')]
   parts.push(vi ? `${signedIn} tài khoản đã đăng nhập` : `${signedIn} signed in`, ...issues)
@@ -247,7 +249,7 @@ function stateSummary(counts: ReturnType<typeof inspectState>, vi: boolean) {
   return { fixable, detail: parts.join(', ') }
 }
 
-export async function runDoctorChecks(lang: Lang = 'en'): Promise<DoctorReport> {
+export async function runDoctorChecks(lang: Lang = 'en', liveCodexIds: readonly string[] = []): Promise<DoctorReport> {
   const vi = lang === 'vi'
   const health = readAccountHealthMap()
   const [npm, codex, claude] = await Promise.all([execVersion('npm'), execVersion('codex'), checkClaude(lang, health)])
@@ -262,7 +264,7 @@ export async function runDoctorChecks(lang: Lang = 'en'): Promise<DoctorReport> 
       id: 'node', status: npm ? 'ok' : 'warn',
       detail: `Node ${process.version} · ${npm ? `npm ${npm}` : vi ? 'Không tìm thấy npm' : 'npm unavailable'}`,
     },
-    accountCheck('codex', codex, accounts, health, lang),
+    accountCheck('codex', codex, accounts, health, lang, liveCodexIds),
     claude,
     checkApis(vi),
     {
@@ -274,10 +276,10 @@ export async function runDoctorChecks(lang: Lang = 'en'): Promise<DoctorReport> 
   return { checkedAt: Date.now(), checks, fixableCount: checks.filter(item => item.fixable).length }
 }
 
-export async function runDoctorAutoFix(lang: Lang = 'en'): Promise<DoctorReport> {
+export async function runDoctorAutoFix(lang: Lang = 'en', liveCodexIds: readonly string[] = []): Promise<DoctorReport> {
   const vi = lang === 'vi'
   const { fixable, detail } = stateSummary(inspectState(true), vi)
-  const report = await runDoctorChecks(lang)
+  const report = await runDoctorChecks(lang, liveCodexIds)
   report.fixedSummary = fixable ? (vi ? 'Đã dọn — ' : 'Cleaned — ') + detail
     : detail || (vi ? 'Không cần dọn dẹp' : 'No cleanup needed')
   return report

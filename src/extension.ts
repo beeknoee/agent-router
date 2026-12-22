@@ -7,7 +7,7 @@ import { HOST_STRINGS, WEBVIEW_STRINGS, Lang, isSupportedLang, resolveLang } fro
 import { readCodexModelCatalog, readCodexModelRouting, readRouterConfig, resetCodexModelRouting, saveCodexModelRouting } from './routing'
 import { AddonId, AddonState, readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons'
 import {
-  addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
+  addClaudeAccount, clearClaudeAccountCaches, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
   readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
   setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
 } from './claude-cli'
@@ -323,13 +323,13 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.pushState()
   }
 
-  private async refreshClaudeProbe(): Promise<void> {
-    const request = this.claudeProbeRequest = probeAllClaudeAccounts()
+  private async refreshClaudeProbe(force = false): Promise<void> {
+    const request = this.claudeProbeRequest = probeAllClaudeAccounts(force)
     const probe = await request
     if (this.claudeProbeRequest === request) this.claudeProbe = probe
   }
 
-  public async refreshSlow(): Promise<void> {
+  public async refreshSlow(force = false): Promise<void> {
     void this.refreshUpdates(false)
     const lang = this.getLang()
     const beeCfg = readBeeApiConfig()
@@ -338,7 +338,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       checkAntigravityLimits(lang),
       fetchBeeAccountInfo(beeCfg),
       readAllAddonsStatus(),
-      this.refreshClaudeProbe(),
+      this.refreshClaudeProbe(force),
     ])
     this.applyAccountsProbe(probed)
     this.agyLimits = agy
@@ -348,8 +348,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.pushState()
   }
 
-  public async refreshAll(): Promise<void> {
-    await Promise.all([this.refreshFast(), this.refreshSlow()])
+  public async refreshAll(force = false): Promise<void> {
+    await Promise.all([this.refreshFast(), this.refreshSlow(force)])
   }
 
   private async refreshUpdates(force: boolean): Promise<void> {
@@ -590,11 +590,13 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
 
       switch (msg.type) {
         case 'runDoctor':
-        case 'fixDoctor':
-          this.doctorReport = await (msg.type === 'fixDoctor' ? runDoctorAutoFix(lang) : runDoctorChecks(lang))
+        case 'fixDoctor': {
+          const liveIds = this.codexAccounts.filter(slot => slot.limits.live).map(slot => slot.id)
+          this.doctorReport = await (msg.type === 'fixDoctor' ? runDoctorAutoFix(lang, liveIds) : runDoctorChecks(lang, liveIds))
           if (this.doctorReport.fixedSummary) this.showNotice(this.doctorReport.fixedSummary)
           this.pushState()
           break
+        }
         case 'ready':
           this.pushState()
           void this.refreshFast()
@@ -663,7 +665,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.showNotice(t.noticeRefreshing)
           this.pushState()
           try {
-            await this.refreshAll()
+            await this.refreshAll(true)
           } finally {
             this.refreshing = false
           }
@@ -1021,7 +1023,13 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
             break
           }
           const login = msg.type === 'claudeLogin'
-          const result = await (login ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir))
+          const onLoginExit = () => {
+            clearClaudeAccountCaches(account.id, account.configDir)
+            void this.refreshClaudeProbe().then(() => this.pushState()).catch(() => {})
+          }
+          const result = await (login
+            ? startClaudeLogin(account.configDir, onLoginExit)
+            : runClaudeLogout(account.configDir, account.id))
           if (!login && result.ok) await this.refreshClaudeProbe()
           this.showNotice(result.message)
           this.pushState()
@@ -1172,7 +1180,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.commands.executeCommand('codex-router.panel.focus')
     }),
     vscode.commands.registerCommand('codex-router.refresh', async () => {
-      await controller.refreshAll()
+      await controller.refreshAll(true)
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('codexRouter')) {

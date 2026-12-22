@@ -80,6 +80,8 @@ export interface CodexProfileConfig {
 export interface CodexAccountsStore {
   activeId: string
   accounts: CodexProfileConfig[]
+  /** When the user last dragged the accounts. Older session pins are ignored. */
+  orderUpdatedAt?: number
 }
 
 export const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
@@ -256,7 +258,8 @@ export function readCodexAccountsStore(): CodexAccountsStore {
     }
     const renumber = (list: CodexProfileConfig[]) =>
       list.map((a, idx) => ({ ...a, label: `#${idx + 1}` }))
-    return { activeId, accounts: renumber(accounts) }
+    const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : undefined
+    return { activeId, accounts: renumber(accounts), ...(orderUpdatedAt ? { orderUpdatedAt } : {}) }
   } catch {
     // default single account
   }
@@ -307,6 +310,7 @@ export function reorderCodexAccounts(order: string[]): { ok: boolean; store: Cod
   const store = readCodexAccountsStore()
   store.accounts = accountsInOrder(store.accounts, order)
   store.accounts.forEach((account, i) => { account.label = `#${i + 1}` })
+  store.orderUpdatedAt = Date.now()
   return { ok: saveCodexAccountsStore(store), store }
 }
 

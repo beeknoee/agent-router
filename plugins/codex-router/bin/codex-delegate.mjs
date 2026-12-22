@@ -10,11 +10,11 @@
 // with the token counts. Each call appends one JSON line to the ledger.
 // Needs Node 18+ and the `codex` command on PATH (npm i -g @openai/codex, signed in).
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readUnlockedClaudeAccounts, routingSession, runCliFallback, sessionState, smartCandidates, updateRouterJson } from './claude-delegate.mjs'
+import { orderTimestamp, readClaudeAccountsStore, routingSession, runCliFallback, sessionState, smartCandidates, updateRouterJson } from './claude-delegate.mjs'
 import { aboveClaudeReserve, classifyFailure, RETRYABLE, UNAVAILABLE } from './mcp-server.mjs'
 import { createAccountTracker, healthyAccounts } from './codex-limits.mjs'
 
@@ -144,28 +144,25 @@ if (disabled) {
 
 // Multi-account CODEX_HOME support with automatic quota failover.
 const accountsPath = join(dirname(ledger), 'accounts.json')
+// Accounts keep the order of the file, which is the user's drag order.
 function readAccountsStore() {
-  const accounts = [{ id: 'default', label: 'TK 1', codexHome: '' }]
-  const seen = new Set(['default'])
+  const accounts = []
+  const seen = new Set()
   let activeId = 'default'
+  let orderUpdatedAt = 0
   try {
     const parsed = JSON.parse(readFileSync(accountsPath, 'utf8'))
     if (Array.isArray(parsed?.accounts)) {
       for (const a of parsed.accounts) {
         if (!a || typeof a !== 'object' || typeof a.id !== 'string') continue
         const id = a.id.trim()
-        if (!id || !/^[\w-]+$/.test(id)) continue
-        if (id === 'default') {
-          if (typeof a.label === 'string' && a.label.trim()) accounts[0].label = a.label.trim()
-          if (a.locked === true) accounts[0].locked = true
-          continue
-        }
-        if (seen.has(id)) continue
+        if (!id || !/^[\w-]+$/.test(id) || seen.has(id)) continue
         seen.add(id)
+        const isDefault = id === 'default'
         accounts.push({
           id,
-          label: (typeof a.label === 'string' && a.label.trim()) ? a.label.trim() : id,
-          codexHome: (typeof a.codexHome === 'string' && a.codexHome.trim())
+          label: (typeof a.label === 'string' && a.label.trim()) ? a.label.trim() : isDefault ? 'TK 1' : id,
+          codexHome: isDefault ? '' : (typeof a.codexHome === 'string' && a.codexHome.trim())
             ? a.codexHome.trim()
             : join(dirname(ledger), 'profiles', id),
           ...(a.locked === true ? { locked: true } : {}),
@@ -173,16 +170,18 @@ function readAccountsStore() {
       }
     }
     if (typeof parsed?.activeId === 'string' && seen.has(parsed.activeId)) activeId = parsed.activeId
+    orderUpdatedAt = orderTimestamp(parsed)
   } catch {}
-  return { activeId, accounts }
+  if (!seen.has('default')) accounts.unshift({ id: 'default', label: 'TK 1', codexHome: '' })
+  return { activeId, orderUpdatedAt, accounts }
 }
 
-function saveActiveAccount(store, nextId) {
-  if (!nextId || store.activeId === nextId) return
-  store.activeId = nextId
+// Change only activeId in the stored file. The accounts carry fields this script does not read.
+function saveActiveAccount(nextId) {
+  const { activeId, accounts } = readAccountsStore()
+  if (activeId === nextId || !accounts.some(a => a.id === nextId)) return
   try {
-    mkdirSync(dirname(accountsPath), { recursive: true })
-    writeFileSync(accountsPath, JSON.stringify(store, null, 2) + '\n', 'utf8')
+    updateRouterJson(accountsPath, {}, stored => ({ ...stored, activeId: nextId }))
   } catch {}
 }
 
@@ -207,6 +206,22 @@ function readLocalLimitsFor(here, acc) {
   } catch {
     return null
   }
+}
+
+// Ask the Codex server for current limits. Returns null when it gave no usable 5 hour window.
+function readLiveLimitsFor(acc) {
+  return new Promise(resolve => {
+    execFile(process.execPath, [join(here, 'codex-limits.mjs')], {
+      encoding: 'utf8', timeout: 15000, windowsHide: true, env: envForAccount(acc),
+    }, (error, stdout) => {
+      try {
+        const limits = JSON.parse(stdout)
+        resolve(!error && limits.live === true && Number.isFinite(limits.p?.used) ? limits : null)
+      } catch {
+        resolve(null)
+      }
+    })
+  })
 }
 
 const sessionAccountsPath = join(dirname(ledger), claude ? 'claude-session-accounts.json' : 'session-accounts.json')
@@ -246,12 +261,9 @@ function runFallback(reason) {
   return runCliFallback('codex', { ...args, tier, session, cd, ledger }, prompt, writeOn, reason)
 }
 
-const accountsStore = claude ? { accounts: readUnlockedClaudeAccounts(dirname(ledger)) } : readAccountsStore()
-const orderedAccounts = [
-  ...accountsStore.accounts.filter((a) => a.id === accountsStore.activeId),
-  ...accountsStore.accounts.filter((a) => a.id !== accountsStore.activeId),
-]
-const unlockedAccounts = orderedAccounts.filter((a) => !a.locked)
+const readProviderAccounts = () => claude ? readClaudeAccountsStore(dirname(ledger)) : readAccountsStore()
+const accountsStore = readProviderAccounts()
+const unlockedAccounts = accountsStore.accounts.filter((a) => !a.locked)
 if (unlockedAccounts.length === 0) {
   if (claude) {
     console.error('Claude CLI unavailable: all accounts locked.')
@@ -279,32 +291,41 @@ let guardOff = false
 try { guardOff = readFileSync(join(dirname(ledger), 'codex-guard.txt'), 'utf8').trim() === 'off' } catch {}
 const limitsById = new Map()
 let eligibleAccounts = candidatePool
+function storeLimits(acc, limits) {
+  const now = Date.now()
+  limitsById.set(acc.id, {
+    left5h: remaining(limits?.p, now),
+    leftWeek: remaining(limits?.s, now),
+    pResetsAt: limits?.p?.resetsAt || 0,
+  })
+}
 if (!claude && (strategy === 'smart' || (reserve > 0 && !guardOff))) {
-  for (const acc of candidatePool) {
-    const limits = readLocalLimitsFor(here, acc)
-    const now = Date.now()
-    limitsById.set(acc.id, {
-      left5h: remaining(limits?.p, now),
-      leftWeek: remaining(limits?.s, now),
-      pResetsAt: limits?.p?.resetsAt || 0,
-    })
-  }
+  for (const acc of candidatePool) storeLimits(acc, readLocalLimitsFor(here, acc))
 }
 if (!claude && reserve > 0 && !guardOff) {
-  let earliestReset = 0
-  let bestLeft = 0
-  eligibleAccounts = candidatePool.filter(acc => {
+  const aboveReserve = acc => {
     const { left5h, pResetsAt } = limitsById.get(acc.id)
-    if (left5h !== null && left5h <= reserve && (!pResetsAt || pResetsAt > Date.now())) {
+    return left5h === null || left5h > reserve || (pResetsAt > 0 && pResetsAt <= Date.now())
+  }
+  eligibleAccounts = candidatePool.filter(aboveReserve)
+  if (eligibleAccounts.length === 0) {
+    // Session logs keep the old usage after the user redeems a reset credit, so confirm with live limits.
+    await Promise.all(candidatePool.map(async acc => {
+      const live = await readLiveLimitsFor(acc)
+      if (live) storeLimits(acc, live)
+    }))
+    eligibleAccounts = candidatePool.filter(aboveReserve)
+  }
+  if (eligibleAccounts.length === 0) {
+    let earliestReset = 0
+    let bestLeft = 0
+    for (const acc of candidatePool) {
+      const { left5h, pResetsAt } = limitsById.get(acc.id)
       if (!earliestReset || (pResetsAt && pResetsAt < earliestReset)) {
         earliestReset = pResetsAt
         bestLeft = Math.round(left5h)
       }
-      return false
     }
-    return true
-  })
-  if (eligibleAccounts.length === 0) {
     const fb = await runFallback(`Codex 5h quota <= ${reserve}%`)
     if (fb !== null) process.exit(fb)
     const m = Math.max(1, Math.round((earliestReset - Date.now()) / 60000))
@@ -323,19 +344,19 @@ function remaining(window, now) {
 
 function selectAccount(store, now, triedAccountIds) {
   if (triedAccountIds.size && now - startMs >= 110_000) return
-  const available = claude ? readUnlockedClaudeAccounts(dirname(ledger)) : readAccountsStore().accounts.filter(a => !a.locked)
-  const unlocked = new Set(available.map(a => a.id))
+  const { activeId, orderUpdatedAt, accounts } = readProviderAccounts()
+  const unlocked = new Set(accounts.filter(a => !a.locked).map(a => a.id))
   let limits
   if (claude) {
     try { limits = JSON.parse(readFileSync(join(dirname(ledger), 'claude-limits-cache.json'), 'utf8')) } catch {}
   }
   const pool = eligibleAccounts.filter(a => unlocked.has(a.id) && !triedAccountIds.has(a.id) &&
-    !Object.hasOwn(store.cooldowns, a.id) && (!claude || aboveClaudeReserve(limits?.[a.configDir || 'default']?.limits, reserve, now)))
+    !Object.hasOwn(store.cooldowns, a.id) && (!claude || aboveClaudeReserve(limits?.[a.configDir || 'default']?.limits, guardOff ? 0 : reserve, now)))
   const healthyPool = healthyAccounts(pool, provider, now)
-  if (strategy === 'sticky') return healthyPool[0]
-  const { candidates, pinned } = smartCandidates(healthyPool, store, sessionId, now)
+  if (strategy === 'sticky') return healthyPool.find(a => a.id === activeId) ?? healthyPool[0]
+  const { candidates, pinned } = smartCandidates(healthyPool, store, sessionId, now, orderUpdatedAt)
   if (pinned) return pinned
-  const orderMap = new Map(eligibleAccounts.map((a, idx) => [a.id, idx]))
+  const orderMap = new Map(accounts.map((a, idx) => [a.id, idx]))
   const ranked = candidates.map(({ acc, inFlightCount, recentPins }) => {
     const limits = limitsById.get(acc.id)
     const left5h = limits?.left5h ?? 50
@@ -526,7 +547,7 @@ if (!finalResult || retry) {
 }
 
 const { acc, ms, input, cached, output, reasoning, reply, errMsg, errText, failed } = finalResult
-if (!claude && !failed && (strategy === 'sticky' || session === 'unknown')) saveActiveAccount(readAccountsStore(), acc.id)
+if (!claude && !failed && (strategy === 'sticky' || session === 'unknown')) saveActiveAccount(acc.id)
 try {
   mkdirSync(dirname(ledger), { recursive: true })
   appendFileSync(ledger, JSON.stringify({

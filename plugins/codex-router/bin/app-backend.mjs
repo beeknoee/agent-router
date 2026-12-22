@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.10.4",
+  version: "0.10.5",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -1951,7 +1951,8 @@ function readCodexAccountsStore() {
       activeId = parsed.activeId;
     }
     const renumber = (list) => list.map((a, idx) => ({ ...a, label: `#${idx + 1}` }));
-    return { activeId, accounts: renumber(accounts) };
+    const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : void 0;
+    return { activeId, accounts: renumber(accounts), ...orderUpdatedAt ? { orderUpdatedAt } : {} };
   } catch {
   }
   return { activeId, accounts: [{ ...DEFAULT_ACCOUNT, label: "#1" }] };
@@ -2001,6 +2002,7 @@ function reorderCodexAccounts(order) {
   store.accounts.forEach((account, i) => {
     account.label = `#${i + 1}`;
   });
+  store.orderUpdatedAt = Date.now();
   return { ok: saveCodexAccountsStore(store), store };
 }
 function addCodexAccount() {
@@ -3472,7 +3474,7 @@ async function probeAllCodexAccounts(pluginBinDir, includeStatus = true) {
         checkCodexLimits(pluginBinDir, home)
       ]);
       let healthError = probeAccountHealth(`codex:${prof.id}`, limits.authError, limits.live);
-      if (!healthError && account.subscriptionUntil && Date.parse(account.subscriptionUntil) <= Date.now()) {
+      if (!healthError && !limits.live && account.subscriptionUntil && Date.parse(account.subscriptionUntil) <= Date.now()) {
         healthError = { kind: "expired", message: "Subscription expired", at: Date.now() };
       }
       return {
@@ -3983,7 +3985,8 @@ function readClaudeAccountsStore() {
   accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
   numberClaudeAccounts(accounts);
   const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
-  return { activeId, accounts };
+  const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : void 0;
+  return { activeId, accounts, ...orderUpdatedAt ? { orderUpdatedAt } : {} };
 }
 function editAccounts(edit) {
   return withLock(CLAUDE_ACCOUNTS_PATH, () => {
@@ -4013,6 +4016,7 @@ function reorderClaudeAccounts(order) {
   return editAccounts((store) => {
     store.accounts = accountsInOrder(store.accounts, order);
     numberClaudeAccounts(store.accounts);
+    store.orderUpdatedAt = Date.now();
     return { ok: true };
   });
 }
@@ -4071,6 +4075,25 @@ function pinClaudeSessionAccount(sessionId, accountId) {
     writeJson(SESSION_PATH, store);
   });
 }
+function clearClaudeAccountCaches(accountId, configDir) {
+  const cache = readLimitsCache();
+  const cacheKey = configDir || "default";
+  if (Object.hasOwn(cache, cacheKey)) {
+    delete cache[cacheKey];
+    writeLimitsCache(cache);
+  }
+  clearAccountHealthEntry(`claude:${accountId}`);
+  try {
+    if (!Object.hasOwn(readSessions().cooldowns ?? {}, accountId)) return;
+    withLock(SESSION_PATH, () => {
+      const store = readSessions();
+      if (!store.cooldowns) return;
+      delete store.cooldowns[accountId];
+      writeJson(SESSION_PATH, store);
+    });
+  } catch {
+  }
+}
 function profileEnv(configDir) {
   return configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
 }
@@ -4099,13 +4122,15 @@ function writeLimitsCache(cache) {
   } catch {
   }
 }
-async function fetchClaudeLimits(configDir, accountId = "default") {
+function saveLimitsEntry(key, entry) {
+  writeLimitsCache({ ...readLimitsCache(), [key]: entry });
+}
+async function fetchClaudeLimits(configDir, accountId = "default", force = false) {
   const cacheKey = configDir || "default";
-  const cache = readLimitsCache();
-  const cached = cache[cacheKey];
+  const cached = readLimitsCache()[cacheKey];
   const now = Date.now();
   const cachedLimits = normalizeLimits(cached?.limits, now);
-  if (cached && now < cached.nextFetchAfter) {
+  if (cached && now < cached.nextFetchAfter && (!force || cached.rateLimited)) {
     return { limits: cachedLimits, healthError: cached.healthError };
   }
   try {
@@ -4114,9 +4139,13 @@ async function fetchClaudeLimits(configDir, accountId = "default") {
     const token = oauth?.accessToken;
     if (typeof token !== "string" || !token) return { limits: cachedLimits };
     if (typeof oauth?.expiresAt === "number" && Number.isFinite(oauth.expiresAt) && oauth.expiresAt <= now) {
+      const hasValidRefresh = typeof oauth?.refreshToken === "string" && oauth.refreshToken.length > 0 && !(typeof oauth?.refreshTokenExpiresAt === "number" && Number.isFinite(oauth.refreshTokenExpiresAt) && oauth.refreshTokenExpiresAt <= now);
+      if (hasValidRefresh) {
+        return { limits: cachedLimits };
+      }
       const healthError = {
         kind: "auth",
-        message: "OAuth token expired. Sign in again or run Claude CLI once.",
+        message: "Claude session expired. Sign in again.",
         at: now
       };
       return { limits: cachedLimits, healthError };
@@ -4133,14 +4162,8 @@ async function fetchClaudeLimits(configDir, accountId = "default") {
     if (res.status === 429) {
       const retrySec = Number(res.headers.get("retry-after"));
       const waitMs = Number.isFinite(retrySec) && retrySec > 0 ? Math.max(retrySec * 1e3, 30 * 60 * 1e3) : 30 * 60 * 1e3;
-      const healthError = {
-        kind: "quota",
-        message: "Usage API rate limited (429). Retrying later.",
-        at: now
-      };
-      cache[cacheKey] = { limits: cachedLimits, healthError, nextFetchAfter: now + waitMs };
-      writeLimitsCache(cache);
-      return { limits: cachedLimits, healthError };
+      saveLimitsEntry(cacheKey, { limits: cachedLimits, rateLimited: true, nextFetchAfter: now + waitMs });
+      return { limits: cachedLimits };
     }
     if (res.status === 401 || res.status === 403) {
       const healthError = {
@@ -4148,13 +4171,11 @@ async function fetchClaudeLimits(configDir, accountId = "default") {
         message: `Claude OAuth rejected (${res.status}). Sign in again.`,
         at: now
       };
-      cache[cacheKey] = { limits: cachedLimits, healthError, nextFetchAfter: now + 5 * 60 * 1e3 };
-      writeLimitsCache(cache);
+      saveLimitsEntry(cacheKey, { limits: cachedLimits, healthError, nextFetchAfter: now + 5 * 60 * 1e3 });
       return { limits: cachedLimits, healthError };
     }
     if (!res.ok) {
-      cache[cacheKey] = { limits: cachedLimits, nextFetchAfter: now + 5 * 60 * 1e3 };
-      writeLimitsCache(cache);
+      saveLimitsEntry(cacheKey, { limits: cachedLimits, nextFetchAfter: now + 5 * 60 * 1e3 });
       return { limits: cachedLimits };
     }
     const usage = await res.json();
@@ -4162,8 +4183,7 @@ async function fetchClaudeLimits(configDir, accountId = "default") {
     const s = usageWindow(usage?.seven_day, 10080);
     const limits = normalizeLimits(p || s ? { at: now, p, s } : cachedLimits, now);
     clearAccountHealthEntry(`claude:${accountId}`);
-    cache[cacheKey] = { limits, nextFetchAfter: now + 15 * 60 * 1e3 };
-    writeLimitsCache(cache);
+    saveLimitsEntry(cacheKey, { limits, nextFetchAfter: now + 15 * 60 * 1e3 });
     return { limits };
   } catch {
     return { limits: cachedLimits };
@@ -4175,7 +4195,7 @@ function readClaudeSubscription(configDir) {
     try {
       const { oauthAccount } = JSON.parse(readFileSync6(join6(dir, ".claude.json"), "utf8"));
       const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt);
-      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
+      if (trial && trial.getTime() > Date.now()) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false };
       const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt);
       if (!renewal) continue;
       const day = renewal.getUTCDate();
@@ -4190,7 +4210,7 @@ function readClaudeSubscription(configDir) {
   }
   return {};
 }
-function probeClaudeCliStatus(configDir, accountId = "default") {
+function probeClaudeCliStatus(configDir, accountId = "default", force = false) {
   return new Promise((resolve) => {
     execFile4("claude", ["auth", "status"], {
       shell: process.platform === "win32",
@@ -4204,8 +4224,8 @@ function probeClaudeCliStatus(configDir, accountId = "default") {
         if (parsed?.loggedIn === true) {
           const { email, planTier, subscriptionType, authMethod } = parsed;
           const [{ limits, healthError }] = await Promise.all([
-            fetchClaudeLimits(configDir, accountId),
-            fetchClaudeRemoteModels(configDir)
+            fetchClaudeLimits(configDir, accountId, force),
+            fetchClaudeRemoteModels(configDir, force)
           ]);
           const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
           return resolve({ status: "ok", account, limits, healthError });
@@ -4219,11 +4239,10 @@ ${stdout}`);
     });
   });
 }
-async function probeAllClaudeAccounts() {
+async function probeAllClaudeAccounts(force = false) {
   const { activeId, accounts } = readClaudeAccountsStore();
-  const healthMap = readAccountHealthMap();
-  const slots = await Promise.all(accounts.map(async (account) => {
-    const probed = await probeClaudeCliStatus(account.configDir, account.id);
+  const probes = await Promise.all(accounts.map(async (account) => {
+    const probed = await probeClaudeCliStatus(account.configDir, account.id, force);
     const email = probed.account?.email?.trim();
     if (email && email !== account.lastEmail) {
       try {
@@ -4236,6 +4255,10 @@ async function probeAllClaudeAccounts() {
       } catch {
       }
     }
+    return { account, probed };
+  }));
+  const healthMap = readAccountHealthMap();
+  const slots = probes.map(({ account, probed }) => {
     const rememberedAccount = probed.account?.email ? probed.account : account.lastEmail ? { ...probed.account || {}, email: account.lastEmail } : probed.account;
     const healthError = probed.healthError ?? recentAccountHealth(healthMap[`claude:${account.id}`]);
     return {
@@ -4247,7 +4270,7 @@ async function probeAllClaudeAccounts() {
       account: rememberedAccount,
       healthError
     };
-  }));
+  });
   return { activeId, slots };
 }
 function toPublicClaudeState(cfg, probe2, accounts) {
@@ -4263,14 +4286,18 @@ function toPublicClaudeState(cfg, probe2, accounts) {
     catalogModels: readClaudeModelCatalog(active?.configDir, cfg.routing)
   };
 }
-function runClaudeLogout(configDir) {
+function runClaudeLogout(configDir, accountId = "default") {
   return new Promise((resolve) => {
     execFile4("claude", ["auth", "logout"], {
       shell: process.platform === "win32",
       timeout: 1e4,
       windowsHide: true,
       env: profileEnv(configDir)
-    }, (err) => resolve(err ? { ok: false, message: "Claude logout failed." } : { ok: true, message: "Signed out of Claude." }));
+    }, (err) => {
+      if (err) return resolve({ ok: false, message: "Claude logout failed." });
+      clearClaudeAccountCaches(accountId, configDir);
+      resolve({ ok: true, message: "Signed out of Claude." });
+    });
   });
 }
 
@@ -4477,7 +4504,7 @@ async function readClaudeAccountInfo(configDir) {
     try {
       const account = JSON.parse(readFileSync8(join7(dir, ".claude.json"), "utf8"))?.oauthAccount;
       const trial = parseSubscriptionDate(account?.claudeCodeTrialEndsAt);
-      if (trial) return { subscriptionUntil: trial.toISOString() };
+      if (trial && trial.getTime() > Date.now()) return { subscriptionUntil: trial.toISOString() };
       const renewal = parseSubscriptionDate(account?.subscriptionCreatedAt);
       if (!renewal) continue;
       const day = renewal.getUTCDate();
@@ -4491,7 +4518,7 @@ async function readClaudeAccountInfo(configDir) {
   }
   return {};
 }
-function accountCheck(id, version, profiles, health, lang) {
+function accountCheck(id, version, profiles, health, lang, liveIds = []) {
   const vi = lang === "vi";
   const t = WEBVIEW_STRINGS[lang];
   const labels = { auth: t.healthAuthExpired, expired: t.healthPlanExpired, quota: t.healthQuotaExhausted, error: t.healthCliError };
@@ -4504,13 +4531,14 @@ function accountCheck(id, version, profiles, health, lang) {
     if (profile.info) signedIn++;
     const until = parseSubscriptionDate(profile.info?.subscriptionUntil);
     const issue = recentAccountHealth(health[`${id}:${profile.id}`]);
-    const expired = until && until.getTime() <= now;
+    const past = until && until.getTime() <= now;
+    const expired = past && !liveIds.includes(profile.id);
     const kind = issue?.kind ?? (expired ? "expired" : void 0);
     if (kind) {
       issues.push(`${profile.label} \u2014 ${labels[kind]}`);
       if (kind === "auth" || kind === "expired") failed = true;
     }
-    if (until && !expired && until.getTime() <= now + THREE_DAYS_MS) soon++;
+    if (until && !past && until.getTime() <= now + THREE_DAYS_MS) soon++;
   }
   const parts = [version ? `CLI ${version}` : vi ? "Kh\xF4ng t\xECm th\u1EA5y CLI" : "CLI unavailable"];
   parts.push(vi ? `${signedIn} t\xE0i kho\u1EA3n \u0111\xE3 \u0111\u0103ng nh\u1EADp` : `${signedIn} signed in`, ...issues);
@@ -4650,7 +4678,7 @@ function stateSummary(counts, vi) {
   if (skipped) parts.push(vi ? `b\u1ECF qua ${skipped}` : `skipped ${skipped}`);
   return { fixable, detail: parts.join(", ") };
 }
-async function runDoctorChecks(lang = "en") {
+async function runDoctorChecks(lang = "en", liveCodexIds2 = []) {
   const vi = lang === "vi";
   const health = readAccountHealthMap();
   const [npm, codex, claude] = await Promise.all([execVersion("npm"), execVersion("codex"), checkClaude(lang, health)]);
@@ -4666,7 +4694,7 @@ async function runDoctorChecks(lang = "en") {
       status: npm ? "ok" : "warn",
       detail: `Node ${process.version} \xB7 ${npm ? `npm ${npm}` : vi ? "Kh\xF4ng t\xECm th\u1EA5y npm" : "npm unavailable"}`
     },
-    accountCheck("codex", codex, accounts, health, lang),
+    accountCheck("codex", codex, accounts, health, lang, liveCodexIds2),
     claude,
     checkApis(vi),
     {
@@ -4679,10 +4707,10 @@ async function runDoctorChecks(lang = "en") {
   ];
   return { checkedAt: Date.now(), checks, fixableCount: checks.filter((item) => item.fixable).length };
 }
-async function runDoctorAutoFix(lang = "en") {
+async function runDoctorAutoFix(lang = "en", liveCodexIds2 = []) {
   const vi = lang === "vi";
   const { fixable, detail } = stateSummary(inspectState(true), vi);
-  const report = await runDoctorChecks(lang);
+  const report = await runDoctorChecks(lang, liveCodexIds2);
   report.fixedSummary = fixable ? (vi ? "\u0110\xE3 d\u1ECDn \u2014 " : "Cleaned \u2014 ") + detail : detail || (vi ? "Kh\xF4ng c\u1EA7n d\u1ECDn d\u1EB9p" : "No cleanup needed");
   return report;
 }
@@ -5113,7 +5141,7 @@ function invalidateMetrics() {
   expiresAt = 0;
   probe = void 0;
 }
-function startMetricsProbe(lang) {
+function startMetricsProbe(lang, refresh = false) {
   const gen = ++probeGeneration;
   probing = true;
   probeLang = lang;
@@ -5124,7 +5152,7 @@ function startMetricsProbe(lang) {
     checkAntigravityLimits(lang),
     fetchBeeAccountInfo(beeCfg),
     readAllAddonsStatus(),
-    probeAllClaudeAccounts()
+    probeAllClaudeAccounts(refresh)
   ]).then((result) => {
     if (gen === probeGeneration && probe) lastMetrics = result;
     return result;
@@ -5136,7 +5164,7 @@ function startMetricsProbe(lang) {
 function metrics(lang, refresh) {
   const stale = Date.now() >= expiresAt || probeLang !== lang;
   if (refresh) {
-    return startMetricsProbe(lang);
+    return startMetricsProbe(lang, refresh);
   }
   if (lastMetrics) {
     if (stale && !probing) {
@@ -5149,6 +5177,10 @@ function metrics(lang, refresh) {
     return startMetricsProbe(lang);
   }
   return probe;
+}
+async function liveCodexIds(lang) {
+  const [accountsProbe] = await metrics(lang, false);
+  return (accountsProbe?.slots || []).filter((slot) => slot.limits?.live).map((slot) => slot.id);
 }
 function findAccountHome(accountId) {
   const store = readCodexAccountsStore();
@@ -5254,7 +5286,7 @@ function finishAuth(result) {
   invalidateMetrics();
   showNotice(result.message);
 }
-function startClaudeLogin(configDir) {
+function startClaudeLogin(configDir, accountId) {
   return new Promise((resolve) => {
     const child = spawn3("claude", ["auth", "login"], {
       shell: process.platform === "win32",
@@ -5264,7 +5296,10 @@ function startClaudeLogin(configDir) {
       env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env
     });
     child.once("error", () => resolve({ ok: false, message: "Could not start Claude login." }));
-    child.once("exit", invalidateMetrics);
+    child.once("exit", () => {
+      clearClaudeAccountCaches(accountId, configDir);
+      invalidateMetrics();
+    });
     child.once("spawn", () => {
       child.unref();
       resolve({ ok: true, message: "Opening Claude login..." });
@@ -5356,10 +5391,10 @@ async function handleAppAction(args) {
     case "getState":
       break;
     case "runDoctor":
-      doctorReport = await runDoctorChecks(lang);
+      doctorReport = await runDoctorChecks(lang, await liveCodexIds(lang));
       break;
     case "fixDoctor":
-      doctorReport = await runDoctorAutoFix(lang);
+      doctorReport = await runDoctorAutoFix(lang, await liveCodexIds(lang));
       if (doctorReport?.fixedSummary) showNotice(doctorReport.fixedSummary);
       break;
     case "checkUpdates":
@@ -5652,7 +5687,7 @@ async function handleAppAction(args) {
         showNotice("Claude account not found.");
         break;
       }
-      const result = await (action === "claudeLogin" ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir));
+      const result = await (action === "claudeLogin" ? startClaudeLogin(account.configDir, account.id) : runClaudeLogout(account.configDir, account.id));
       if (result.ok) invalidateMetrics();
       const snapshot = await buildPanelSnapshot({ sessionId: reqSessionId });
       showNotice(result.message);

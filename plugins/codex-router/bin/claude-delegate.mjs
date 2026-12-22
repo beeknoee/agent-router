@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { healthyAccounts } from './codex-limits.mjs'
 
 const efforts = ['low', 'medium', 'high', 'xhigh', 'max']
 const defaultModels = { easy: 'haiku', medium: 'claude-sonnet-5', hard: 'claude-opus-5' }
@@ -47,9 +48,10 @@ export async function runCliFallback(from, args, prompt, writeOn, reason) {
       provider = 'codex'
     } else {
       const cfg = optionalConfig(dir, 'claude-cli.json')
-      if (['on', 'primary', 'fallback'].includes(cfg?.mode)) {
+      // Claude is on by default: a fresh install has no claude-cli.json yet.
+      if (cfg?.mode !== 'off') {
         provider = 'claude'
-        const target = resolveClaudeTarget(cfg.routing, mode, args.tier)
+        const target = resolveClaudeTarget(cfg?.routing, mode, args.tier)
         argv.push('--model', target.model, '--effort', target.effort)
       }
     }
@@ -113,22 +115,35 @@ export function updateRouterJson(path, initial, update) {
   }
 }
 
-export function readUnlockedClaudeAccounts(dir) {
+export function orderTimestamp(store) {
+  return Number.isFinite(store?.orderUpdatedAt) ? store.orderUpdatedAt : 0
+}
+
+// Accounts keep the user's top-to-bottom drag order (#1 -> #2 -> #3...), which is the priority order.
+export function readClaudeAccountsStore(dir) {
   const store = readJson(join(dir, 'claude-accounts.json'), { accounts: [] })
   if (!Array.isArray(store?.accounts)) throw new Error('Invalid Claude accounts store.')
-  const accounts = new Map([['default', { id: 'default', configDir: '', label: 'Claude #1' }]])
+  const accounts = []
   for (const entry of store.accounts) {
-    if (entry?.id === 'default') {
-      accounts.get('default').locked = entry.locked === true
-    } else if (typeof entry?.id === 'string' && /^[\w-]+$/.test(entry.id) && accounts.size < 10 && !accounts.has(entry.id)) {
-      accounts.set(entry.id, {
-        id: entry.id, locked: entry.locked === true, label: 'Claude #' + (accounts.size + 1),
-        configDir: (typeof entry.configDir === 'string' && entry.configDir.trim()) || join(dir, 'claude-profiles', entry.id),
-      })
-    }
+    const id = entry?.id
+    if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || accounts.some(a => a.id === id)) continue
+    if (id !== 'default' && accounts.filter(a => a.id !== 'default').length >= 9) continue
+    accounts.push({
+      id, locked: entry.locked === true,
+      configDir: id === 'default' ? '' : (typeof entry.configDir === 'string' && entry.configDir.trim()) || join(dir, 'claude-profiles', id),
+    })
   }
-  // Preserve the user's top-to-bottom drag order (#1 -> #2 -> #3...) as priority order.
-  return [...accounts.values()].filter(a => !a.locked)
+  if (!accounts.some(a => a.id === 'default')) accounts.unshift({ id: 'default', locked: false, configDir: '' })
+  accounts.forEach((account, i) => { account.label = 'Claude #' + (i + 1) })
+  return {
+    activeId: accounts.some(a => a.id === store.activeId) ? store.activeId : 'default',
+    orderUpdatedAt: orderTimestamp(store),
+    accounts,
+  }
+}
+
+export function readUnlockedClaudeAccounts(dir) {
+  return readClaudeAccountsStore(dir).accounts.filter(a => !a.locked)
 }
 
 function liveProcess(pid) {
@@ -156,7 +171,7 @@ export function routingSession(session) {
   return session && session !== 'unknown' && /^[\w-]+$/.test(session) ? session : ''
 }
 
-export function smartCandidates(pool, store, session, now) {
+export function smartCandidates(pool, store, session, now, orderUpdatedAt = 0) {
   const recent = Object.entries(store.sessions)
     .filter(([key, pin]) => key !== session && pin.updatedAt > now - 30 * 60 * 1000)
   const candidates = pool.map(acc => ({
@@ -164,7 +179,10 @@ export function smartCandidates(pool, store, session, now) {
     inFlightCount: store.inFlight.filter(entry => entry.accountId === acc.id).length,
     recentPins: recent.filter(([, pin]) => pin.accountId === acc.id).length,
   }))
-  const pinned = session && pool.find(acc => acc.id === store.sessions[session]?.accountId)
+  // Dragging accounts into a new order overrides the pins made before it.
+  const pin = session ? store.sessions[session] : undefined
+  const outdated = orderUpdatedAt > 0 && pin?.updatedAt < orderUpdatedAt
+  const pinned = pin && !outdated ? pool.find(acc => acc.id === pin.accountId) : undefined
   // Older reservations without a session also count as another session's work.
   const conflict = pinned && store.inFlight.some(entry =>
     entry.accountId === pinned.id && (!entry.session || entry.session !== session))
@@ -173,10 +191,11 @@ export function smartCandidates(pool, store, session, now) {
 }
 
 function selectAccount(dir, store, smart, session, attempted, now) {
-  const accounts = readUnlockedClaudeAccounts(dir)
-  const pool = accounts.filter(a => !attempted.has(a.id) && !Object.hasOwn(store.cooldowns, a.id))
-  if (!smart) return pool[0]
-  const { candidates, pinned } = smartCandidates(pool, store, session, now)
+  const { activeId, orderUpdatedAt, accounts } = readClaudeAccountsStore(dir)
+  const pool = healthyAccounts(
+    accounts.filter(a => !a.locked && !attempted.has(a.id) && !Object.hasOwn(store.cooldowns, a.id)), 'claude', now)
+  if (!smart) return pool.find(a => a.id === activeId) ?? pool[0]
+  const { candidates, pinned } = smartCandidates(pool, store, session, now, orderUpdatedAt)
   if (pinned) return pinned
   // Stable sort retains top-to-bottom drag order among equally idle accounts.
   candidates.sort((a, b) => a.inFlightCount - b.inFlightCount)

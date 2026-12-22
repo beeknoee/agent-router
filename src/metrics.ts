@@ -477,7 +477,8 @@ export async function probeAllCodexAccounts(pluginBinDir: string, includeStatus 
         checkCodexLimits(pluginBinDir, home),
       ])
       let healthError = probeAccountHealth(`codex:${prof.id}`, limits.authError, limits.live)
-      if (!healthError && account.subscriptionUntil && Date.parse(account.subscriptionUntil) <= Date.now()) {
+      // The local token's date goes stale after auto-renewal; a live response proves the plan is active.
+      if (!healthError && !limits.live && account.subscriptionUntil && Date.parse(account.subscriptionUntil) <= Date.now()) {
         healthError = { kind: 'expired', message: 'Subscription expired', at: Date.now() }
       }
       return {

@@ -14,12 +14,14 @@ import { pathToFileURL } from 'node:url'
 function accountFailure(text) {
   if (/token[_ ]?expired|refresh_token|invalid_grant|revoked/i.test(text))
     return { kind: 'auth', message: 'Session expired or revoked. Sign in again.' }
-  if (/401|unauthorized|unauthenticated|not (logged|signed) in|login required|signed out|account_deactivated/i.test(text))
+  if (/\b401\b|unauthorized|unauthenticated|not (logged|signed) in|login required|signed out|account_deactivated/i.test(text))
     return { kind: 'auth', message: 'Account authorization failed. Sign in again.' }
-  if (/subscription|plan expired|billing|payment required|402/i.test(text))
-    return { kind: 'expired', message: 'Check the account subscription or billing status.' }
-  if (/429|rate[_ ]?limit|usage[_ ]?limit|quota|insufficient_quota|out of credits/i.test(text))
+  // Quota errors often mention the plan or billing page, so check them first. The plural
+  // "rate limits" names the read endpoint and appears in ordinary fetch errors.
+  if (/\b429\b|rate[_ ]?limit(?!s)|usage[_ ]?limit|insufficient_quota|out of credits|\bquota(?:_exceeded)?\b/i.test(text))
     return { kind: 'quota', message: 'Rate or usage limit reached.' }
+  if (/subscription|plan expired|payment required|\b402\b/i.test(text))
+    return { kind: 'expired', message: 'Check the account subscription or billing status.' }
   return { kind: 'error', message: 'CLI request failed.' }
 }
 

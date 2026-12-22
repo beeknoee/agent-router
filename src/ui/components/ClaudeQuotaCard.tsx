@@ -70,7 +70,8 @@ export function ClaudeQuotaCard({
     status === 'login' ? t.accountNotSignedIn : (plan && t.planLabel + plan),
   ].filter(Boolean).join('\n')
   const expires = fmtSubDateTime(account?.subscriptionUntil)
-  const severity = expires ? subExpirySeverity(account?.subscriptionUntil) : null
+  // Estimated renewals recur monthly, so they are never an expiry warning.
+  const severity = (expires && !account?.subscriptionEstimated) ? subExpirySeverity(account?.subscriptionUntil) : null
   const health = accountHealthDisplay(slot.healthError, t)
   const compact = minimalMode || isCompact
   const logoTip = [

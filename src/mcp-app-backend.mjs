@@ -7,7 +7,7 @@ import { checkAllUpdates, updateCliTool } from './updates.ts'
 import { runDoctorAutoFix, runDoctorChecks } from './doctor.ts'
 import { HOST_STRINGS, WEBVIEW_STRINGS, isSupportedLang } from './i18n.ts'
 import {
-  addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
+  addClaudeAccount, clearClaudeAccountCaches, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
   readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
   setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, toggleClaudeAccountLock, toPublicClaudeState,
 } from './claude-cli.ts'
@@ -115,7 +115,7 @@ function invalidateMetrics() {
   expiresAt = 0
   probe = undefined
 }
-function startMetricsProbe(lang) {
+function startMetricsProbe(lang, refresh = false) {
   const gen = ++probeGeneration
   probing = true
   probeLang = lang
@@ -126,7 +126,7 @@ function startMetricsProbe(lang) {
     checkAntigravityLimits(lang),
     fetchBeeAccountInfo(beeCfg),
     readAllAddonsStatus(),
-    probeAllClaudeAccounts(),
+    probeAllClaudeAccounts(refresh),
   ]).then((result) => {
     if (gen === probeGeneration && probe) lastMetrics = result
     return result
@@ -138,7 +138,7 @@ function startMetricsProbe(lang) {
 function metrics(lang, refresh) {
   const stale = Date.now() >= expiresAt || probeLang !== lang
   if (refresh) {
-    return startMetricsProbe(lang)
+    return startMetricsProbe(lang, refresh)
   }
   if (lastMetrics) {
     if (stale && !probing) {
@@ -150,6 +150,11 @@ function metrics(lang, refresh) {
     return startMetricsProbe(lang)
   }
   return probe
+}
+
+async function liveCodexIds(lang) {
+  const [accountsProbe] = await metrics(lang, false)
+  return (accountsProbe?.slots || []).filter(slot => slot.limits?.live).map(slot => slot.id)
 }
 
 function findAccountHome(accountId) {
@@ -239,14 +244,17 @@ function finishAuth(result) {
 }
 
 // The shared launcher only reports spawn. Desktop also needs the login exit event.
-function startClaudeLogin(configDir) {
+function startClaudeLogin(configDir, accountId) {
   return new Promise(resolve => {
     const child = spawn('claude', ['auth', 'login'], {
       shell: process.platform === 'win32', detached: true, stdio: 'ignore', windowsHide: true,
       env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env,
     })
     child.once('error', () => resolve({ ok: false, message: 'Could not start Claude login.' }))
-    child.once('exit', invalidateMetrics)
+    child.once('exit', () => {
+      clearClaudeAccountCaches(accountId, configDir)
+      invalidateMetrics()
+    })
     child.once('spawn', () => {
       child.unref()
       resolve({ ok: true, message: 'Opening Claude login...' })
@@ -342,10 +350,10 @@ export async function handleAppAction(args) {
     case 'getState':
       break
     case 'runDoctor':
-      doctorReport = await runDoctorChecks(lang)
+      doctorReport = await runDoctorChecks(lang, await liveCodexIds(lang))
       break
     case 'fixDoctor':
-      doctorReport = await runDoctorAutoFix(lang)
+      doctorReport = await runDoctorAutoFix(lang, await liveCodexIds(lang))
       if (doctorReport?.fixedSummary) showNotice(doctorReport.fixedSummary)
       break
     case 'checkUpdates':
@@ -640,7 +648,7 @@ export async function handleAppAction(args) {
         showNotice('Claude account not found.')
         break
       }
-      const result = await (action === 'claudeLogin' ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir))
+      const result = await (action === 'claudeLogin' ? startClaudeLogin(account.configDir, account.id) : runClaudeLogout(account.configDir, account.id))
       if (result.ok) invalidateMetrics()
       const snapshot = await buildPanelSnapshot({ sessionId: reqSessionId })
       showNotice(result.message)

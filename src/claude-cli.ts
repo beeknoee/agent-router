@@ -33,7 +33,7 @@ type Probe = {
 }
 export type ClaudeAccountEntry = { id: string; label: string; configDir: string; locked?: boolean; lastEmail?: string }
 export type ClaudeAccountSlot = ClaudeAccountEntry & Probe & { isDefault: boolean; isActive: boolean; locked: boolean }
-type AccountsStore = { activeId: string; accounts: ClaudeAccountEntry[] }
+type AccountsStore = { activeId: string; accounts: ClaudeAccountEntry[]; orderUpdatedAt?: number }
 type AccountProbes = { activeId: string; slots: ClaudeAccountSlot[] }
 export type ClaudeCliPublicState = ClaudeCliConfig & Probe & {
   accounts?: ClaudeAccountSlot[]
@@ -331,7 +331,9 @@ export function readClaudeAccountsStore(): AccountsStore {
   accounts.splice(defaultIndex ?? 0, 0, defaultAccount)
   numberClaudeAccounts(accounts)
   const activeId = accounts.find(a => a.id === parsed.activeId)?.id ?? 'default'
-  return { activeId, accounts }
+  // Keep the reorder stamp across later writes of this store.
+  const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : undefined
+  return { activeId, accounts, ...(orderUpdatedAt ? { orderUpdatedAt } : {}) }
 }
 
 function editAccounts<T extends { ok: boolean }>(edit: (store: AccountsStore) => T): T & { store: AccountsStore } {
@@ -363,6 +365,7 @@ export function reorderClaudeAccounts(order: string[]): { ok: boolean; store: Ac
   return editAccounts(store => {
     store.accounts = accountsInOrder(store.accounts, order)
     numberClaudeAccounts(store.accounts)
+    store.orderUpdatedAt = Date.now()
     return { ok: true }
   })
 }
@@ -432,6 +435,26 @@ export function pinClaudeSessionAccount(sessionId: string, accountId: string): v
   })
 }
 
+/** Drops cached limits, health and cooldown that belong to the previous sign-in. */
+export function clearClaudeAccountCaches(accountId: string, configDir?: string): void {
+  const cache = readLimitsCache()
+  const cacheKey = configDir || 'default'
+  if (Object.hasOwn(cache, cacheKey)) {
+    delete cache[cacheKey]
+    writeLimitsCache(cache)
+  }
+  clearAccountHealthEntry(`claude:${accountId}`)
+  try {
+    if (!Object.hasOwn(readSessions().cooldowns ?? {}, accountId)) return
+    withLock(SESSION_PATH, () => {
+      const store = readSessions()
+      if (!store.cooldowns) return
+      delete store.cooldowns[accountId]
+      writeJson(SESSION_PATH, store)
+    })
+  } catch { /* A stale cooldown expires on its own; never fail login or logout over it. */ }
+}
+
 function profileEnv(configDir?: string) {
   return configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env
 }
@@ -442,7 +465,7 @@ function usageWindow(window: { utilization?: unknown; resets_at?: unknown } | nu
   if (Number.isFinite(resetsAt)) return { used: window.utilization, resetsAt, mins }
 }
 
-type LimitsCacheEntry = { limits?: ClaudeCliLimits; healthError?: AccountHealthError; nextFetchAfter: number }
+type LimitsCacheEntry = { limits?: ClaudeCliLimits; healthError?: AccountHealthError; nextFetchAfter: number; rateLimited?: boolean }
 
 function normalizeLimits(limits: ClaudeCliLimits | undefined, now: number): ClaudeCliLimits | undefined {
   if (!limits) return undefined
@@ -464,13 +487,18 @@ function writeLimitsCache(cache: Record<string, LimitsCacheEntry>): void {
   try { writeJson(LIMITS_CACHE_PATH, cache) } catch {}
 }
 
-async function fetchClaudeLimits(configDir?: string, accountId = 'default'): Promise<{ limits?: ClaudeCliLimits; healthError?: AccountHealthError }> {
+// Re-read before writing: accounts are probed in parallel and share this file.
+function saveLimitsEntry(key: string, entry: LimitsCacheEntry): void {
+  writeLimitsCache({ ...readLimitsCache(), [key]: entry })
+}
+
+async function fetchClaudeLimits(configDir?: string, accountId = 'default', force = false): Promise<{ limits?: ClaudeCliLimits; healthError?: AccountHealthError }> {
   const cacheKey = configDir || 'default'
-  const cache = readLimitsCache()
-  const cached = cache[cacheKey]
+  const cached = readLimitsCache()[cacheKey]
   const now = Date.now()
   const cachedLimits = normalizeLimits(cached?.limits, now)
-  if (cached && now < cached.nextFetchAfter) {
+  // A manual refresh skips the normal TTL, but never an active 429 backoff.
+  if (cached && now < cached.nextFetchAfter && (!force || cached.rateLimited)) {
     return { limits: cachedLimits, healthError: cached.healthError }
   }
   try {
@@ -479,9 +507,15 @@ async function fetchClaudeLimits(configDir?: string, accountId = 'default'): Pro
     const token = oauth?.accessToken
     if (typeof token !== 'string' || !token) return { limits: cachedLimits }
     if (typeof oauth?.expiresAt === 'number' && Number.isFinite(oauth.expiresAt) && oauth.expiresAt <= now) {
+      const hasValidRefresh = typeof oauth?.refreshToken === 'string' && oauth.refreshToken.length > 0
+        && !(typeof oauth?.refreshTokenExpiresAt === 'number' && Number.isFinite(oauth.refreshTokenExpiresAt) && oauth.refreshTokenExpiresAt <= now)
+      if (hasValidRefresh) {
+        // Access token is just awaiting auto-refresh on the next Claude CLI run; session is still valid.
+        return { limits: cachedLimits }
+      }
       const healthError: AccountHealthError = {
         kind: 'auth',
-        message: 'OAuth token expired. Sign in again or run Claude CLI once.',
+        message: 'Claude session expired. Sign in again.',
         at: now,
       }
       return { limits: cachedLimits, healthError }
@@ -498,14 +532,9 @@ async function fetchClaudeLimits(configDir?: string, accountId = 'default'): Pro
     if (res.status === 429) {
       const retrySec = Number(res.headers.get('retry-after'))
       const waitMs = Number.isFinite(retrySec) && retrySec > 0 ? Math.max(retrySec * 1000, 30 * 60 * 1000) : 30 * 60 * 1000
-      const healthError: AccountHealthError = {
-        kind: 'quota',
-        message: 'Usage API rate limited (429). Retrying later.',
-        at: now,
-      }
-      cache[cacheKey] = { limits: cachedLimits, healthError, nextFetchAfter: now + waitMs }
-      writeLimitsCache(cache)
-      return { limits: cachedLimits, healthError }
+      // Only the usage endpoint is throttled; the CLI itself still works, so this is not a health error.
+      saveLimitsEntry(cacheKey, { limits: cachedLimits, rateLimited: true, nextFetchAfter: now + waitMs })
+      return { limits: cachedLimits }
     }
     if (res.status === 401 || res.status === 403) {
       const healthError: AccountHealthError = {
@@ -513,13 +542,11 @@ async function fetchClaudeLimits(configDir?: string, accountId = 'default'): Pro
         message: `Claude OAuth rejected (${res.status}). Sign in again.`,
         at: now,
       }
-      cache[cacheKey] = { limits: cachedLimits, healthError, nextFetchAfter: now + 5 * 60 * 1000 }
-      writeLimitsCache(cache)
+      saveLimitsEntry(cacheKey, { limits: cachedLimits, healthError, nextFetchAfter: now + 5 * 60 * 1000 })
       return { limits: cachedLimits, healthError }
     }
     if (!res.ok) {
-      cache[cacheKey] = { limits: cachedLimits, nextFetchAfter: now + 5 * 60 * 1000 }
-      writeLimitsCache(cache)
+      saveLimitsEntry(cacheKey, { limits: cachedLimits, nextFetchAfter: now + 5 * 60 * 1000 })
       return { limits: cachedLimits }
     }
     const usage = await res.json()
@@ -527,8 +554,7 @@ async function fetchClaudeLimits(configDir?: string, accountId = 'default'): Pro
     const s = usageWindow(usage?.seven_day, 10080)
     const limits = normalizeLimits((p || s) ? { at: now, p, s } : cachedLimits, now)
     clearAccountHealthEntry(`claude:${accountId}`)
-    cache[cacheKey] = { limits, nextFetchAfter: now + 15 * 60 * 1000 }
-    writeLimitsCache(cache)
+    saveLimitsEntry(cacheKey, { limits, nextFetchAfter: now + 15 * 60 * 1000 })
     return { limits }
   } catch {
     // Usage is optional even when the CLI reports a signed-in account.
@@ -542,7 +568,7 @@ function readClaudeSubscription(configDir?: string): Pick<ClaudeAccountInfo, 'su
     try {
       const { oauthAccount } = JSON.parse(readFileSync(join(dir, '.claude.json'), 'utf8'))
       const trial = parseSubscriptionDate(oauthAccount?.claudeCodeTrialEndsAt)
-      if (trial) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false }
+      if (trial && trial.getTime() > Date.now()) return { subscriptionUntil: trial.toISOString(), subscriptionEstimated: false }
       const renewal = parseSubscriptionDate(oauthAccount?.subscriptionCreatedAt)
       if (!renewal) continue
       const day = renewal.getUTCDate()
@@ -560,7 +586,7 @@ function readClaudeSubscription(configDir?: string): Pick<ClaudeAccountInfo, 'su
   return {}
 }
 
-export function probeClaudeCliStatus(configDir?: string, accountId = 'default'): Promise<Probe> {
+export function probeClaudeCliStatus(configDir?: string, accountId = 'default', force = false): Promise<Probe> {
   return new Promise(resolve => {
     execFile('claude', ['auth', 'status'], {
       shell: process.platform === 'win32', timeout: 6000, windowsHide: true, env: profileEnv(configDir),
@@ -571,8 +597,8 @@ export function probeClaudeCliStatus(configDir?: string, accountId = 'default'):
         if (parsed?.loggedIn === true) {
           const { email, planTier, subscriptionType, authMethod } = parsed
           const [{ limits, healthError }] = await Promise.all([
-            fetchClaudeLimits(configDir, accountId),
-            fetchClaudeRemoteModels(configDir),
+            fetchClaudeLimits(configDir, accountId, force),
+            fetchClaudeRemoteModels(configDir, force),
           ])
           const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) }
           return resolve({ status: 'ok', account, limits, healthError })
@@ -585,11 +611,10 @@ export function probeClaudeCliStatus(configDir?: string, accountId = 'default'):
   })
 }
 
-export async function probeAllClaudeAccounts(): Promise<AccountProbes> {
+export async function probeAllClaudeAccounts(force = false): Promise<AccountProbes> {
   const { activeId, accounts } = readClaudeAccountsStore()
-  const healthMap = readAccountHealthMap()
-  const slots = await Promise.all(accounts.map(async account => {
-    const probed = await probeClaudeCliStatus(account.configDir, account.id)
+  const probes = await Promise.all(accounts.map(async account => {
+    const probed = await probeClaudeCliStatus(account.configDir, account.id, force)
     const email = probed.account?.email?.trim()
     if (email && email !== account.lastEmail) {
       try {
@@ -601,6 +626,11 @@ export async function probeAllClaudeAccounts(): Promise<AccountProbes> {
         })
       } catch {}
     }
+    return { account, probed }
+  }))
+  // Read after the probes, which clear the health entries of recovered accounts.
+  const healthMap = readAccountHealthMap()
+  const slots = probes.map(({ account, probed }) => {
     const rememberedAccount = probed.account?.email
       ? probed.account
       : (account.lastEmail ? { ...(probed.account || {}), email: account.lastEmail } : probed.account)
@@ -609,7 +639,7 @@ export async function probeAllClaudeAccounts(): Promise<AccountProbes> {
       ...account, locked: !!account.locked, isDefault: account.id === 'default', isActive: account.id === activeId,
       ...probed, account: rememberedAccount, healthError,
     }
-  }))
+  })
   return { activeId, slots }
 }
 
@@ -624,22 +654,25 @@ export function toPublicClaudeState(cfg: ClaudeCliConfig, probe?: Probe, account
   }
 }
 
-export function runClaudeLogout(configDir?: string): Promise<{ ok: boolean; message: string }> {
+export function runClaudeLogout(configDir?: string, accountId = 'default'): Promise<{ ok: boolean; message: string }> {
   return new Promise(resolve => {
     execFile('claude', ['auth', 'logout'], {
       shell: process.platform === 'win32', timeout: 10000, windowsHide: true, env: profileEnv(configDir),
-    }, err => resolve(err
-      ? { ok: false, message: 'Claude logout failed.' }
-      : { ok: true, message: 'Signed out of Claude.' }))
+    }, err => {
+      if (err) return resolve({ ok: false, message: 'Claude logout failed.' })
+      clearClaudeAccountCaches(accountId, configDir)
+      resolve({ ok: true, message: 'Signed out of Claude.' })
+    })
   })
 }
 
-export function startClaudeLogin(configDir?: string): Promise<{ ok: boolean; message: string }> {
+export function startClaudeLogin(configDir?: string, onExit?: () => void): Promise<{ ok: boolean; message: string }> {
   return new Promise(resolve => {
     const child = spawn('claude', ['auth', 'login'], {
       shell: process.platform === 'win32', detached: true, stdio: 'ignore', windowsHide: true, env: profileEnv(configDir),
     })
     child.once('error', () => resolve({ ok: false, message: 'Could not start Claude login.' }))
+    if (onExit) child.once('exit', onExit)
     child.once('spawn', () => {
       child.unref()
       resolve({ ok: true, message: 'Opening Claude login...' })

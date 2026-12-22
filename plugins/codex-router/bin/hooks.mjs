@@ -33,12 +33,23 @@ function modelLabel(entry) {
   return ''
 }
 
-function describeActiveRoute(writeOn) {
-  const modeKey = writeOn ? 'write' : 'read'
-  // 1. Priority API
+// Without an entry in the store, the default account exists and is unlocked.
+function hasUnlockedAccount(fileName) {
+  const { accounts } = readJsonQuiet(join(DATA_DIR, fileName))
+  const entries = Array.isArray(accounts) ? accounts.filter(a => typeof a?.id === 'string') : []
+  return !entries.some(a => a.id === 'default') || entries.some(a => a.locked !== true)
+}
+
+// Claude is on by default: a fresh install has no claude-cli.json yet.
+function claudeCliReady() {
+  return readJsonQuiet(join(DATA_DIR, 'claude-cli.json')).mode !== 'off' && hasUnlockedAccount('claude-accounts.json')
+}
+
+function describeApi(modeKey, wantFallback) {
   for (const [name, label] of [['bee', 'Beeknoee API'], ['openai', 'OpenAI API'], ['claude', 'Claude API']]) {
     const cfg = readJsonQuiet(join(DATA_DIR, name + '-api.json'))
-    if (cfg.mode !== 'priority' && !(name === 'bee' && cfg.mode === 'primary')) continue
+    const priority = cfg.mode === 'priority' || (name === 'bee' && cfg.mode === 'primary')
+    if (wantFallback ? cfg.mode !== 'fallback' : !priority) continue
     if (typeof cfg.apiKey !== 'string' || !cfg.apiKey.trim()) continue
     const selected = name === 'bee' ? cfg.activeModel : cfg.selectedModel
     const tiers = cfg.routing?.[modeKey] || {}
@@ -47,20 +58,32 @@ function describeActiveRoute(writeOn) {
     if (!hard && !med) continue
     return med && med !== hard ? `${label} (hard: ${hard}, medium: ${med})` : `${label} (${hard || med})`
   }
+  return ''
+}
+
+function describeActiveRoute(writeOn, offState) {
+  const modeKey = writeOn ? 'write' : 'read'
+  // 1. Priority API
+  const priorityApi = describeApi(modeKey, false)
+  if (priorityApi) return priorityApi
   // 2. CLI provider based on top-to-bottom drag order (cardOrder)
   const prefs = readJsonQuiet(join(DATA_DIR, 'ui-prefs.json'))
   const order = Array.isArray(prefs.cardOrder) ? prefs.cardOrder : []
   const claudeCfg = readJsonQuiet(join(DATA_DIR, 'claude-cli.json'))
-  const claudeOn = ['on', 'primary', 'fallback'].includes(claudeCfg.mode)
+  // The automatic quota pause applies to Codex only.
+  const codexReady = offState !== 'auto' && hasUnlockedAccount('accounts.json')
   const ci = order.indexOf('codex')
   const li = order.indexOf('claude')
-  const preferClaude = claudeOn && li >= 0 && (ci < 0 || li < ci)
-  if (preferClaude) {
+  const claudeFirst = li >= 0 && (ci < 0 || li < ci)
+  if (claudeCliReady() && (claudeFirst || !codexReady)) {
     const tiers = claudeCfg.routing?.[modeKey] || {}
     const hard = modelLabel(tiers.hard) || 'claude-opus-5-6'
     const med = modelLabel(tiers.medium) || 'claude-sonnet-5-6'
     return med !== hard ? `Claude CLI (hard: ${hard}, medium: ${med})` : `Claude CLI (${hard})`
   }
+  // 3. Fallback API when no CLI can take the task
+  const fallbackApi = codexReady ? '' : describeApi(modeKey, true)
+  if (fallbackApi) return fallbackApi
   const cfg = readJsonQuiet(join(DATA_DIR, 'config.json'))
   const tiers = cfg.routing?.[modeKey] || {}
   const hard = modelLabel(tiers.hard) || cfg.hard_model || 'gpt-6.3-astra'
@@ -68,8 +91,8 @@ function describeActiveRoute(writeOn) {
   return med !== hard ? `Codex CLI (hard: ${hard}, medium: ${med})` : `Codex CLI (${hard})`
 }
 
-function buildPreInvocationNote(priorityOn, writeOn) {
-  const route = describeActiveRoute(writeOn)
+function buildPreInvocationNote(priorityOn, writeOn, offState) {
+  const route = describeActiveRoute(writeOn, offState)
   const routeHint = `codex_delegate currently routes to ${route} — ALWAYS call codex_delegate whenever delegating to Codex, Claude (Opus/Sonnet/Haiku), or configured APIs.`
   if (priorityOn && writeOn) {
     return `Agent Router Priority AND WRITE MODE are both ON for this conversation (${routeHint}). The user explicitly wants to delegate token-heavy work to save Antigravity quota. Act as Tech Lead / Reviewer and proactively call codex_delegate FIRST for any well-defined, safe, token-heavy work: multi-file reading/analysis, feature implementation, creating/editing code files, refactoring, and writing tests (use tier=hard for coding/complex tasks, medium for focused edits/analysis). Keep only quick 1-2 line fixes, security-sensitive tasks, irreversible actions, and final git diff + build/test verification for yourself.`
@@ -328,7 +351,7 @@ function handlePreInvocation(input) {
   const priorityOn = readPriorityOn(conversationId)
   const writeOn = readWriteOn(conversationId)
   const offState = readOffState()
-  const routerActive = offState === 'enabled' || hasActiveApi(offState, writeOn)
+  const routerActive = offState === 'enabled' || hasActiveApi(offState, writeOn) || (offState === 'auto' && claudeCliReady())
   // Only promote active session & inject once per user turn (invocationNum === 0 = user just sent a message).
   const isFirstOfTurn = invocationNum === 0
   recordActiveSession(input, isFirstOfTurn)
@@ -346,7 +369,7 @@ function handlePreInvocation(input) {
   })
 
   if (shouldInject) {
-    const note = buildPreInvocationNote(priorityOn, writeOn)
+    const note = buildPreInvocationNote(priorityOn, writeOn, offState)
     logActivity('hook', 'pre_invocation', {
       session: shortId(conversationId),
       priorityOn,

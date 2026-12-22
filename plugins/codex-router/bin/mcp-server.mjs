@@ -22,6 +22,7 @@ const CONFIG_PATH = join(DATA_DIR, 'config.json')
 const API_ACCOUNTS = { bee: 'Beeknoee API', openai: 'OpenAI API', claude: 'Claude API' }
 const CLAUDE_CLI_PATH = join(DATA_DIR, 'claude-cli.json')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
+const GUARD_PATH = join(DATA_DIR, 'codex-guard.txt')
 const RUNNING_PATH = join(DATA_DIR, 'running.json')
 const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
 
@@ -124,6 +125,10 @@ function readOffState() {
   }
 }
 
+function readGuardOff() {
+  try { return readFileSync(GUARD_PATH, 'utf8').trim() === 'off' } catch { return false }
+}
+
 function configuredApis(mode, tier) {
   const apis = []
   for (const [name, account] of Object.entries(API_ACCOUNTS)) {
@@ -172,10 +177,11 @@ function selectCliProvider(cfg, session, succeeded) {
     const limits = readJsonSafe(join(DATA_DIR, 'claude-limits-cache.json'))
     let claudeUnlocked = []
     try { claudeUnlocked = readUnlockedClaudeAccounts(DATA_DIR) } catch {}
+    const reserve = readGuardOff() ? 0 : Number(cfg.reserve_percent ?? 30)
     const claudeHealthy = healthyAccounts(claudeUnlocked, 'claude', now)
     const claudeAvailable = claudeHealthy.some(account => {
       const cached = limits?.[account.configDir || 'default']?.limits
-      return !Object.hasOwn(claudeState.cooldowns, account.id) && aboveClaudeReserve(cached, Number(cfg.reserve_percent ?? 30), now)
+      return !Object.hasOwn(claudeState.cooldowns, account.id) && aboveClaudeReserve(cached, reserve, now)
     })
 
     const rawCodex = readJsonSafe(join(DATA_DIR, 'accounts.json'))?.accounts
@@ -440,7 +446,8 @@ export function* providerRoutes(apis, off, cfg, claudeCfg, session) {
     return idx >= 0 ? idx : 999
   }
   const fallbacks = apis.filter(api => !api.priority).sort((a, b) => cardRank(a.name) - cardRank(b.name))
-  const claudeEnabled = ['on', 'primary', 'fallback'].includes(claudeCfg.mode)
+  // Claude is on by default: a fresh install has no claude-cli.json yet.
+  const claudeEnabled = claudeCfg.mode !== 'off'
   if (off === 'enabled' || (off === 'auto' && !fallbacks.length)) {
     const primary = claudeEnabled ? selectCliProvider(cfg, session) : 'codex'
     yield { provider: primary }
@@ -458,10 +465,16 @@ export async function runRoutes(routes, startMs, attempt) {
   for (const route of routes) {
     if (res && Date.now() - startMs >= 120_000) break
     failoverChain.push(route.provider)
+    const previous = res
     try {
       res = await attempt(route)
     } catch (error) {
       res = { code: 1, stdout: '', stderr: error.message }
+    }
+    // A CLI that never ran must not hide the earlier reply, such as the Codex pause notice.
+    if (previous && !route.api && res.code === UNAVAILABLE && !res.cancelled) {
+      res = previous
+      continue
     }
     if (res.cancelled || res.code === 130 || res.code === 143) break
     if (route.api) {
