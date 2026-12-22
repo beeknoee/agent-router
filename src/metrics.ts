@@ -414,12 +414,18 @@ export async function checkCodexLimits(pluginBinDir: string, codexHome?: string)
     const o = JSON.parse(r.stdout.trim() || '{}')
     if (o?.at || isHealthError(o?.authError) || o?.live === true) {
       const rc = o.resetCredits && typeof o.resetCredits === 'object' && typeof o.resetCredits.availableCount === 'number'
-        ? {
-            availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
-            ...(typeof o.resetCredits.nextExpiresAt === 'number' && o.resetCredits.nextExpiresAt > 0
-              ? { nextExpiresAt: o.resetCredits.nextExpiresAt }
-              : {}),
-          }
+        ? (() => {
+            const list = Array.isArray(o.resetCredits.expiresAtList)
+              ? o.resetCredits.expiresAtList.filter((v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)
+              : []
+            return {
+              availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
+              ...(typeof o.resetCredits.nextExpiresAt === 'number' && o.resetCredits.nextExpiresAt > 0
+                ? { nextExpiresAt: o.resetCredits.nextExpiresAt }
+                : {}),
+              ...(list.length ? { expiresAtList: list } : {}),
+            }
+          })()
         : undefined
       return {
         at: Number(o.at) || 0,

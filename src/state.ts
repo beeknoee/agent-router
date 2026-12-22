@@ -17,6 +17,7 @@ export interface CodexWin {
 export interface CodexResetCredits {
   availableCount: number
   nextExpiresAt?: number
+  expiresAtList?: number[]
 }
 
 export interface CodexLimits {

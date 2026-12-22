@@ -16,6 +16,13 @@ export function hhmm(ms: number): string {
   return `${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
+export function fmtDateTimeMs(ms?: number): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return ''
+  const d = new Date(ms)
+  const year = String(d.getFullYear()).padStart(4, '0')
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${year} ${hhmm(ms)}`
+}
+
 export function fmtSubDateTime(iso?: string): string {
   const d = parseSubscriptionDate(iso)
   if (!d) return ''

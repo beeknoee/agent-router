@@ -18,7 +18,7 @@ function accountFailure(text) {
     return { kind: 'auth', message: 'Account authorization failed. Sign in again.' }
   if (/subscription|plan expired|billing|payment required|402/i.test(text))
     return { kind: 'expired', message: 'Check the account subscription or billing status.' }
-  if (/429|rate[_ ]?limit|usage[_ ]?limit|quota|insufficient_quota/i.test(text))
+  if (/429|rate[_ ]?limit|usage[_ ]?limit|quota|insufficient_quota|out of credits/i.test(text))
     return { kind: 'quota', message: 'Rate or usage limit reached.' }
   return { kind: 'error', message: 'CLI request failed.' }
 }
@@ -175,18 +175,20 @@ function queryAppServerLimits(timeoutMs = 8000) {
           const rc = res.rateLimitResetCredits
           let resetCredits
           if (rc && typeof rc === 'object' && typeof rc.availableCount === 'number') {
-            let nextExpiresAt = 0
+            const expiresAtList = []
             if (Array.isArray(rc.credits)) {
               for (const c of rc.credits) {
                 if (c && typeof c.expiresAt === 'number' && c.expiresAt > 0) {
-                  const ms = c.expiresAt * 1000
-                  if (!nextExpiresAt || ms < nextExpiresAt) nextExpiresAt = ms
+                  expiresAtList.push(c.expiresAt * 1000)
                 }
               }
             }
+            expiresAtList.sort((a, b) => a - b)
+            const nextExpiresAt = expiresAtList[0] || 0
             resetCredits = {
               availableCount: Math.max(0, Math.floor(rc.availableCount)),
               ...(nextExpiresAt ? { nextExpiresAt } : {}),
+              ...(expiresAtList.length ? { expiresAtList } : {}),
             }
           }
 

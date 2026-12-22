@@ -24,7 +24,7 @@ const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
 const RUNNING_PATH = join(DATA_DIR, 'running.json')
 const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
 
-const accountError = /\b(?:429|401)\b|rate[ _-]?limit|too many requests|usage[ _-]?limit|limit reached|(?:hit|reached) your (?:\w+ )*limit|quota|overloaded|capacity|credit balance|unauthorized|invalid[ _-]api[ _-]key|authentication|token expired|login required|not logged in/i
+const accountError = /\b(?:429|401)\b|rate[ _-]?limit|too many requests|usage[ _-]?limit|limit reached|(?:hit|reached) your (?:\w+ )*limit|quota|overloaded|capacity|credit balance|out of credits|unauthorized|invalid[ _-]api[ _-]key|authentication|token expired|login required|not logged in/i
 const transientError = /\b(?:500|502|503|504)\b|bad gateway|service unavailable|gateway timeout|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up/i
 const cancelled = /SIGTERM|SIGINT|\bcancell?ed\b|\buser (?:abort|interrupt)|\b(?:aborted|interrupted) by (?:the )?user\b|turn_aborted|AbortError/i
 const badArgument = /(?:invalid|unexpected|unknown|unrecognized|missing|required|unsupported)(?: or incomplete)? (?:cli )?(?:arg|option|flag|value|command|subcommand)|^usage:\s*(?:codex|claude)\b|shell metacharacter|ERR_PARSE_ARGS|--[\w-]+ must be/im

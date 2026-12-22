@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.10.2",
+  version: "0.10.3",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -3409,10 +3409,14 @@ async function checkCodexLimits(pluginBinDir, codexHome) {
   try {
     const o = JSON.parse(r.stdout.trim() || "{}");
     if (o?.at || isHealthError(o?.authError) || o?.live === true) {
-      const rc = o.resetCredits && typeof o.resetCredits === "object" && typeof o.resetCredits.availableCount === "number" ? {
-        availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
-        ...typeof o.resetCredits.nextExpiresAt === "number" && o.resetCredits.nextExpiresAt > 0 ? { nextExpiresAt: o.resetCredits.nextExpiresAt } : {}
-      } : void 0;
+      const rc = o.resetCredits && typeof o.resetCredits === "object" && typeof o.resetCredits.availableCount === "number" ? (() => {
+        const list = Array.isArray(o.resetCredits.expiresAtList) ? o.resetCredits.expiresAtList.filter((v) => typeof v === "number" && Number.isFinite(v) && v > 0) : [];
+        return {
+          availableCount: Math.max(0, Math.floor(o.resetCredits.availableCount)),
+          ...typeof o.resetCredits.nextExpiresAt === "number" && o.resetCredits.nextExpiresAt > 0 ? { nextExpiresAt: o.resetCredits.nextExpiresAt } : {},
+          ...list.length ? { expiresAtList: list } : {}
+        };
+      })() : void 0;
       return {
         at: Number(o.at) || 0,
         plan: String(o.plan || ""),
@@ -3721,6 +3725,8 @@ var DEFAULT_CLAUDE_ROUTING = {
 var CLAUDE_CLI_PATH = join6(DATA_DIR, "claude-cli.json");
 var CLAUDE_ACCOUNTS_PATH = join6(DATA_DIR, "claude-accounts.json");
 var LIMITS_CACHE_PATH = join6(DATA_DIR, "claude-limits-cache.json");
+var MODELS_CACHE_PATH = join6(DATA_DIR, "claude-models-cache.json");
+var REMOTE_MODELS_TTL_MS = 6 * 60 * 60 * 1e3;
 var SESSION_PATH = join6(DATA_DIR, "claude-session-accounts.json");
 var PROVIDERS_PATH = join6(DATA_DIR, "session-providers.json");
 var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
@@ -3781,6 +3787,54 @@ function saveClaudeModelRouting(routing) {
 function resetClaudeModelRouting() {
   return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING);
 }
+function readRemoteModelsCache() {
+  try {
+    const parsed = JSON.parse(readFileSync6(MODELS_CACHE_PATH, "utf8"));
+    const models = Array.isArray(parsed?.models) ? parsed.models.filter((id) => typeof id === "string" && id.startsWith("claude-") && !id.includes("/")) : [];
+    const fetchedAt = typeof parsed?.fetchedAt === "number" && Number.isFinite(parsed.fetchedAt) ? parsed.fetchedAt : 0;
+    return { fetchedAt, models };
+  } catch {
+    return { fetchedAt: 0, models: [] };
+  }
+}
+async function fetchClaudeRemoteModels(configDir, force = false) {
+  const cached = readRemoteModelsCache();
+  const now = Date.now();
+  if (!force && cached.models.length > 0 && now - cached.fetchedAt < REMOTE_MODELS_TTL_MS) {
+    return cached.models;
+  }
+  try {
+    const credentials = JSON.parse(readFileSync6(join6(configDir || join6(homedir5(), ".claude"), ".credentials.json"), "utf8"));
+    const oauth = credentials?.claudeAiOauth;
+    const token = oauth?.accessToken;
+    if (typeof token !== "string" || !token) return cached.models;
+    if (typeof oauth?.expiresAt === "number" && Number.isFinite(oauth.expiresAt) && oauth.expiresAt <= now) {
+      return cached.models;
+    }
+    const res = await fetch("https://api.anthropic.com/v1/models?limit=50", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "anthropic-beta": "oauth-2025-04-20",
+        "anthropic-version": "2023-06-01",
+        Accept: "application/json"
+      },
+      signal: AbortSignal.timeout(5e3),
+      redirect: "error"
+    });
+    if (!res.ok) return cached.models;
+    const body = await res.json();
+    const models = (Array.isArray(body?.data) ? body.data : []).map((m) => typeof m?.id === "string" ? m.id.trim() : "").filter((id) => id.startsWith("claude-") && !id.includes("/"));
+    if (models.length > 0) {
+      try {
+        writeJson(MODELS_CACHE_PATH, { fetchedAt: now, models });
+      } catch {
+      }
+      return models;
+    }
+  } catch {
+  }
+  return cached.models;
+}
 var claudeCatalog = cacheModelCatalog((configDir) => {
   const models = /* @__PURE__ */ new Set();
   const dirs = [...new Set([configDir, join6(homedir5(), ".claude")].filter((d) => Boolean(d)))];
@@ -3805,7 +3859,7 @@ var claudeCatalog = cacheModelCatalog((configDir) => {
         } catch {
         }
       }
-      parsed.sort((a, b) => Number(b.isCc) - Number(a.isCc) || b.fetchedAt - a.fetchedAt);
+      parsed.sort((a, b) => b.fetchedAt - a.fetchedAt || Number(b.isCc) - Number(a.isCc));
       if (parsed.length > 0) {
         for (const id of parsed[0].ids) models.add(id);
         break;
@@ -3826,7 +3880,8 @@ var claudeCatalog = cacheModelCatalog((configDir) => {
   return models;
 });
 function readClaudeModelCatalog(configDir, routing = readClaudeCliConfig().routing) {
-  const models = new Set(claudeCatalog(configDir));
+  const models = new Set(readRemoteModelsCache().models);
+  for (const id of claudeCatalog(configDir)) models.add(id);
   for (const tiers of Object.values(routing)) {
     for (const { model } of Object.values(tiers)) {
       if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model);
@@ -4132,7 +4187,10 @@ function probeClaudeCliStatus(configDir, accountId = "default") {
         const parsed = JSON.parse(stdout);
         if (parsed?.loggedIn === true) {
           const { email, planTier, subscriptionType, authMethod } = parsed;
-          const { limits, healthError } = await fetchClaudeLimits(configDir, accountId);
+          const [{ limits, healthError }] = await Promise.all([
+            fetchClaudeLimits(configDir, accountId),
+            fetchClaudeRemoteModels(configDir)
+          ]);
           const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) };
           return resolve({ status: "ok", account, limits, healthError });
         }

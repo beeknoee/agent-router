@@ -58,6 +58,8 @@ export const DEFAULT_CLAUDE_ROUTING: ClaudeModelRouting = {
 export const CLAUDE_CLI_PATH = join(DATA_DIR, 'claude-cli.json')
 export const CLAUDE_ACCOUNTS_PATH = join(DATA_DIR, 'claude-accounts.json')
 const LIMITS_CACHE_PATH = join(DATA_DIR, 'claude-limits-cache.json')
+const MODELS_CACHE_PATH = join(DATA_DIR, 'claude-models-cache.json')
+const REMOTE_MODELS_TTL_MS = 6 * 60 * 60 * 1000
 const SESSION_PATH = join(DATA_DIR, 'claude-session-accounts.json')
 const PROVIDERS_PATH = join(DATA_DIR, 'session-providers.json')
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000
@@ -126,6 +128,60 @@ export function resetClaudeModelRouting(): ClaudeCliConfig {
   return saveClaudeModelRouting(DEFAULT_CLAUDE_ROUTING)
 }
 
+type ModelsCache = { fetchedAt: number; models: string[] }
+
+function readRemoteModelsCache(): ModelsCache {
+  try {
+    const parsed = JSON.parse(readFileSync(MODELS_CACHE_PATH, 'utf8'))
+    const models = Array.isArray(parsed?.models)
+      ? parsed.models.filter((id: unknown): id is string => typeof id === 'string' && id.startsWith('claude-') && !id.includes('/'))
+      : []
+    const fetchedAt = typeof parsed?.fetchedAt === 'number' && Number.isFinite(parsed.fetchedAt) ? parsed.fetchedAt : 0
+    return { fetchedAt, models }
+  } catch {
+    return { fetchedAt: 0, models: [] }
+  }
+}
+
+export async function fetchClaudeRemoteModels(configDir?: string, force = false): Promise<string[]> {
+  const cached = readRemoteModelsCache()
+  const now = Date.now()
+  if (!force && cached.models.length > 0 && now - cached.fetchedAt < REMOTE_MODELS_TTL_MS) {
+    return cached.models
+  }
+  try {
+    const credentials = JSON.parse(readFileSync(join(configDir || join(homedir(), '.claude'), '.credentials.json'), 'utf8'))
+    const oauth = credentials?.claudeAiOauth
+    const token = oauth?.accessToken
+    if (typeof token !== 'string' || !token) return cached.models
+    if (typeof oauth?.expiresAt === 'number' && Number.isFinite(oauth.expiresAt) && oauth.expiresAt <= now) {
+      return cached.models
+    }
+    const res = await fetch('https://api.anthropic.com/v1/models?limit=50', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'anthropic-beta': 'oauth-2025-04-20',
+        'anthropic-version': '2023-06-01',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+    })
+    if (!res.ok) return cached.models
+    const body = await res.json() as { data?: Array<{ id?: unknown }> }
+    const models = (Array.isArray(body?.data) ? body.data : [])
+      .map(m => (typeof m?.id === 'string' ? m.id.trim() : ''))
+      .filter(id => id.startsWith('claude-') && !id.includes('/'))
+    if (models.length > 0) {
+      try { writeJson(MODELS_CACHE_PATH, { fetchedAt: now, models }) } catch {}
+      return models
+    }
+  } catch {
+    // Remote model list is best-effort; fall back to local catalog.
+  }
+  return cached.models
+}
+
 const claudeCatalog = cacheModelCatalog(configDir => {
   const models = new Set<string>()
   const dirs = [...new Set([configDir, join(homedir(), '.claude')].filter((d): d is string => Boolean(d)))]
@@ -133,7 +189,6 @@ const claudeCatalog = cacheModelCatalog(configDir => {
     try {
       const catDir = join(baseDir, 'cache', 'model-catalog')
       const files = readdirSync(catDir).filter(f => f.endsWith('.json'))
-      // Prefer Claude Code (`-cc.json`) catalog files with the newest fetchedAt timestamp
       const parsed: Array<{ isCc: boolean; fetchedAt: number; ids: string[] }> = []
       for (const file of files) {
         try {
@@ -152,7 +207,8 @@ const claudeCatalog = cacheModelCatalog(configDir => {
           }
         } catch {}
       }
-      parsed.sort((a, b) => Number(b.isCc) - Number(a.isCc) || b.fetchedAt - a.fetchedAt)
+      // Prefer the freshest catalog first (whether -cc.json or -ccd.json), then tie-break by -cc.
+      parsed.sort((a, b) => b.fetchedAt - a.fetchedAt || Number(b.isCc) - Number(a.isCc))
       if (parsed.length > 0) {
         for (const id of parsed[0].ids) models.add(id)
         break
@@ -172,7 +228,8 @@ const claudeCatalog = cacheModelCatalog(configDir => {
 })
 
 export function readClaudeModelCatalog(configDir?: string, routing = readClaudeCliConfig().routing): string[] {
-  const models = new Set(claudeCatalog(configDir))
+  const models = new Set<string>(readRemoteModelsCache().models)
+  for (const id of claudeCatalog(configDir)) models.add(id)
   for (const tiers of Object.values(routing)) {
     for (const { model } of Object.values(tiers)) {
       if (model && !BARE_ALIAS_MAP[model.toLowerCase()]) models.add(model)
@@ -510,7 +567,10 @@ export function probeClaudeCliStatus(configDir?: string, accountId = 'default'):
         const parsed = JSON.parse(stdout)
         if (parsed?.loggedIn === true) {
           const { email, planTier, subscriptionType, authMethod } = parsed
-          const { limits, healthError } = await fetchClaudeLimits(configDir, accountId)
+          const [{ limits, healthError }] = await Promise.all([
+            fetchClaudeLimits(configDir, accountId),
+            fetchClaudeRemoteModels(configDir),
+          ])
           const account = { email, plan: planTier || subscriptionType, authMethod, ...readClaudeSubscription(configDir) }
           return resolve({ status: 'ok', account, limits, healthError })
         }

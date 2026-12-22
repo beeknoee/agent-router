@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ClockIcon, CodexLogoIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, QuotaRing, SpinnerIcon } from '../icons'
 import type { AccountHealthError, CodexAccountSlot, CodexWin, PanelData, PostMessageFn, WebviewStrings } from '../types'
-import { barClass, cap, codexLeftPct, fmtSubDateTime, hhmm, leftText, resetLabel, shortWinLabel, subExpirySeverity, winName } from '../utils'
+import { barClass, cap, codexLeftPct, fmtDateTimeMs, fmtSubDateTime, hhmm, leftText, resetLabel, shortWinLabel, subExpirySeverity, winName } from '../utils'
 
 interface CodexQuotaCardProps {
   slot: CodexAccountSlot
@@ -159,8 +159,20 @@ export function CodexQuotaCard({
   const resetInfo = slotLimits.resetCredits
   const resetCount = resetInfo && typeof resetInfo.availableCount === 'number' ? resetInfo.availableCount : 0
   const hasReset = resetCount > 0
+  const resetExpiries = resetInfo?.expiresAtList?.length
+    ? resetInfo.expiresAtList
+    : (resetInfo?.nextExpiresAt ? [resetInfo.nextExpiresAt] : [])
+  const resetExpiryLines = hasReset
+    ? resetExpiries
+        .map((ms, idx) => {
+          const dt = fmtDateTimeMs(ms)
+          if (!dt) return ''
+          return isVi ? `• Lượt ${idx + 1}: hết hạn ${dt}` : `• #${idx + 1}: expires ${dt}`
+        })
+        .filter(Boolean)
+    : []
   const resetTip = hasReset
-    ? `${t.resetCountAvailPrefix}${resetCount}${t.resetCountAvailSuffix}`
+    ? [`${t.resetCountAvailPrefix}${resetCount}${t.resetCountAvailSuffix}`, ...resetExpiryLines].join('\n')
     : t.resetCountZeroTip
 
   const rmTip = isVi ? `Xoá hồ sơ ${displayTag}` : `Remove ${displayTag}`
