@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'preact/hooks'
-import { HistoryIcon } from '../icons'
+import { BeeknoeeLogo, ClaudeLogo, CodexLogoIcon, HistoryIcon, OpenAiLogo } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
 import { fmtNum } from '../utils'
+
+function parseTokenModel(raw: string) {
+  if (raw.startsWith('claude:')) return { icon: <ClaudeLogo />, label: raw.slice(7) }
+  if (raw.startsWith('bee:')) return { icon: <BeeknoeeLogo />, label: raw.slice(4) }
+  if (raw.startsWith('openai:')) return { icon: <OpenAiLogo />, label: raw.slice(7) }
+  if (/^claude-/i.test(raw)) return { icon: <ClaudeLogo />, label: raw }
+  return { icon: <CodexLogoIcon />, label: raw }
+}
 
 interface TokenTableProps {
   data: PanelData
@@ -140,9 +148,18 @@ export function TokenTable({ data, t, isVi, minimalMode, onPost }: TokenTablePro
               const vIn = typeof r.input === 'number' ? r.input : r.fresh || 0
               const vOut = typeof r.output === 'number' ? r.output : 0
               const vReas = typeof r.reasoning === 'number' ? r.reasoning : 0
+              const parsed = activeScope === 'account' ? null : parseTokenModel(r.model)
+              const displayLabel = parsed ? parsed.label : r.model
               return (
                 <tr key={r.model}>
-                  <td data-tip={r.model}>{r.model}</td>
+                  <td data-tip={displayLabel}>
+                    {parsed ? (
+                      <span class="token-model-cell">
+                        <span class="token-model-icon" aria-hidden="true">{parsed.icon}</span>
+                        <span class="token-model-name">{displayLabel}</span>
+                      </span>
+                    ) : displayLabel}
+                  </td>
                   <td>{fmtNum(vIn)}</td>
                   <td>{fmtNum(r.cached)}</td>
                   <td>{fmtNum(vOut)}</td>

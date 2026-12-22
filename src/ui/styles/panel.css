@@ -2345,3 +2345,32 @@ button.bee-model-label {
   background: var(--warn, #eab308);
   color: #111;
 }
+
+/* Token table brand logo before model name */
+.token-model-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.token-model-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+.token-model-icon svg {
+  width: 12px;
+  height: 12px;
+}
+.token-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}

@@ -429,7 +429,7 @@ export async function handleAppAction(args) {
     case 'setCardOrder':
       if (!isStringArray(args.order)) throw new Error('Expected an array of string IDs')
       if (action === 'setCardOrder') {
-        savePreference('cardOrder', args.order)
+        writeUiPrefs({ cardOrder: args.order, orderUpdatedAt: Date.now() })
       } else {
         const reorder = action === 'reorderCodexAccounts' ? reorderCodexAccounts : reorderClaudeAccounts
         if (!reorder(args.order).ok) throw new Error('Could not save account order')

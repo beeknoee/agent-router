@@ -963,7 +963,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'setCardOrder':
           if (!isStringArray(msg.order)) break
           if (msg.type === 'setCardOrder') {
-            writeUiPrefs({ cardOrder: msg.order })
+            writeUiPrefs({ cardOrder: msg.order, orderUpdatedAt: Date.now() })
           } else {
             const reorder = msg.type === 'reorderCodexAccounts' ? reorderCodexAccounts : reorderClaudeAccounts
             if (!reorder(msg.order).ok) this.showNotice('Could not save account order.')

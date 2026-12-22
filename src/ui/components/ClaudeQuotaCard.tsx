@@ -64,8 +64,11 @@ export function ClaudeQuotaCard({
   const plan = cap(account?.plan || '')
   const time = limits?.at ? hhmm(limits.at) : ''
   const updatedTip = time ? `\n${t.updatedAtTip}${time}` : ''
-  const accountTip = [t.tabClaudeCli, account?.email && t.accountLabel + account.email, plan && t.planLabel + plan]
-    .filter(Boolean).join('\n')
+  const accountTip = [
+    t.tabClaudeCli,
+    account?.email && t.accountLabel + account.email,
+    status === 'login' ? t.accountNotSignedIn : (plan && t.planLabel + plan),
+  ].filter(Boolean).join('\n')
   const expires = fmtSubDateTime(account?.subscriptionUntil)
   const severity = expires ? subExpirySeverity(account?.subscriptionUntil) : null
   const health = accountHealthDisplay(slot.healthError, t)

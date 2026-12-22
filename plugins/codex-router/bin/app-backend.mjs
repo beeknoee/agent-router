@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.10.3",
+  version: "0.10.4",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -1100,12 +1100,12 @@ var UPGRADE8_STRINGS = {
   en: {
     swSmartName: "Smart",
     swSmartTip: "Toggle Smart Session-Sticky multi-account routing",
-    swSmartInfo: "Smart multi-account routing.\n\u2022 ON: Keeps each conversation pinned to its account for maximum prompt cache, while routing new/parallel chats to the account with the highest remaining quota (protecting weekly limits, using expiring 5h windows, and auto-cooling 429s).\n\u2022 OFF: Sticky mode \u2014 all chats use the single selected account until failover."
+    swSmartInfo: "Smart multi-account & provider routing.\n\u2022 Priority order: Drag cards & accounts top-to-bottom to set priority (only unlocked, healthy accounts above reserve are picked).\n\u2022 ON: Keeps each conversation pinned for prompt cache, while spreading parallel chats to the next idle account in drag order.\n\u2022 OFF: Strictly uses the top eligible account until failover."
   },
   vi: {
     swSmartName: "Th\xF4ng minh",
-    swSmartTip: "B\u1EADt / t\u1EAFt \u0111i\u1EC1u ph\u1ED1i t\xE0i kho\u1EA3n Codex th\xF4ng minh theo phi\xEAn",
-    swSmartInfo: "\u0110i\u1EC1u ph\u1ED1i nhi\u1EC1u t\xE0i kho\u1EA3n Codex th\xF4ng minh theo phi\xEAn.\n\u2022 B\u1EACT: Gi\u1EEF nguy\xEAn t\xE0i kho\u1EA3n \u0111\xE3 ghim trong t\u1EEBng h\u1ED9i tho\u1EA1i \u0111\u1EC3 \u0103n t\u1ED1i \u0111a prompt cache, \u0111\u1ED3ng th\u1EDDi t\u1EF1 chia c\xE1c phi\xEAn m\u1EDBi / ch\u1EA1y song song sang t\xE0i kho\u1EA3n c\xF2n nhi\u1EC1u quota nh\u1EA5t (b\u1EA3o v\u1EC7 h\u1EA1n m\u1EE9c Tu\u1EA7n, t\u1EADn d\u1EE5ng c\u1EEDa s\u1ED5 5h s\u1EAFp h\u1ED3i, t\u1EF1 tr\xE1nh t\xE0i kho\u1EA3n v\u1EEBa d\xEDnh 429).\n\u2022 T\u1EAET: Ch\u1EBF \u0111\u1ED9 c\u1ED1 \u0111\u1ECBnh \u2014 d\u1ED3n m\u1ECDi h\u1ED9i tho\u1EA1i v\xE0o 1 t\xE0i kho\u1EA3n \u0111ang ch\u1ECDn cho \u0111\u1EBFn khi t\u1EF1 d\u1EF1 ph\xF2ng."
+    swSmartTip: "B\u1EADt / t\u1EAFt \u0111i\u1EC1u ph\u1ED1i th\xF4ng minh theo phi\xEAn & th\u1EE9 t\u1EF1 k\xE9o th\u1EA3",
+    swSmartInfo: "\u0110i\u1EC1u ph\u1ED1i nhi\u1EC1u t\xE0i kho\u1EA3n & nh\xE0 cung c\u1EA5p th\xF4ng minh.\n\u2022 Th\u1EE9 t\u1EF1 \u01B0u ti\xEAn: K\xE9o th\u1EA3 th\u1EBB (Claude / Codex / API) v\xE0 t\xE0i kho\u1EA3n (#1 \u2192 #2 \u2192 #3) t\u1EEB tr\xEAn xu\u1ED1ng \u0111\u1EC3 \u0111\u1EB7t \u01B0u ti\xEAn (ch\u1EC9 ch\u1ECDn t\xE0i kho\u1EA3n m\u1EDF kho\xE1, kho\u1EBB v\xE0 tr\xEAn ng\u01B0\u1EE1ng b\u1EA3o v\u1EC7).\n\u2022 B\u1EACT: Gi\u1EEF t\xE0i kho\u1EA3n \u0111\xE3 ghim trong t\u1EEBng h\u1ED9i tho\u1EA1i \u0111\u1EC3 \u0103n t\u1ED1i \u0111a prompt cache, \u0111\u1ED3ng th\u1EDDi t\u1EF1 chia phi\xEAn song song sang t\xE0i kho\u1EA3n r\u1EA3nh k\u1EBF ti\u1EBFp theo th\u1EE9 t\u1EF1 k\xE9o.\n\u2022 T\u1EAET: Lu\xF4n d\xF9ng t\xE0i kho\u1EA3n \u0111\u1EE9ng \u0111\u1EA7u \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n cho \u0111\u1EBFn khi t\u1EF1 d\u1EF1 ph\xF2ng."
   },
   zh: {
     swSmartName: "\u667A\u80FD\u5206\u914D",
@@ -1936,13 +1936,14 @@ function readCodexAccountsStore() {
         const id = typeof item.id === "string" ? item.id.trim() : "";
         if (!id || !SAFE_ID.test(id) || seen.has(id)) continue;
         seen.add(id);
+        const lastEmail = typeof item.lastEmail === "string" && item.lastEmail.trim() ? item.lastEmail.trim() : void 0;
         if (id === "default") {
-          accounts.push({ ...DEFAULT_ACCOUNT, ...item.locked === true ? { locked: true } : {} });
+          accounts.push({ ...DEFAULT_ACCOUNT, ...item.locked === true ? { locked: true } : {}, ...lastEmail ? { lastEmail } : {} });
           continue;
         }
         const codexHome = typeof item.codexHome === "string" && item.codexHome.trim() ? item.codexHome.trim() : join(PROFILES_DIR, id);
         const label = typeof item.label === "string" && item.label.trim() ? item.label.trim() : id;
-        accounts.push({ id, label, codexHome, ...item.locked === true ? { locked: true } : {} });
+        accounts.push({ id, label, codexHome, ...item.locked === true ? { locked: true } : {}, ...lastEmail ? { lastEmail } : {} });
       }
     }
     if (!seen.has("default")) accounts.unshift({ ...DEFAULT_ACCOUNT });
@@ -1969,6 +1970,15 @@ function saveCodexAccountsStore(store) {
     }
     return false;
   }
+}
+function rememberCodexAccountEmail(id, email) {
+  const clean2 = typeof email === "string" ? email.trim() : "";
+  if (!clean2) return;
+  const store = readCodexAccountsStore();
+  const target = store.accounts.find((a) => a.id === id);
+  if (!target || target.lastEmail === clean2) return;
+  target.lastEmail = clean2;
+  saveCodexAccountsStore(store);
 }
 function isStringArray(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -3453,9 +3463,12 @@ async function probeAllCodexAccounts(pluginBinDir, includeStatus = true) {
   const slots = await Promise.all(
     store.accounts.map(async (prof) => {
       const home = prof.codexHome || void 0;
-      const account = readCodexAccount(home);
+      const rawAccount = readCodexAccount(home);
+      if (rawAccount.email) rememberCodexAccountEmail(prof.id, rawAccount.email);
+      const fallbackEmail = rawAccount.email || prof.lastEmail;
+      const account = fallbackEmail ? { ...rawAccount, email: fallbackEmail } : rawAccount;
       const [status, limits] = await Promise.all([
-        includeStatus ? checkCodexStatus(pluginBinDir, home) : Promise.resolve(account.email || account.authMode ? "ok" : "login"),
+        includeStatus ? checkCodexStatus(pluginBinDir, home) : Promise.resolve(rawAccount.email || rawAccount.authMode ? "ok" : "login"),
         checkCodexLimits(pluginBinDir, home)
       ]);
       let healthError = probeAccountHealth(`codex:${prof.id}`, limits.authError, limits.live);
@@ -3471,7 +3484,7 @@ async function probeAllCodexAccounts(pluginBinDir, includeStatus = true) {
         locked: Boolean(prof.locked),
         status: status === "ok" && healthError?.kind === "auth" ? "login" : status,
         healthError,
-        account: status === "ok" ? account : {},
+        account: status === "ok" ? account : fallbackEmail ? { email: fallbackEmail, ...account.subscriptionUntil ? { subscriptionUntil: account.subscriptionUntil } : {} } : {},
         limits: status === "ok" ? limits : NO_CODEX_LIMITS
       };
     })
@@ -3951,16 +3964,19 @@ function readClaudeAccountsStore() {
   }
   if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
   for (const item of parsed.accounts) {
+    const lastEmail = typeof item?.lastEmail === "string" && item.lastEmail.trim() ? item.lastEmail.trim() : void 0;
     if (item?.id === "default") {
       defaultIndex ??= accounts.length;
       defaultAccount.locked = item.locked === true;
+      if (lastEmail) defaultAccount.lastEmail = lastEmail;
     } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
       const configDir = typeof item.configDir === "string" && item.configDir.trim();
       accounts.push({
         id: item.id,
         label: `Claude #${accounts.length + 1}`,
         configDir: configDir || join6(DATA_DIR, "claude-profiles", item.id),
-        locked: item.locked === true
+        locked: item.locked === true,
+        ...lastEmail ? { lastEmail } : {}
       });
     }
   }
@@ -4208,6 +4224,19 @@ async function probeAllClaudeAccounts() {
   const healthMap = readAccountHealthMap();
   const slots = await Promise.all(accounts.map(async (account) => {
     const probed = await probeClaudeCliStatus(account.configDir, account.id);
+    const email = probed.account?.email?.trim();
+    if (email && email !== account.lastEmail) {
+      try {
+        editAccounts((store) => {
+          const target = store.accounts.find((a) => a.id === account.id);
+          if (!target || target.lastEmail === email) return { ok: false };
+          target.lastEmail = email;
+          return { ok: true };
+        });
+      } catch {
+      }
+    }
+    const rememberedAccount = probed.account?.email ? probed.account : account.lastEmail ? { ...probed.account || {}, email: account.lastEmail } : probed.account;
     const healthError = probed.healthError ?? recentAccountHealth(healthMap[`claude:${account.id}`]);
     return {
       ...account,
@@ -4215,6 +4244,7 @@ async function probeAllClaudeAccounts() {
       isDefault: account.id === "default",
       isActive: account.id === activeId,
       ...probed,
+      account: rememberedAccount,
       healthError
     };
   }));
@@ -5413,7 +5443,7 @@ async function handleAppAction(args) {
     case "setCardOrder":
       if (!isStringArray(args.order)) throw new Error("Expected an array of string IDs");
       if (action === "setCardOrder") {
-        savePreference("cardOrder", args.order);
+        writeUiPrefs({ cardOrder: args.order, orderUpdatedAt: Date.now() });
       } else {
         const reorder = action === "reorderCodexAccounts" ? reorderCodexAccounts : reorderClaudeAccounts;
         if (!reorder(args.order).ok) throw new Error("Could not save account order");

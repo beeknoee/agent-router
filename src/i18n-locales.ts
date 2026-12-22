@@ -757,17 +757,19 @@ export const UPGRADE8_STRINGS = {
     swSmartName: 'Smart',
     swSmartTip: 'Toggle Smart Session-Sticky multi-account routing',
     swSmartInfo:
-      'Smart multi-account routing.\n' +
-      '• ON: Keeps each conversation pinned to its account for maximum prompt cache, while routing new/parallel chats to the account with the highest remaining quota (protecting weekly limits, using expiring 5h windows, and auto-cooling 429s).\n' +
-      '• OFF: Sticky mode — all chats use the single selected account until failover.',
+      'Smart multi-account & provider routing.\n' +
+      '• Priority order: Drag cards & accounts top-to-bottom to set priority (only unlocked, healthy accounts above reserve are picked).\n' +
+      '• ON: Keeps each conversation pinned for prompt cache, while spreading parallel chats to the next idle account in drag order.\n' +
+      '• OFF: Strictly uses the top eligible account until failover.',
   },
   vi: {
     swSmartName: 'Thông minh',
-    swSmartTip: 'Bật / tắt điều phối tài khoản Codex thông minh theo phiên',
+    swSmartTip: 'Bật / tắt điều phối thông minh theo phiên & thứ tự kéo thả',
     swSmartInfo:
-      'Điều phối nhiều tài khoản Codex thông minh theo phiên.\n' +
-      '• BẬT: Giữ nguyên tài khoản đã ghim trong từng hội thoại để ăn tối đa prompt cache, đồng thời tự chia các phiên mới / chạy song song sang tài khoản còn nhiều quota nhất (bảo vệ hạn mức Tuần, tận dụng cửa sổ 5h sắp hồi, tự tránh tài khoản vừa dính 429).\n' +
-      '• TẮT: Chế độ cố định — dồn mọi hội thoại vào 1 tài khoản đang chọn cho đến khi tự dự phòng.',
+      'Điều phối nhiều tài khoản & nhà cung cấp thông minh.\n' +
+      '• Thứ tự ưu tiên: Kéo thả thẻ (Claude / Codex / API) và tài khoản (#1 → #2 → #3) từ trên xuống để đặt ưu tiên (chỉ chọn tài khoản mở khoá, khoẻ và trên ngưỡng bảo vệ).\n' +
+      '• BẬT: Giữ tài khoản đã ghim trong từng hội thoại để ăn tối đa prompt cache, đồng thời tự chia phiên song song sang tài khoản rảnh kế tiếp theo thứ tự kéo.\n' +
+      '• TẮT: Luôn dùng tài khoản đứng đầu đủ điều kiện cho đến khi tự dự phòng.',
   },
   zh: {
     swSmartName: '智能分配',

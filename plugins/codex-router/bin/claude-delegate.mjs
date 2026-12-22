@@ -127,8 +127,8 @@ export function readUnlockedClaudeAccounts(dir) {
       })
     }
   }
+  // Preserve the user's top-to-bottom drag order (#1 -> #2 -> #3...) as priority order.
   return [...accounts.values()].filter(a => !a.locked)
-    .sort((a, b) => Number(b.id === store.activeId) - Number(a.id === store.activeId))
 }
 
 function liveProcess(pid) {
@@ -178,8 +178,8 @@ function selectAccount(dir, store, smart, session, attempted, now) {
   if (!smart) return pool[0]
   const { candidates, pinned } = smartCandidates(pool, store, session, now)
   if (pinned) return pinned
-  // Stable sort retains the active-first account order on ties.
-  candidates.sort((a, b) => a.inFlightCount - b.inFlightCount || a.recentPins - b.recentPins)
+  // Stable sort retains top-to-bottom drag order among equally idle accounts.
+  candidates.sort((a, b) => a.inFlightCount - b.inFlightCount)
   return candidates[0]?.acc
 }
 

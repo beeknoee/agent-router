@@ -61,6 +61,7 @@ export interface UiPrefs {
   lang?: string
   minimalMode?: boolean
   cardOrder?: string[]
+  orderUpdatedAt?: number
   codexCompact?: boolean
   codexCompactMap?: Record<string, boolean>
   agyCompact?: boolean
@@ -73,6 +74,7 @@ export interface CodexProfileConfig {
   label: string
   codexHome: string
   locked?: boolean
+  lastEmail?: string
 }
 
 export interface CodexAccountsStore {
@@ -236,15 +238,16 @@ export function readCodexAccountsStore(): CodexAccountsStore {
         const id = typeof item.id === 'string' ? item.id.trim() : ''
         if (!id || !SAFE_ID.test(id) || seen.has(id)) continue
         seen.add(id)
+        const lastEmail = typeof item.lastEmail === 'string' && item.lastEmail.trim() ? item.lastEmail.trim() : undefined
         if (id === 'default') {
-          accounts.push({ ...DEFAULT_ACCOUNT, ...(item.locked === true ? { locked: true } : {}) })
+          accounts.push({ ...DEFAULT_ACCOUNT, ...(item.locked === true ? { locked: true } : {}), ...(lastEmail ? { lastEmail } : {}) })
           continue
         }
         const codexHome = typeof item.codexHome === 'string' && item.codexHome.trim()
           ? item.codexHome.trim()
           : join(PROFILES_DIR, id)
         const label = typeof item.label === 'string' && item.label.trim() ? item.label.trim() : id
-        accounts.push({ id, label, codexHome, ...(item.locked === true ? { locked: true } : {}) })
+        accounts.push({ id, label, codexHome, ...(item.locked === true ? { locked: true } : {}), ...(lastEmail ? { lastEmail } : {}) })
       }
     }
     if (!seen.has('default')) accounts.unshift({ ...DEFAULT_ACCOUNT })
@@ -271,6 +274,16 @@ export function saveCodexAccountsStore(store: CodexAccountsStore): boolean {
     try { rmSync(temp, { force: true }) } catch {}
     return false
   }
+}
+
+export function rememberCodexAccountEmail(id: string, email?: string): void {
+  const clean = typeof email === 'string' ? email.trim() : ''
+  if (!clean) return
+  const store = readCodexAccountsStore()
+  const target = store.accounts.find((a) => a.id === id)
+  if (!target || target.lastEmail === clean) return
+  target.lastEmail = clean
+  saveCodexAccountsStore(store)
 }
 
 export function isStringArray(value: unknown): value is string[] {

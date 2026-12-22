@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { HOST_STRINGS, Lang } from './i18n'
-import { CodexLimits, CodexProfileConfig, DATA_DIR, LEDGER_PATH, readCodexAccountsStore } from './state'
+import { CodexLimits, CodexProfileConfig, DATA_DIR, LEDGER_PATH, readCodexAccountsStore, rememberCodexAccountEmail } from './state'
 import { parseSubscriptionDate } from './subscription-date'
 
 export type CodexCliStatus = 'ok' | 'login' | 'missing' | 'unknown'
@@ -466,11 +466,14 @@ export async function probeAllCodexAccounts(pluginBinDir: string, includeStatus 
   const slots = await Promise.all(
     store.accounts.map(async (prof: CodexProfileConfig): Promise<CodexAccountSlot> => {
       const home = prof.codexHome || undefined
-      const account = readCodexAccount(home)
+      const rawAccount = readCodexAccount(home)
+      if (rawAccount.email) rememberCodexAccountEmail(prof.id, rawAccount.email)
+      const fallbackEmail = rawAccount.email || prof.lastEmail
+      const account = fallbackEmail ? { ...rawAccount, email: fallbackEmail } : rawAccount
       const [status, limits] = await Promise.all([
         includeStatus
           ? checkCodexStatus(pluginBinDir, home)
-          : Promise.resolve<CodexCliStatus>(account.email || account.authMode ? 'ok' : 'login'),
+          : Promise.resolve<CodexCliStatus>(rawAccount.email || rawAccount.authMode ? 'ok' : 'login'),
         checkCodexLimits(pluginBinDir, home),
       ])
       let healthError = probeAccountHealth(`codex:${prof.id}`, limits.authError, limits.live)
@@ -486,7 +489,7 @@ export async function probeAllCodexAccounts(pluginBinDir: string, includeStatus 
         locked: Boolean(prof.locked),
         status: status === 'ok' && healthError?.kind === 'auth' ? 'login' : status,
         healthError,
-        account: status === 'ok' ? account : {},
+        account: status === 'ok' ? account : (fallbackEmail ? { email: fallbackEmail, ...(account.subscriptionUntil ? { subscriptionUntil: account.subscriptionUntil } : {}) } : {}),
         limits: status === 'ok' ? limits : NO_CODEX_LIMITS,
       }
     }),

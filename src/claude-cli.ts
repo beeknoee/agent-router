@@ -31,7 +31,7 @@ type Probe = {
   limits?: ClaudeCliLimits
   healthError?: AccountHealthError
 }
-export type ClaudeAccountEntry = { id: string; label: string; configDir: string; locked?: boolean }
+export type ClaudeAccountEntry = { id: string; label: string; configDir: string; locked?: boolean; lastEmail?: string }
 export type ClaudeAccountSlot = ClaudeAccountEntry & Probe & { isDefault: boolean; isActive: boolean; locked: boolean }
 type AccountsStore = { activeId: string; accounts: ClaudeAccountEntry[] }
 type AccountProbes = { activeId: string; slots: ClaudeAccountSlot[] }
@@ -314,14 +314,17 @@ export function readClaudeAccountsStore(): AccountsStore {
   }
   if (!Array.isArray(parsed?.accounts)) throw new Error('Invalid Claude accounts store.')
   for (const item of parsed.accounts) {
+    const lastEmail = typeof item?.lastEmail === 'string' && item.lastEmail.trim() ? item.lastEmail.trim() : undefined
     if (item?.id === 'default') {
       defaultIndex ??= accounts.length
       defaultAccount.locked = item.locked === true
+      if (lastEmail) defaultAccount.lastEmail = lastEmail
     } else if (typeof item?.id === 'string' && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some(a => a.id === item.id)) {
       const configDir = typeof item.configDir === 'string' && item.configDir.trim()
       accounts.push({
         id: item.id, label: `Claude #${accounts.length + 1}`,
         configDir: configDir || join(DATA_DIR, 'claude-profiles', item.id), locked: item.locked === true,
+        ...(lastEmail ? { lastEmail } : {}),
       })
     }
   }
@@ -587,10 +590,24 @@ export async function probeAllClaudeAccounts(): Promise<AccountProbes> {
   const healthMap = readAccountHealthMap()
   const slots = await Promise.all(accounts.map(async account => {
     const probed = await probeClaudeCliStatus(account.configDir, account.id)
+    const email = probed.account?.email?.trim()
+    if (email && email !== account.lastEmail) {
+      try {
+        editAccounts(store => {
+          const target = store.accounts.find(a => a.id === account.id)
+          if (!target || target.lastEmail === email) return { ok: false }
+          target.lastEmail = email
+          return { ok: true }
+        })
+      } catch {}
+    }
+    const rememberedAccount = probed.account?.email
+      ? probed.account
+      : (account.lastEmail ? { ...(probed.account || {}), email: account.lastEmail } : probed.account)
     const healthError = probed.healthError ?? recentAccountHealth(healthMap[`claude:${account.id}`])
     return {
       ...account, locked: !!account.locked, isDefault: account.id === 'default', isActive: account.id === activeId,
-      ...probed, healthError,
+      ...probed, account: rememberedAccount, healthError,
     }
   }))
   return { activeId, slots }

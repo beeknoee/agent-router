@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildPanelSnapshot, handleAppAction } from './app-backend.mjs'
 import { readUnlockedClaudeAccounts, resolveClaudeTarget, sessionMaxAge, sessionState, updateRouterJson } from './claude-delegate.mjs'
+import { healthyAccounts } from './codex-limits.mjs'
 import { logActivity, shortId } from './logger.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -138,38 +139,83 @@ function configuredApis(mode, tier) {
   return apis
 }
 
+const API_CARD_IDS = { bee: 'bee', openai: 'openai-api', claude: 'claude-api' }
+
+function readCardOrderPrefs() {
+  const prefs = readJsonSafe(join(DATA_DIR, 'ui-prefs.json')) || {}
+  const order = Array.isArray(prefs.cardOrder) ? prefs.cardOrder.filter(id => typeof id === 'string') : []
+  const updatedAt = typeof prefs.orderUpdatedAt === 'number' && Number.isFinite(prefs.orderUpdatedAt) ? prefs.orderUpdatedAt : 0
+  return { order, updatedAt }
+}
+
+function readCardOrder() {
+  return readCardOrderPrefs().order
+}
+
+function preferredCliFromOrder(cfg, cardOrder) {
+  const ci = cardOrder.indexOf('codex')
+  const li = cardOrder.indexOf('claude')
+  if (li >= 0 && (ci < 0 || li < ci)) return 'claude'
+  if (ci >= 0 && (li < 0 || ci < li)) return 'codex'
+  return cfg.active_cli_provider === 'claude' ? 'claude' : 'codex'
+}
+
 function selectCliProvider(cfg, session, succeeded) {
-  const preferred = cfg.active_cli_provider === 'claude' ? 'claude' : 'codex'
-  if (cfg.account_strategy === 'sticky') return preferred
+  const { order: cardOrder, updatedAt: orderUpdatedAt } = readCardOrderPrefs()
+  const preferred = preferredCliFromOrder(cfg, cardOrder)
+  const other = preferred === 'claude' ? 'codex' : 'claude'
+
+  function availability(now) {
+    const state = name => sessionState(readJsonSafe(join(DATA_DIR, name)), now)
+    const claudeState = state('claude-session-accounts.json')
+    const codexState = state('session-accounts.json')
+    const limits = readJsonSafe(join(DATA_DIR, 'claude-limits-cache.json'))
+    let claudeUnlocked = []
+    try { claudeUnlocked = readUnlockedClaudeAccounts(DATA_DIR) } catch {}
+    const claudeHealthy = healthyAccounts(claudeUnlocked, 'claude', now)
+    const claudeAvailable = claudeHealthy.some(account => {
+      const cached = limits?.[account.configDir || 'default']?.limits
+      return !Object.hasOwn(claudeState.cooldowns, account.id) && aboveClaudeReserve(cached, Number(cfg.reserve_percent ?? 30), now)
+    })
+
+    const rawCodex = readJsonSafe(join(DATA_DIR, 'accounts.json'))?.accounts
+    const codexUnlocked = Array.isArray(rawCodex) && rawCodex.length
+      ? rawCodex.filter(a => a && typeof a.id === 'string' && a.locked !== true)
+      : [{ id: 'default' }]
+    const codexHealthy = healthyAccounts(codexUnlocked, 'codex', now)
+    const codexAvailable = codexHealthy.some(a => !Object.hasOwn(codexState.cooldowns, a.id))
+    return { claudeState, codexState, claudeAvailable, codexAvailable }
+  }
 
   function forNewSession(now) {
-    const state = name => sessionState(readJsonSafe(join(DATA_DIR, name)), now)
-    const claude = state('claude-session-accounts.json')
-    const limits = readJsonSafe(join(DATA_DIR, 'claude-limits-cache.json'))
-    let unlocked
-    try { unlocked = readUnlockedClaudeAccounts(DATA_DIR) } catch { return 'codex' }
-    const available = unlocked.some(account => {
-      const cached = limits?.[account.configDir || 'default']?.limits
-      return !Object.hasOwn(claude.cooldowns, account.id) && aboveClaudeReserve(cached, Number(cfg.reserve_percent ?? 30), now)
-    })
-    if (!available) return 'codex'
-    const accounts = readJsonSafe(join(DATA_DIR, 'accounts.json'))?.accounts
-    if (Array.isArray(accounts) && accounts.some(a => a?.id === 'default') && accounts.every(a => a?.locked === true)) return 'claude'
+    const { claudeState, codexState, claudeAvailable, codexAvailable } = availability(now)
+    const avail = { claude: claudeAvailable, codex: codexAvailable }
+    if (!avail[preferred] && avail[other]) return other
+    if (cfg.account_strategy === 'sticky' || !avail[other]) return preferred
 
     // Include newly spawned delegates while they are still choosing their first account.
     const starting = sessionState({ inFlight: readJsonSafe(RUNNING_PATH) }, now).inFlight
     const load = (provider, reservations) => reservations.length + starting.filter(
       run => run.startingProvider === provider && !reservations.some(entry => entry.pid === run.pid)).length
-    return load('codex', state('session-accounts.json').inFlight) > load('claude', claude.inFlight) ? 'claude' : preferred
+    const loads = {
+      codex: load('codex', codexState.inFlight),
+      claude: load('claude', claudeState.inFlight),
+    }
+    // Follow top-to-bottom card drag order; only spill to the lower provider if the top one is busy and the lower one is idle.
+    return loads[preferred] > 0 && loads[other] === 0 ? other : preferred
   }
 
-  if (session === 'unknown') return forNewSession(Date.now())
+  if (cfg.account_strategy === 'sticky' || session === 'unknown') return forNewSession(Date.now())
   let provider
   updateRouterJson(join(DATA_DIR, 'session-providers.json'), {}, stored => {
     const now = Date.now()
     const pin = stored?.sessions?.[session]
-    provider = succeeded || (pin?.updatedAt > now - sessionMaxAge && ['codex', 'claude'].includes(pin.provider)
-      ? pin.provider : forNewSession(now))
+    const { claudeAvailable, codexAvailable } = availability(now)
+    const pinFresh = pin?.updatedAt > now - sessionMaxAge && (!orderUpdatedAt || pin.updatedAt >= orderUpdatedAt)
+    const pinEligible = pinFresh && (
+      (pin.provider === 'claude' && claudeAvailable) || (pin.provider === 'codex' && codexAvailable)
+    )
+    provider = succeeded || (pinEligible ? pin.provider : forNewSession(now))
     const recent = Object.entries(stored?.sessions || {}).filter(([id, value]) => id !== session && value?.updatedAt > now - sessionMaxAge)
       .sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49)
     return { sessions: { [session]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } }
@@ -388,7 +434,12 @@ export function* providerRoutes(apis, off, cfg, claudeCfg, session) {
   const priority = apis.find(api => api.priority)
   if (priority) yield { api: priority, provider: priority.name + '-api' }
   if (off === 'disabled') return
-  const fallbacks = apis.filter(api => !api.priority)
+  const cardOrder = readCardOrder()
+  const cardRank = name => {
+    const idx = cardOrder.indexOf(API_CARD_IDS[name] || name)
+    return idx >= 0 ? idx : 999
+  }
+  const fallbacks = apis.filter(api => !api.priority).sort((a, b) => cardRank(a.name) - cardRank(b.name))
   const claudeEnabled = ['on', 'primary', 'fallback'].includes(claudeCfg.mode)
   if (off === 'enabled' || (off === 'auto' && !fallbacks.length)) {
     const primary = claudeEnabled ? selectCliProvider(cfg, session) : 'codex'

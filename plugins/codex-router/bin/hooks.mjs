@@ -19,14 +19,66 @@ const HOOK_DEBUG_PATH = join(DATA_DIR, 'hook-debug.jsonl')
 const DEBUG_ENABLED = process.env.CODEX_ROUTER_DEBUG === '1'
 const IS_WIN = process.platform === 'win32'
 
-const PRIORITY_READ_NOTE =
-  'Codex Priority is ON (mode=read-only). The user enabled this to spend Codex quota and save Antigravity quota. Proactively call codex_delegate FIRST for any separable, safe, token-heavy work: exploring the repo, reading >= 2 files or long files, tracing flows, auditing, reviewing diffs, or drafting code/tests as text/patches (use tier=hard for complex analysis/bugs, medium for multi-file analysis, easy for searches/summaries). Batch related questions in one call, verify cited paths/lines, and apply edits yourself.'
+function readJsonQuiet(filePath) {
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '')) || {}
+  } catch {
+    return {}
+  }
+}
 
-const WRITE_ONLY_NOTE =
-  'Codex WRITE MODE is ON for this conversation (tier hard/medium runs gpt-6.2-astra high). The user enabled this so Codex can handle token-heavy coding and editing directly to save Antigravity quota. For well-defined, safe implementation tasks (creating/editing code files, writing features/tests, refactoring), proactively delegate to codex_delegate (tier=hard or medium) instead of doing many read_file/write_file/edit_file calls yourself. Then review git diff and run build/tests to verify.'
+function modelLabel(entry) {
+  if (typeof entry === 'string') return entry.trim()
+  if (entry && typeof entry.model === 'string') return entry.model.trim()
+  return ''
+}
 
-const PRIORITY_WRITE_NOTE =
-  'Codex Priority AND WRITE MODE are both ON for this conversation (tier hard/medium runs gpt-6.2-astra high). The user explicitly wants to spend Codex quota to save Antigravity quota. Act as Tech Lead / Reviewer and proactively delegate to codex_delegate FIRST for any well-defined, safe, token-heavy work: multi-file reading/analysis, feature implementation, creating/editing code files, refactoring, and writing tests (use tier=hard for coding/complex tasks, medium for focused edits/analysis). Keep only quick 1-2 line fixes, security-sensitive tasks, irreversible actions, and final git diff + build/test verification for yourself.'
+function describeActiveRoute(writeOn) {
+  const modeKey = writeOn ? 'write' : 'read'
+  // 1. Priority API
+  for (const [name, label] of [['bee', 'Beeknoee API'], ['openai', 'OpenAI API'], ['claude', 'Claude API']]) {
+    const cfg = readJsonQuiet(join(DATA_DIR, name + '-api.json'))
+    if (cfg.mode !== 'priority' && !(name === 'bee' && cfg.mode === 'primary')) continue
+    if (typeof cfg.apiKey !== 'string' || !cfg.apiKey.trim()) continue
+    const selected = name === 'bee' ? cfg.activeModel : cfg.selectedModel
+    const tiers = cfg.routing?.[modeKey] || {}
+    const hard = modelLabel(tiers.hard) || selected || cfg.models?.[0] || ''
+    const med = modelLabel(tiers.medium) || selected || cfg.models?.[0] || ''
+    if (!hard && !med) continue
+    return med && med !== hard ? `${label} (hard: ${hard}, medium: ${med})` : `${label} (${hard || med})`
+  }
+  // 2. CLI provider based on top-to-bottom drag order (cardOrder)
+  const prefs = readJsonQuiet(join(DATA_DIR, 'ui-prefs.json'))
+  const order = Array.isArray(prefs.cardOrder) ? prefs.cardOrder : []
+  const claudeCfg = readJsonQuiet(join(DATA_DIR, 'claude-cli.json'))
+  const claudeOn = ['on', 'primary', 'fallback'].includes(claudeCfg.mode)
+  const ci = order.indexOf('codex')
+  const li = order.indexOf('claude')
+  const preferClaude = claudeOn && li >= 0 && (ci < 0 || li < ci)
+  if (preferClaude) {
+    const tiers = claudeCfg.routing?.[modeKey] || {}
+    const hard = modelLabel(tiers.hard) || 'claude-opus-5-6'
+    const med = modelLabel(tiers.medium) || 'claude-sonnet-5-6'
+    return med !== hard ? `Claude CLI (hard: ${hard}, medium: ${med})` : `Claude CLI (${hard})`
+  }
+  const cfg = readJsonQuiet(join(DATA_DIR, 'config.json'))
+  const tiers = cfg.routing?.[modeKey] || {}
+  const hard = modelLabel(tiers.hard) || cfg.hard_model || 'gpt-6.3-astra'
+  const med = modelLabel(tiers.medium) || cfg.medium_model || hard
+  return med !== hard ? `Codex CLI (hard: ${hard}, medium: ${med})` : `Codex CLI (${hard})`
+}
+
+function buildPreInvocationNote(priorityOn, writeOn) {
+  const route = describeActiveRoute(writeOn)
+  const routeHint = `codex_delegate currently routes to ${route} — ALWAYS call codex_delegate whenever delegating to Codex, Claude (Opus/Sonnet/Haiku), or configured APIs.`
+  if (priorityOn && writeOn) {
+    return `Agent Router Priority AND WRITE MODE are both ON for this conversation (${routeHint}). The user explicitly wants to delegate token-heavy work to save Antigravity quota. Act as Tech Lead / Reviewer and proactively call codex_delegate FIRST for any well-defined, safe, token-heavy work: multi-file reading/analysis, feature implementation, creating/editing code files, refactoring, and writing tests (use tier=hard for coding/complex tasks, medium for focused edits/analysis). Keep only quick 1-2 line fixes, security-sensitive tasks, irreversible actions, and final git diff + build/test verification for yourself.`
+  }
+  if (writeOn) {
+    return `Agent Router WRITE MODE is ON for this conversation (${routeHint}). For well-defined, safe implementation tasks (creating/editing code files, writing features/tests, refactoring), proactively delegate to codex_delegate (tier=hard or medium) instead of doing many read_file/write_file/edit_file calls yourself. Then review git diff and run build/tests to verify.`
+  }
+  return `Agent Router Priority is ON (mode=read-only; ${routeHint}). Proactively call codex_delegate FIRST for any separable, safe, token-heavy work: exploring the repo, reading >= 2 files or long files, tracing flows, auditing, reviewing diffs, or drafting code/tests as text/patches. Batch related questions in one call, verify cited paths/lines, and apply edits yourself.`
+}
 
 const FILE_WRITE_TOOLS = new Set([
   'write_file',
@@ -294,11 +346,7 @@ function handlePreInvocation(input) {
   })
 
   if (shouldInject) {
-    const note = priorityOn && writeOn
-      ? PRIORITY_WRITE_NOTE
-      : writeOn
-        ? WRITE_ONLY_NOTE
-        : PRIORITY_READ_NOTE
+    const note = buildPreInvocationNote(priorityOn, writeOn)
     logActivity('hook', 'pre_invocation', {
       session: shortId(conversationId),
       priorityOn,

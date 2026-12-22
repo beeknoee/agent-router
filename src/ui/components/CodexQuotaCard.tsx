@@ -122,6 +122,7 @@ export function CodexQuotaCard({
   if (slot.status === 'missing') {
     acctLines.push(t.accountMissing)
   } else if (slot.status === 'login') {
+    if (acct.email) acctLines.push(t.accountLabel + acct.email)
     acctLines.push(t.accountNotSignedIn)
   } else {
     if (acct.email) acctLines.push(t.accountLabel + acct.email)

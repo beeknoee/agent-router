@@ -331,9 +331,11 @@ function selectAccount(store, now, triedAccountIds) {
   }
   const pool = eligibleAccounts.filter(a => unlocked.has(a.id) && !triedAccountIds.has(a.id) &&
     !Object.hasOwn(store.cooldowns, a.id) && (!claude || aboveClaudeReserve(limits?.[a.configDir || 'default']?.limits, reserve, now)))
-  if (strategy === 'sticky') return pool[0]
-  const { candidates, pinned } = smartCandidates(healthyAccounts(pool, provider, now), store, sessionId, now)
+  const healthyPool = healthyAccounts(pool, provider, now)
+  if (strategy === 'sticky') return healthyPool[0]
+  const { candidates, pinned } = smartCandidates(healthyPool, store, sessionId, now)
   if (pinned) return pinned
+  const orderMap = new Map(eligibleAccounts.map((a, idx) => [a.id, idx]))
   const ranked = candidates.map(({ acc, inFlightCount, recentPins }) => {
     const limits = limitsById.get(acc.id)
     const left5h = limits?.left5h ?? 50
@@ -342,9 +344,9 @@ function selectAccount(store, now, triedAccountIds) {
     const pResetsAt = limits?.pResetsAt
     const resetBonus = pResetsAt > now && pResetsAt - now < 90 * 60 * 1000 && leftWeek > 25 ? 10 : 0
     const score = baseQuota + resetBonus - recentPins * 12
-    return { acc, inFlightCount, baseQuota, score }
-  }).sort((a, b) => a.inFlightCount - b.inFlightCount || b.score - a.score ||
-    b.baseQuota - a.baseQuota || Number(b.acc.id === accountsStore.activeId) - Number(a.acc.id === accountsStore.activeId))
+    const orderIdx = orderMap.get(acc.id) ?? 999
+    return { acc, inFlightCount, orderIdx, baseQuota, score }
+  }).sort((a, b) => a.inFlightCount - b.inFlightCount || a.orderIdx - b.orderIdx || b.score - a.score || b.baseQuota - a.baseQuota)
   return ranked[0]?.acc
 }
 
