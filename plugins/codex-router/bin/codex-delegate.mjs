@@ -515,6 +515,15 @@ while (triedAccountIds.size < 3) {
     res = await runOnceOnAccount(acc)
     const combinedOutput = [res.spawnErr, res.errMsg, res.errText].join('\n')
     if (!res.spawnErr) trackAccountExit(provider + ':' + acc.id, res.code, res.signal, combinedOutput)
+    if (claude && !res.spawnErr) {
+      try {
+        updateRouterJson(join(dirname(ledger), 'claude-limits-cache.json'), {}, (cache) => {
+          const key = acc.configDir || 'default'
+          if (cache?.[key] && !cache[key].rateLimited) cache[key] = { ...cache[key], nextFetchAfter: 0 }
+          return cache || {}
+        })
+      } catch {}
+    }
     // Shells may return exit codes for invalid arguments, SIGINT or SIGTERM.
     if (res.failed && !res.signal && ![2, 130, 143, 0xc000013a].includes(res.code)) {
       retry = classifyFailure(combinedOutput, res.code, res.signal)

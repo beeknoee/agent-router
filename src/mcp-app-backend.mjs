@@ -606,8 +606,8 @@ export async function handleAppAction(args) {
       if (m === 'off' || m === 'fallback' || m === 'primary') {
         setBeeApiMode(m)
         const labels = lang === 'vi'
-          ? { off: 'Tắt', fallback: 'Dự phòng khi hết Codex', primary: 'Ưu tiên Bee Platform' }
-          : { off: 'Off', fallback: 'Fallback when Codex is low', primary: 'Bee Platform Primary' }
+          ? { off: 'Tắt', fallback: 'Dự phòng khi hết quota CLI', primary: 'Ưu tiên Bee Platform' }
+          : { off: 'Off', fallback: 'Fallback when CLI quota is low', primary: 'Bee Platform Primary' }
         showNotice(lang === 'vi' ? `Bee Platform: ${labels[m]}.` : `Bee Platform: ${labels[m]}.`)
       }
       break
@@ -746,7 +746,7 @@ export async function handleAppAction(args) {
       break
     }
     default:
-      throw new Error('Unknown Codex Router app action')
+      throw new Error('Unknown Agent Router app action')
   }
   return buildPanelSnapshot({ sessionId: reqSessionId })
 }

@@ -217,13 +217,18 @@ function selectCliProvider(cfg, session, succeeded) {
     const now = Date.now()
     const pin = stored?.sessions?.[session]
     const { claudeAvailable, codexAvailable } = availability(now)
+    const avail = { claude: claudeAvailable, codex: codexAvailable }
     const pinFresh = pin?.updatedAt > now - sessionMaxAge && (!orderUpdatedAt || pin.updatedAt >= orderUpdatedAt)
+    // Always return to the user's top-dragged preferred provider once it is available and idle;
+    // only keep an existing pin when it still matches preferred or preferred is unavailable.
     const pinEligible = pinFresh && (
       (pin.provider === 'claude' && claudeAvailable) || (pin.provider === 'codex' && codexAvailable)
-    )
+    ) && (pin.provider === preferred || !avail[preferred])
     provider = succeeded || (pinEligible ? pin.provider : forNewSession(now))
     const recent = Object.entries(stored?.sessions || {}).filter(([id, value]) => id !== session && value?.updatedAt > now - sessionMaxAge)
       .sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49)
+    // Never pin a temporary fallback/spillover provider so the session automatically returns to preferred once it recovers.
+    if (provider !== preferred) return { sessions: Object.fromEntries(recent) }
     return { sessions: { [session]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } }
   })
   return provider
@@ -563,9 +568,7 @@ async function runAttempt({ api, provider, secondary, cfg, claudeCfg, tier, sess
     code: res.code,
     ms: Date.now() - t0,
   })
-  if (secondary && !res.code && !res.cancelled && sessionInfo.id !== 'unknown' && res.stdout.includes(' ok=true:')) {
-    try { selectCliProvider(cfg, sessionInfo.id, provider) } catch {}
-  }
+  // Do not overwrite the session's provider pin on a secondary failover; return to preferred once it recovers.
   if (api && res.code && res.stderr.trim()) res.stdout = res.stderr.trim() + '\n' + res.stdout
   return res
 }

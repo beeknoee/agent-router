@@ -30,20 +30,20 @@ export function SwitchGrid({
   const hasSession = Boolean(data.selectedSessionId)
 
   const swPriorityInfo = isVi
-    ? `Áp dụng riêng cho hội thoại đang chọn (${hasSession ? (data.priorityInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• BẬT: Agent sẽ chủ động đẩy hầu hết việc tốn token (kể cả việc khó) sang Codex làm trước.\n• Nút "Mặc định": Tự động bật sẵn cho mọi hội thoại mới mở.`
-    : `Applies to the selected conversation (${hasSession ? (data.priorityInherited ? 'inheriting Default' : 'Custom for this chat') : 'no chat selected'}).\n• ON: Agent proactively delegates heavy tasks (including hard ones) to Codex first.\n• "Default" button: Auto-enables Priority for every new conversation.`
+    ? `Áp dụng riêng cho hội thoại đang chọn (${hasSession ? (data.priorityInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• BẬT: Agent sẽ chủ động đẩy hầu hết việc tốn token (kể cả việc khó) sang Agent Router làm trước.\n• Nút "Mặc định": Tự động bật sẵn cho mọi hội thoại mới mở.`
+    : `Applies to the selected conversation (${hasSession ? (data.priorityInherited ? 'inheriting Default' : 'Custom for this chat') : 'no chat selected'}).\n• ON: Agent proactively delegates heavy tasks (including hard ones) to Agent Router first.\n• "Default" button: Auto-enables Priority for every new conversation.`
 
   const swGuardInfo = isVi
-    ? `Bảo vệ hạn mức 5 giờ trên toàn bộ tài khoản Codex.\n• Khi tài khoản đang dùng tụt xuống ≤ ${data.reservePercent}%, plugin tự động chuyển sang tài khoản Codex khác còn hạn mức.\n• Chỉ tạm dừng khi TẤT CẢ tài khoản không bị khoá đều ≤ ${data.reservePercent}%.`
-    : `Protects your 5-hour quota across all Codex accounts.\n• When the active account drops to ≤ ${data.reservePercent}%, the plugin automatically fails over to another available account.\n• Only pauses when ALL unlocked accounts are ≤ ${data.reservePercent}%.`
+    ? `Bảo vệ hạn mức 5 giờ trên toàn bộ tài khoản CLI (Codex & Claude).\n• Khi tài khoản đang dùng tụt xuống ≤ ${data.reservePercent}%, plugin tự động chuyển sang tài khoản khác còn hạn mức.\n• Chỉ tạm dừng khi TẤT CẢ tài khoản không bị khoá đều ≤ ${data.reservePercent}%.`
+    : `Protects your 5-hour quota across all CLI accounts (Codex & Claude).\n• When the active account drops to ≤ ${data.reservePercent}%, the plugin automatically fails over to another available account.\n• Only pauses when ALL unlocked accounts are ≤ ${data.reservePercent}%.`
 
   const swModeInfo = isVi
-    ? `Quyền thao tác file của Codex cho hội thoại đang chọn (${hasSession ? (data.writeInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• Chế độ Đọc: Codex chỉ đọc/phân tích và trả patch gợi ý, không tự sửa file.\n• Chế độ Sửa: Codex được phép tạo/sửa file trực tiếp trong thư mục dự án.\n• Nút "Mặc định": Áp dụng sẵn cho mọi hội thoại mới mở.`
-    : `Controls file permissions for Codex in this conversation (${hasSession ? (data.writeInherited ? 'inheriting Default' : 'Custom for this chat') : 'no chat selected'}).\n• Read mode: Codex is read-only and returns suggestions/patches.\n• Write mode: Codex may create and edit files directly in the open workspace.\n• "Default" button: Applies automatically to all new conversations.`
+    ? `Quyền thao tác file của Agent được giao việc trong hội thoại đang chọn (${hasSession ? (data.writeInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• Chế độ Đọc: Agent chỉ đọc/phân tích và trả patch gợi ý, không tự sửa file.\n• Chế độ Sửa: Agent được phép tạo/sửa file trực tiếp trong thư mục dự án.\n• Nút "Mặc định": Áp dụng sẵn cho mọi hội thoại mới mở.`
+    : `Controls file permissions for delegated agents in this conversation (${hasSession ? (data.writeInherited ? 'inheriting Default' : 'Custom for this chat') : 'no chat selected'}).\n• Read mode: Agents are read-only and return suggestions/patches.\n• Write mode: Agents may create and edit files directly in the open workspace.\n• "Default" button: Applies automatically to all new conversations.`
 
   const swWriteWarnInfo = isVi
-    ? 'Cảnh báo: Chế độ Sửa đang BẬT cho hội thoại này.\n• Codex được phép trực tiếp tạo và chỉnh sửa file trong thư mục dự án đang mở.\n• Codex vẫn bị chặn xoá file, cài gói mới hoặc chạy git push/reset.\n• Sau khi Codex sửa xong, agent chính sẽ rà soát lại git diff và kiểm tra build/test trước khi báo hoàn thành.'
-    : 'Warning: Write mode is ON for this conversation.\n• Codex is allowed to directly create and edit files inside the open project folder.\n• Codex is still blocked from deleting files, installing packages, or running git push/reset.\n• After Codex finishes, the main agent reviews git diff and verifies build/test before reporting done.'
+    ? 'Cảnh báo: Chế độ Sửa đang BẬT cho hội thoại này.\n• Agent được giao việc có thể trực tiếp tạo và chỉnh sửa file trong thư mục dự án đang mở.\n• Agent vẫn bị chặn xoá file, cài gói mới hoặc chạy git push/reset.\n• Sau khi Agent sửa xong, agent chính sẽ rà soát lại git diff và kiểm tra build/test trước khi báo hoàn thành.'
+    : 'Warning: Write mode is ON for this conversation.\n• Delegated agents are allowed to directly create and edit files inside the open project folder.\n• They are still blocked from deleting files, installing packages, or running git push/reset.\n• After they finish, the main agent reviews git diff and verifies build/test before reporting done.'
 
   const writeWarnActive = !routerOff && data.writeOn
   const smartOn = data.accountStrategy !== 'sticky'

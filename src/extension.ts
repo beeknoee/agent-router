@@ -154,7 +154,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.pluginBinDir = join(context.extensionPath, 'plugins', 'codex-router', 'bin')
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95)
     this.statusBar.command = 'codex-router.openPanel'
-    this.statusBar.text = 'Codex'
+    this.statusBar.text = 'Agent Router'
     this.statusBar.tooltip = HOST_STRINGS[this.getLang(prefs)].statusTooltipInit
     this.statusBar.show()
 
@@ -363,7 +363,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     const now = Date.now()
     const pct5h = this.codexLimits.p ? leftPct(this.codexLimits.p, now) : null
 
-    let text = pct5h !== null ? `Codex 5h ${pct5h}%` : 'Codex'
+    let text = pct5h !== null ? `Codex 5h ${pct5h}%` : 'Agent Router'
     if (this.running.length > 0) {
       text = t.statusRunning(this.running.length)
     } else if (off === 'disabled') {
@@ -953,8 +953,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
             const mode: 'off' | 'fallback' | 'primary' = msg.mode
             setBeeApiMode(mode)
             const labels = lang === 'vi'
-              ? { off: 'Tắt', fallback: 'Dự phòng khi hết Codex', primary: 'Ưu tiên Bee Platform' }
-              : { off: 'Off', fallback: 'Fallback when Codex is low', primary: 'Bee Platform Primary' }
+              ? { off: 'Tắt', fallback: 'Dự phòng khi hết quota CLI', primary: 'Ưu tiên Bee Platform' }
+              : { off: 'Off', fallback: 'Fallback when CLI quota is low', primary: 'Bee Platform Primary' }
             this.showNotice(`Bee Platform: ${labels[mode]}.`)
             this.pushState()
           }
