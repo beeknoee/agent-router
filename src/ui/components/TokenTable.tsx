@@ -104,7 +104,8 @@ export function TokenTable({ data, t, isVi, minimalMode, onPost }: TokenTablePro
               else if (r.account === 'openai-api') account = 'OpenAI API'
               else if (r.account === 'claude-api') account = 'Claude API'
               else if (r.account === 'claude-cli' || r.account.startsWith('claude:')) account = 'Claude'
-              else if (!account || account === 'default') account = '#1'
+              // The default account was removed, so #1 is now a different account.
+              else if (!account || account === 'default') account = 'Codex'
               const modelDetails = [r.tier, r.mode].filter(Boolean).join(' · ')
               const tip = [
                 `${t.runningTaskLabel}${task}`,

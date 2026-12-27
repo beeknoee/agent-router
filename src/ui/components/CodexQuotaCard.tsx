@@ -315,18 +315,16 @@ export function CodexQuotaCard({
                   </button>
                 )
               )}
-              {!slot.isDefault && (
-                <button
-                  type="button"
-                  class={`remove-acct-btn hover-reveal-btn${removePending ? ' is-pending' : ''}`}
-                  disabled={data.authBusy !== 'idle' || removePending}
-                  data-tip={rmTip}
-                  aria-label={rmTip}
-                  onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
-                >
-                  {removePending ? <SpinnerIcon /> : '×'}
-                </button>
-              )}
+              <button
+                type="button"
+                class={`remove-acct-btn hover-reveal-btn${removePending ? ' is-pending' : ''}`}
+                disabled={data.authBusy !== 'idle' || removePending}
+                data-tip={rmTip}
+                aria-label={rmTip}
+                onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
+              >
+                {removePending ? <SpinnerIcon /> : '×'}
+              </button>
             </>
           ) : (
             <span class="acct-actions-wrap" ref={actionsWrapRef}>
@@ -364,19 +362,17 @@ export function CodexQuotaCard({
                     </button>
                   )
                 )}
-                {!slot.isDefault && (
-                  <button
-                    type="button"
-                    class={`remove-acct-btn${removePending ? ' is-pending' : ''}`}
-                    disabled={data.authBusy !== 'idle' || removePending}
-                    tabIndex={showActions ? 0 : -1}
-                    data-tip={rmTip}
-                    aria-label={rmTip}
-                    onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
-                  >
-                    {removePending ? <SpinnerIcon /> : '×'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  class={`remove-acct-btn${removePending ? ' is-pending' : ''}`}
+                  disabled={data.authBusy !== 'idle' || removePending}
+                  tabIndex={showActions ? 0 : -1}
+                  data-tip={rmTip}
+                  aria-label={rmTip}
+                  onClick={() => onPost({ type: 'removeCodexAccount', accountId: slot.id })}
+                >
+                  {removePending ? <SpinnerIcon /> : '×'}
+                </button>
               </span>
               <button
                 type="button"

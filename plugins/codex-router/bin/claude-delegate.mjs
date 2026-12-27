@@ -121,22 +121,22 @@ export function orderTimestamp(store) {
 
 // Accounts keep the user's top-to-bottom drag order (#1 -> #2 -> #3...), which is the priority order.
 export function readClaudeAccountsStore(dir) {
-  const store = readJson(join(dir, 'claude-accounts.json'), { accounts: [] })
-  if (!Array.isArray(store?.accounts)) throw new Error('Invalid Claude accounts store.')
+  const store = readJson(join(dir, 'claude-accounts.json'), {})
   const accounts = []
-  for (const entry of store.accounts) {
+  // Only a missing list implies the default account. A saved list is used as is, even when empty.
+  for (const entry of Array.isArray(store?.accounts) ? store.accounts : [{ id: 'default' }]) {
     const id = entry?.id
     if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || accounts.some(a => a.id === id)) continue
-    if (id !== 'default' && accounts.filter(a => a.id !== 'default').length >= 9) continue
+    if (accounts.length >= 10) break
     accounts.push({
       id, locked: entry.locked === true,
       configDir: id === 'default' ? '' : (typeof entry.configDir === 'string' && entry.configDir.trim()) || join(dir, 'claude-profiles', id),
     })
   }
-  if (!accounts.some(a => a.id === 'default')) accounts.unshift({ id: 'default', locked: false, configDir: '' })
   accounts.forEach((account, i) => { account.label = 'Claude #' + (i + 1) })
+  const active = accounts.find(a => a.id === store?.activeId) ?? accounts.find(a => !a.locked) ?? accounts[0]
   return {
-    activeId: accounts.some(a => a.id === store.activeId) ? store.activeId : 'default',
+    activeId: active?.id ?? '',
     orderUpdatedAt: orderTimestamp(store),
     accounts,
   }
@@ -314,7 +314,7 @@ async function main() {
     for (;;) {
       const selected = reserveAccount(dir, path, smart, session, attempted)
       if (!selected) {
-        fallbackReason = attempt ? 'Claude rate/quota limit reached' : 'All Claude accounts are locked or cooling down'
+        fallbackReason = attempt ? 'Claude rate/quota limit reached' : 'No Claude account is available (removed, locked or cooling down)'
         attempt ??= { failed: true, result: '[claude error] ' + fallbackReason }
         break
       }

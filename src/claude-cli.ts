@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { clearAccountHealthEntry, readAccountHealthMap, recentAccountHealth, type AccountHealthError } from './metrics'
 import { cacheModelCatalog, mapRouting, type RouteMode, type Tier } from './routing'
-import { CONFIG_PATH, DATA_DIR, accountsInOrder } from './state'
+import { CONFIG_PATH, DATA_DIR, accountsInOrder, fallbackActiveId } from './state'
 import { parseSubscriptionDate } from './subscription-date'
 
 export type ClaudeCliMode = 'off' | 'on'
@@ -63,6 +63,7 @@ const REMOTE_MODELS_TTL_MS = 6 * 60 * 60 * 1000
 const SESSION_PATH = join(DATA_DIR, 'claude-session-accounts.json')
 const PROVIDERS_PATH = join(DATA_DIR, 'session-providers.json')
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000
+const MAX_ACCOUNTS = 10
 
 const BARE_ALIAS_MAP: Record<string, string> = {
   opus: 'claude-opus-5-5',
@@ -304,33 +305,24 @@ export function pinSessionProvider(sessionId: string, provider: CliProvider): vo
 }
 
 export function readClaudeAccountsStore(): AccountsStore {
-  const defaultAccount: ClaudeAccountEntry = { id: 'default', label: 'Claude #1', configDir: '' }
+  const parsed = readStoredObject<Partial<AccountsStore>>(CLAUDE_ACCOUNTS_PATH, {})
+  // Only a missing list implies the default account. A saved list is used as is, even when empty.
+  if (!Array.isArray(parsed.accounts)) {
+    return { activeId: 'default', accounts: [{ id: 'default', label: 'Claude #1', configDir: '' }] }
+  }
   const accounts: ClaudeAccountEntry[] = []
-  let defaultIndex: number | undefined
-  let parsed: Partial<AccountsStore>
-  try { parsed = JSON.parse(readFileSync(CLAUDE_ACCOUNTS_PATH, 'utf8')) } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    return { activeId: 'default', accounts: [defaultAccount] }
-  }
-  if (!Array.isArray(parsed?.accounts)) throw new Error('Invalid Claude accounts store.')
   for (const item of parsed.accounts) {
-    const lastEmail = typeof item?.lastEmail === 'string' && item.lastEmail.trim() ? item.lastEmail.trim() : undefined
-    if (item?.id === 'default') {
-      defaultIndex ??= accounts.length
-      defaultAccount.locked = item.locked === true
-      if (lastEmail) defaultAccount.lastEmail = lastEmail
-    } else if (typeof item?.id === 'string' && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some(a => a.id === item.id)) {
-      const configDir = typeof item.configDir === 'string' && item.configDir.trim()
-      accounts.push({
-        id: item.id, label: `Claude #${accounts.length + 1}`,
-        configDir: configDir || join(DATA_DIR, 'claude-profiles', item.id), locked: item.locked === true,
-        ...(lastEmail ? { lastEmail } : {}),
-      })
-    }
+    const id = item?.id
+    if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || accounts.length >= MAX_ACCOUNTS || accounts.some(a => a.id === id)) continue
+    const lastEmail = typeof item.lastEmail === 'string' && item.lastEmail.trim() ? item.lastEmail.trim() : undefined
+    const customDir = typeof item.configDir === 'string' ? item.configDir.trim() : ''
+    accounts.push({
+      id, label: `Claude #${accounts.length + 1}`,
+      configDir: id === 'default' ? '' : customDir || join(DATA_DIR, 'claude-profiles', id), locked: item.locked === true,
+      ...(lastEmail ? { lastEmail } : {}),
+    })
   }
-  accounts.splice(defaultIndex ?? 0, 0, defaultAccount)
-  numberClaudeAccounts(accounts)
-  const activeId = accounts.find(a => a.id === parsed.activeId)?.id ?? 'default'
+  const activeId = accounts.find(a => a.id === parsed.activeId)?.id ?? fallbackActiveId(accounts)
   // Keep the reorder stamp across later writes of this store.
   const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : undefined
   return { activeId, accounts, ...(orderUpdatedAt ? { orderUpdatedAt } : {}) }
@@ -347,12 +339,13 @@ function editAccounts<T extends { ok: boolean }>(edit: (store: AccountsStore) =>
 
 export function addClaudeAccount() {
   return editAccounts((store): { ok: boolean; account?: ClaudeAccountEntry } => {
-    if (store.accounts.length >= 10) return { ok: false }
+    if (store.accounts.length >= MAX_ACCOUNTS) return { ok: false }
     const id = randomUUID()
     const configDir = join(DATA_DIR, 'claude-profiles', id)
     mkdirSync(configDir, { recursive: true })
     const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir }
     store.accounts.push(account)
+    if (!store.activeId) store.activeId = id
     return { ok: true, account }
   })
 }
@@ -370,15 +363,20 @@ export function reorderClaudeAccounts(order: string[]): { ok: boolean; store: Ac
   })
 }
 
+/** Forgets the account and its cached state. Sign-in folders, including ~/.claude, are left untouched. */
 export function removeClaudeAccount(id: string) {
-  return editAccounts(store => {
+  let configDir = ''
+  const result = editAccounts(store => {
     const index = store.accounts.findIndex(a => a.id === id)
-    if (id === 'default' || index < 0) return { ok: false }
+    if (index < 0) return { ok: false }
+    configDir = store.accounts[index].configDir
     store.accounts.splice(index, 1)
     numberClaudeAccounts(store.accounts)
-    if (store.activeId === id) store.activeId = store.accounts.find(a => !a.locked)?.id ?? 'default'
+    if (store.activeId === id) store.activeId = fallbackActiveId(store.accounts)
     return { ok: true }
   })
+  if (result.ok) clearClaudeAccountCaches(id, configDir)
+  return result
 }
 
 export function setActiveClaudeAccount(id: string) {
@@ -672,7 +670,7 @@ export function startClaudeLogin(configDir?: string, onExit?: () => void): Promi
       shell: process.platform === 'win32', detached: true, stdio: 'ignore', windowsHide: true, env: profileEnv(configDir),
     })
     child.once('error', () => resolve({ ok: false, message: 'Could not start Claude login.' }))
-    if (onExit) child.once('exit', onExit)
+    if (typeof onExit === 'function') child.once('exit', onExit)
     child.once('spawn', () => {
       child.unref()
       resolve({ ok: true, message: 'Opening Claude login...' })

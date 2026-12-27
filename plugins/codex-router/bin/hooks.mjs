@@ -33,11 +33,10 @@ function modelLabel(entry) {
   return ''
 }
 
-// Without an entry in the store, the default account exists and is unlocked.
+// Without a saved list, the default account exists and is unlocked. An empty list means no accounts.
 function hasUnlockedAccount(fileName) {
   const { accounts } = readJsonQuiet(join(DATA_DIR, fileName))
-  const entries = Array.isArray(accounts) ? accounts.filter(a => typeof a?.id === 'string') : []
-  return !entries.some(a => a.id === 'default') || entries.some(a => a.locked !== true)
+  return !Array.isArray(accounts) || accounts.some(a => typeof a?.id === 'string' && a.locked !== true)
 }
 
 // Claude is on by default: a fresh install has no claude-cli.json yet.
@@ -351,7 +350,11 @@ function handlePreInvocation(input) {
   const priorityOn = readPriorityOn(conversationId)
   const writeOn = readWriteOn(conversationId)
   const offState = readOffState()
-  const routerActive = offState === 'enabled' || hasActiveApi(offState, writeOn) || (offState === 'auto' && claudeCliReady())
+  // Never tell the agent to delegate when no account or API can take the task.
+  // While enabled, a fallback API also counts: it runs when no CLI is available.
+  const routerActive = hasActiveApi(offState === 'enabled' ? 'auto' : offState, writeOn) ||
+    (offState !== 'disabled' && claudeCliReady()) ||
+    (offState === 'enabled' && hasUnlockedAccount('accounts.json'))
   // Only promote active session & inject once per user turn (invocationNum === 0 = user just sent a message).
   const isFirstOfTurn = invocationNum === 0
   recordActiveSession(input, isFirstOfTurn)

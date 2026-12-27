@@ -148,32 +148,26 @@ const accountsPath = join(dirname(ledger), 'accounts.json')
 function readAccountsStore() {
   const accounts = []
   const seen = new Set()
-  let activeId = 'default'
-  let orderUpdatedAt = 0
-  try {
-    const parsed = JSON.parse(readFileSync(accountsPath, 'utf8'))
-    if (Array.isArray(parsed?.accounts)) {
-      for (const a of parsed.accounts) {
-        if (!a || typeof a !== 'object' || typeof a.id !== 'string') continue
-        const id = a.id.trim()
-        if (!id || !/^[\w-]+$/.test(id) || seen.has(id)) continue
-        seen.add(id)
-        const isDefault = id === 'default'
-        accounts.push({
-          id,
-          label: (typeof a.label === 'string' && a.label.trim()) ? a.label.trim() : isDefault ? 'TK 1' : id,
-          codexHome: isDefault ? '' : (typeof a.codexHome === 'string' && a.codexHome.trim())
-            ? a.codexHome.trim()
-            : join(dirname(ledger), 'profiles', id),
-          ...(a.locked === true ? { locked: true } : {}),
-        })
-      }
-    }
-    if (typeof parsed?.activeId === 'string' && seen.has(parsed.activeId)) activeId = parsed.activeId
-    orderUpdatedAt = orderTimestamp(parsed)
-  } catch {}
-  if (!seen.has('default')) accounts.unshift({ id: 'default', label: 'TK 1', codexHome: '' })
-  return { activeId, orderUpdatedAt, accounts }
+  let parsed
+  try { parsed = JSON.parse(readFileSync(accountsPath, 'utf8')) } catch {}
+  // Only a missing list implies the default account. A saved list is used as is, even when empty.
+  for (const a of Array.isArray(parsed?.accounts) ? parsed.accounts : [{ id: 'default' }]) {
+    if (!a || typeof a !== 'object' || typeof a.id !== 'string') continue
+    const id = a.id.trim()
+    if (!id || !/^[\w-]+$/.test(id) || seen.has(id)) continue
+    seen.add(id)
+    const isDefault = id === 'default'
+    accounts.push({
+      id,
+      label: (typeof a.label === 'string' && a.label.trim()) ? a.label.trim() : isDefault ? 'TK 1' : id,
+      codexHome: isDefault ? '' : (typeof a.codexHome === 'string' && a.codexHome.trim())
+        ? a.codexHome.trim()
+        : join(dirname(ledger), 'profiles', id),
+      ...(a.locked === true ? { locked: true } : {}),
+    })
+  }
+  const active = accounts.find(a => a.id === parsed?.activeId) ?? accounts.find(a => !a.locked) ?? accounts[0]
+  return { activeId: active?.id ?? '', orderUpdatedAt: orderTimestamp(parsed), accounts }
 }
 
 // Change only activeId in the stored file. The accounts carry fields this script does not read.
@@ -265,13 +259,17 @@ const readProviderAccounts = () => claude ? readClaudeAccountsStore(dirname(ledg
 const accountsStore = readProviderAccounts()
 const unlockedAccounts = accountsStore.accounts.filter((a) => !a.locked)
 if (unlockedAccounts.length === 0) {
-  if (claude) {
-    console.error('Claude CLI unavailable: all accounts locked.')
+  const noAccounts = accountsStore.accounts.length === 0
+  // As the second route, a provider without accounts must not hide the first provider's reply.
+  if (claude || (noAccounts && args['mcp-route'] === 'secondary')) {
+    console.error(`${claude ? 'Claude' : 'Codex'} CLI unavailable: ${noAccounts ? 'no accounts' : 'all accounts locked'}.`)
     process.exit(UNAVAILABLE)
   }
-  const fb = await runFallback('all Codex accounts locked')
+  const fb = await runFallback(noAccounts ? 'no Codex accounts' : 'all Codex accounts locked')
   if (fb !== null) process.exit(fb)
-  console.log('[codex is paused: all Codex accounts are currently locked by the user. Nothing was sent to Codex. Unlock an account in Codex Router to resume.]')
+  console.log(noAccounts
+    ? '[codex is paused: there are no Codex accounts. Nothing was sent to Codex. Add an account in Codex Router to resume.]'
+    : '[codex is paused: all Codex accounts are currently locked by the user. Nothing was sent to Codex. Unlock an account in Codex Router to resume.]')
   process.exit(0)
 }
 const signedIn = args['mcp-route'] === 'secondary' ? await signedInIds(provider, unlockedAccounts) : null

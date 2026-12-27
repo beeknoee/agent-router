@@ -185,7 +185,8 @@ function selectCliProvider(cfg, session, succeeded) {
     })
 
     const rawCodex = readJsonSafe(join(DATA_DIR, 'accounts.json'))?.accounts
-    const codexUnlocked = Array.isArray(rawCodex) && rawCodex.length
+    // An empty list means every account was removed. Only a missing list implies the default account.
+    const codexUnlocked = Array.isArray(rawCodex)
       ? rawCodex.filter(a => a && typeof a.id === 'string' && a.locked !== true)
       : [{ id: 'default' }]
     const codexHealthy = healthyAccounts(codexUnlocked, 'codex', now)

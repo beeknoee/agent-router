@@ -44,6 +44,7 @@ import {
   CodexCliStatus,
   LoginHandle,
   checkAntigravityLimits,
+  clearAccountHealthEntry,
   probeAllCodexAccounts,
   readPanelLedger,
   runCodexLogout,
@@ -295,22 +296,26 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   private applyAccountsProbe(res: { activeId: string; slots: CodexAccountSlot[] }): void {
+    // A probe that started before a removal still reports the removed account.
+    const live = readCodexAccountsStore().accounts
+    const slots = res.slots.filter((s) => live.some((a) => a.id === s.id))
     this.activeAccountId = res.activeId
-    this.codexAccounts = res.slots
-    const activeSlot = res.slots.find((s) => s.isActive) || res.slots[0]
-    this.codexStatus = res.slots.some((s) => s.status === 'ok')
+    this.codexAccounts = slots
+    const activeSlot = slots.find((s) => s.isActive) || slots[0]
+    this.codexStatus = slots.some((s) => s.status === 'ok')
       ? 'ok'
       : (activeSlot?.status || 'unknown')
     this.codexAccount = activeSlot?.account || {}
     this.codexLimits = activeSlot?.limits || { at: 0, plan: '' }
-    const signedInLimits = res.slots.filter((s) => s.status === 'ok' && !s.locked).map((s) => s.limits)
-    applyGuardMulti(signedInLimits.length ? signedInLimits : [this.codexLimits], this.getReservePercent())
+    const signedInLimits = slots.filter((s) => s.status === 'ok' && !s.locked).map((s) => s.limits)
+    applyGuardMulti(signedInLimits.length || !live.length ? signedInLimits : [this.codexLimits], this.getReservePercent())
   }
 
-  private findAccountHome(accountId?: string): { id: string; label: string; codexHome?: string } {
+  // Undefined for a removed account, so its actions never reach another account or ~/.codex.
+  private findAccountHome(accountId?: string): { id: string; label: string; codexHome?: string } | undefined {
     const store = readCodexAccountsStore()
-    const found = store.accounts.find((a) => a.id === accountId) || store.accounts.find((a) => a.id === store.activeId) || store.accounts[0]
-    return { id: found?.id || 'default', label: found?.label || 'TK 1', codexHome: found?.codexHome || undefined }
+    const found = store.accounts.find((a) => a.id === (accountId || store.activeId))
+    return found && { id: found.id, label: found.label, codexHome: found.codexHome || undefined }
   }
 
   public async refreshFast(): Promise<void> {
@@ -420,7 +425,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       lang: this.getLang(prefs),
       minimalMode: prefs.minimalMode ?? this.context.globalState.get<boolean>('minimalMode', false),
       cardOrder: prefs.cardOrder ?? this.context.globalState.get<string[]>('cardOrder'),
-      codexStatus: this.codexStatus,
+      // A stale "missing" would hide the button that adds the first account back.
+      codexStatus: live.accounts.length ? this.codexStatus : 'unknown',
       claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
       claudeCompact: prefs.claudeCompact ?? this.context.globalState.get('claudeCompact', false),
       codexCompact: prefs.codexCompact ?? this.context.globalState.get('codexCompact', false),
@@ -441,10 +447,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       writeDefault: readWriteDefault(),
       writeInherited: readWriteOverride(sessionId) === null,
       codexLimits: this.codexLimits,
-      codexAccounts: live.accounts.flatMap(account => {
-        const slot = this.codexAccounts.find(s => s.id === account.id)
+      codexAccounts: live.accounts.map((account): CodexAccountSlot => {
+        // Include accounts that are not probed yet: an empty list tells the UI there are none.
+        const slot = this.codexAccounts.find(s => s.id === account.id) ?? {
+          id: account.id, codexHome: account.codexHome, isDefault: account.id === 'default', status: 'unknown' as const,
+          account: account.lastEmail ? { email: account.lastEmail } : {}, limits: { at: 0, plan: '' },
+        }
         const locked = Boolean(account.locked)
-        return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : []
+        return { ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }
       }),
       activeAccountId: effectiveActiveAccountId,
       codexRouting,
@@ -754,7 +764,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
             this.pushState()
             break
           }
-          await this.refreshFast()
+          // Set before any await, so a second click cannot add another account.
           this.authBusy = 'login'
           this.authAccountId = added.account.id
           this.loginUrl = ''
@@ -778,9 +788,10 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'removeCodexAccount': {
           const targetId = typeof msg.accountId === 'string' ? msg.accountId : ''
-          if (!targetId || targetId === 'default') break
+          if (!targetId) break
           const removed = removeCodexAccount(targetId)
           if (removed.ok) {
+            clearAccountHealthEntry(`codex:${targetId}`)
             this.showNotice(lang === 'vi' ? 'Đã xoá hồ sơ tài khoản Codex.' : 'Removed Codex account profile.')
             await this.refreshAll()
           }
@@ -822,6 +833,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'codexLogin': {
           if (this.authBusy !== 'idle') break
           const acc = this.findAccountHome(typeof msg.accountId === 'string' ? msg.accountId : undefined)
+          if (!acc) break
           this.authBusy = 'login'
           this.authAccountId = acc.id
           this.loginUrl = ''
@@ -846,6 +858,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'codexLogout': {
           if (this.authBusy !== 'idle') break
           const acc = this.findAccountHome(typeof msg.accountId === 'string' ? msg.accountId : undefined)
+          if (!acc) break
           const pick = await vscode.window.showWarningMessage(
             `${t.confirmLogoutTitle} (${acc.label})`,
             t.confirmLogoutBtn,
@@ -883,6 +896,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         case 'codexResetQuota': {
           if (this.resetBusy) break
           const acc = this.findAccountHome(typeof msg.accountId === 'string' ? msg.accountId : undefined)
+          if (!acc) break
           this.resetBusy = true
           this.resetAccountId = acc.id
           this.showNotice(t.resetRunning)
@@ -987,8 +1001,26 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           this.pushState()
           break
         case 'addClaudeAccount': {
-          if (addClaudeAccount().ok) await this.refreshClaudeProbe()
-          else this.showNotice('Maximum number of Claude accounts reached.')
+          const hidden = !readClaudeCliConfig().showCard
+          if (hidden) setClaudeShowCard(true)
+          if (hidden && readClaudeAccountsStore().accounts.length > 0) {
+            await this.refreshClaudeProbe()
+            this.showNotice(lang === 'vi' ? 'Đã hiện lại thẻ Claude CLI.' : 'Shown Claude CLI cards.')
+            this.pushState()
+            break
+          }
+          const added = addClaudeAccount()
+          if (added.ok && added.account) {
+            const acc = added.account
+            const loginRes = await startClaudeLogin(acc.configDir, () => {
+              clearClaudeAccountCaches(acc.id, acc.configDir)
+              void this.refreshClaudeProbe().then(() => this.pushState()).catch(() => {})
+            })
+            await this.refreshClaudeProbe()
+            this.showNotice(loginRes.ok
+              ? (lang === 'vi' ? `Đã thêm ${acc.label} — đang mở đăng nhập Claude...` : `Added ${acc.label} — opening Claude login...`)
+              : loginRes.message)
+          } else this.showNotice(lang === 'vi' ? 'Đã đạt giới hạn tối đa 10 tài khoản Claude.' : 'Maximum number of Claude accounts reached.')
           this.pushState()
           break
         }

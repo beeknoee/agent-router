@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ClaudeAccountSlot } from '../../claude-cli'
 import { AccountHealthAlert, MinimalQuotaRing, accountHealthDisplay } from './CodexQuotaCard'
 import { CliInstallButton } from './InstallGuideModal'
-import { ClaudeLogo, ClockIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../icons'
+import { ClaudeLogo, ClockIcon, LockClosedIcon, LockOpenIcon, LoginIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../icons'
 import type { PostMessageFn, WebviewStrings } from '../types'
 import { barClass, cap, codexLeftPct, fmtSubDateTime, hhmm, leftText, resetLabel, shortWinLabel, subExpirySeverity, winName } from '../utils'
 
@@ -25,7 +25,7 @@ interface ClaudeQuotaCardProps {
 }
 
 export function ClaudeQuotaCard({
-  slot, slotIdx, hasMulti, t, isVi, now, isCompact, minimalMode, warnThreshold, isPending, onOpenSettings, onOpenInstallGuide, onPost,
+  slot, slotIdx, hasMulti, t, isVi, now, isCompact, minimalMode, warnThreshold, isPending, onOpenInstallGuide, onPost,
   npmAvailable, installingClaude,
 }: ClaudeQuotaCardProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
@@ -42,7 +42,6 @@ export function ClaudeQuotaCard({
   const { status, account, limits } = slot
   const active = slot.isActive && !slot.locked
   const canSelect = hasMulti && !slot.isActive && !slot.locked && status === 'ok'
-  const first = slotIdx === 0
   const title = hasMulti ? `${slotIdx + 1}. Claude` : 'Claude'
   const accountLabel = account?.email || slot.label
   const selectTip = isVi ? `Chuyển sang tài khoản ${accountLabel}` : `Switch to ${accountLabel}`
@@ -92,10 +91,9 @@ export function ClaudeQuotaCard({
   const removePending = isPending(`removeClaudeAccount:${slot.id}`)
   const lockTip = slot.locked ? (isVi ? 'Mở khoá' : 'Unlock') : (isVi ? 'Khoá' : 'Lock')
   const removeTip = isVi ? `Xoá tài khoản ${accountLabel}` : `Remove account ${accountLabel}`
-  const hidePending = first && isPending('setClaudeShowCard')
   const compactPending = isPending(`setCompact:claude:${slot.id}`)
   const compactTip = isCompact ? t.expandTip : t.compactTip
-  const showActions = actionsOpen || authPending || removePending || hidePending
+  const showActions = actionsOpen || authPending || removePending
   const actionTabIndex = showActions ? 0 : -1
   const moreTip = showActions ? (isVi ? 'Thu gọn' : 'Collapse') : (isVi ? 'Mở rộng' : 'More actions')
 
@@ -145,13 +143,11 @@ export function ClaudeQuotaCard({
                   {authPending ? <SpinnerIcon /> : status === 'ok' ? <LogoutIcon /> : <LoginIcon />}
                 </button>
               )}
-              {!slot.isDefault && (
-                <button type="button" class={'remove-acct-btn hover-reveal-btn' + (removePending ? ' is-pending' : '')} disabled={removePending}
-                  data-tip={removeTip} aria-label={removeTip}
-                  onClick={() => onPost({ type: 'removeClaudeAccount', accountId: slot.id })}>
-                  {removePending ? <SpinnerIcon /> : '×'}
-                </button>
-              )}
+              <button type="button" class={'remove-acct-btn hover-reveal-btn' + (removePending ? ' is-pending' : '')} disabled={removePending}
+                data-tip={removeTip} aria-label={removeTip}
+                onClick={() => onPost({ type: 'removeClaudeAccount', accountId: slot.id })}>
+                {removePending ? <SpinnerIcon /> : '×'}
+              </button>
             </>
           ) : (
             <span class="acct-actions-wrap" ref={actionsRef}>
@@ -163,23 +159,11 @@ export function ClaudeQuotaCard({
                     {authPending ? <SpinnerIcon /> : status === 'ok' ? <LogoutIcon /> : <LoginIcon />}
                   </button>
                 )}
-                {!slot.isDefault && (
-                  <button type="button" class="remove-acct-btn" tabIndex={actionTabIndex} disabled={removePending}
-                    data-tip={removeTip} aria-label={removeTip}
-                    onClick={() => onPost({ type: 'removeClaudeAccount', accountId: slot.id })}>
-                    {removePending ? <SpinnerIcon /> : '×'}
-                  </button>
-                )}
-                {first && <button type="button" class="mini-btn mini-icon" tabIndex={actionTabIndex}
-                  data-tip={t.settingsTitle} aria-label={t.settingsTitle}
-                  onClick={() => { setActionsOpen(false); onOpenSettings() }}>
-                  <SettingsIcon />
-                </button>}
-                {first && <button type="button" class="remove-acct-btn" tabIndex={actionTabIndex} disabled={hidePending}
-                  data-tip={t.hideClaudeCardTip} aria-label={t.hideClaudeCardTip}
-                  onClick={() => onPost({ type: 'setClaudeShowCard', show: false })}>
-                  {hidePending ? <SpinnerIcon /> : '×'}
-                </button>}
+                <button type="button" class="remove-acct-btn" tabIndex={actionTabIndex} disabled={removePending}
+                  data-tip={removeTip} aria-label={removeTip}
+                  onClick={() => onPost({ type: 'removeClaudeAccount', accountId: slot.id })}>
+                  {removePending ? <SpinnerIcon /> : '×'}
+                </button>
               </span>
               <button type="button" class={'acct-more-btn' + (showActions ? ' open' : '')}
                 data-tip={moreTip} aria-label={moreTip} aria-expanded={showActions}

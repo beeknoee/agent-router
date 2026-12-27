@@ -8,7 +8,7 @@ var package_default = {
   name: "codex-router",
   displayName: "Agent Router",
   description: "%ext.description%",
-  version: "0.10.6",
+  version: "0.10.7",
   publisher: "beeknoee",
   author: "beeknoee",
   license: "MIT",
@@ -154,7 +154,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 // src/i18n-locales.ts
 var EXTRA_HOST_STRINGS = {
@@ -1924,38 +1924,39 @@ function writePriorityMode(sessionId, on) {
   if (!isValidSessionId(sessionId)) return false;
   return ensureWrite(join(DATA_DIR, "codex-priority", `${sessionId}.txt`), on ? "on" : "off");
 }
+function fallbackActiveId(accounts) {
+  return (accounts.find((a) => !a.locked) ?? accounts[0])?.id ?? "";
+}
 function readCodexAccountsStore() {
-  const accounts = [];
-  const seen = /* @__PURE__ */ new Set();
-  let activeId = "default";
+  let parsed = null;
   try {
-    const parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, "utf8"));
-    if (Array.isArray(parsed.accounts)) {
-      for (const item of parsed.accounts) {
-        if (!item || typeof item !== "object") continue;
-        const id = typeof item.id === "string" ? item.id.trim() : "";
-        if (!id || !SAFE_ID.test(id) || seen.has(id)) continue;
-        seen.add(id);
-        const lastEmail = typeof item.lastEmail === "string" && item.lastEmail.trim() ? item.lastEmail.trim() : void 0;
-        if (id === "default") {
-          accounts.push({ ...DEFAULT_ACCOUNT, ...item.locked === true ? { locked: true } : {}, ...lastEmail ? { lastEmail } : {} });
-          continue;
-        }
-        const codexHome = typeof item.codexHome === "string" && item.codexHome.trim() ? item.codexHome.trim() : join(PROFILES_DIR, id);
-        const label = typeof item.label === "string" && item.label.trim() ? item.label.trim() : id;
-        accounts.push({ id, label, codexHome, ...item.locked === true ? { locked: true } : {}, ...lastEmail ? { lastEmail } : {} });
-      }
-    }
-    if (!seen.has("default")) accounts.unshift({ ...DEFAULT_ACCOUNT });
-    if (typeof parsed.activeId === "string" && seen.has(parsed.activeId)) {
-      activeId = parsed.activeId;
-    }
-    const renumber = (list) => list.map((a, idx) => ({ ...a, label: `#${idx + 1}` }));
-    const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : void 0;
-    return { activeId, accounts: renumber(accounts), ...orderUpdatedAt ? { orderUpdatedAt } : {} };
+    parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, "utf8"));
   } catch {
   }
-  return { activeId, accounts: [{ ...DEFAULT_ACCOUNT, label: "#1" }] };
+  if (!parsed || !Array.isArray(parsed.accounts)) {
+    return { activeId: DEFAULT_ACCOUNT.id, accounts: [{ ...DEFAULT_ACCOUNT, label: "#1" }] };
+  }
+  const accounts = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of parsed.accounts) {
+    if (!item || typeof item !== "object") continue;
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    if (!id || !SAFE_ID.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const lastEmail = typeof item.lastEmail === "string" && item.lastEmail.trim() ? item.lastEmail.trim() : void 0;
+    const customHome = typeof item.codexHome === "string" ? item.codexHome.trim() : "";
+    const codexHome = id === DEFAULT_ACCOUNT.id ? "" : customHome || join(PROFILES_DIR, id);
+    accounts.push({
+      id,
+      label: `#${accounts.length + 1}`,
+      codexHome,
+      ...item.locked === true ? { locked: true } : {},
+      ...lastEmail ? { lastEmail } : {}
+    });
+  }
+  const activeId = typeof parsed.activeId === "string" && seen.has(parsed.activeId) ? parsed.activeId : fallbackActiveId(accounts);
+  const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : void 0;
+  return { activeId, accounts, ...orderUpdatedAt ? { orderUpdatedAt } : {} };
 }
 function saveCodexAccountsStore(store) {
   const temp = `${ACCOUNTS_PATH}.${randomUUID()}.tmp`;
@@ -2010,10 +2011,7 @@ function addCodexAccount() {
   if (store.accounts.length >= MAX_ACCOUNTS) {
     return { ok: false, store };
   }
-  const used = new Set(store.accounts.map((a) => a.id));
-  let n = 2;
-  while (used.has(`acc-${n}`)) n += 1;
-  const id = `acc-${n}`;
+  const id = `acc-${randomUUID().slice(0, 8)}`;
   const codexHome = join(PROFILES_DIR, id);
   try {
     mkdirSync(codexHome, { recursive: true });
@@ -2022,20 +2020,25 @@ function addCodexAccount() {
   }
   const account = { id, label: `#${store.accounts.length + 1}`, codexHome };
   store.accounts.push(account);
+  if (!store.activeId) store.activeId = id;
   const ok = saveCodexAccountsStore(store);
   return { ok, account: ok ? account : void 0, store };
 }
+function isIsolatedProfile(codexHome) {
+  if (!codexHome) return false;
+  const path = relative(PROFILES_DIR, codexHome);
+  return path !== "" && !path.startsWith("..") && !isAbsolute(path);
+}
 function removeCodexAccount(id) {
   const store = readCodexAccountsStore();
-  if (!id || id === "default") return { ok: false, store };
   const target = store.accounts.find((a) => a.id === id);
   if (!target) return { ok: false, store };
   store.accounts = store.accounts.filter((a) => a.id !== id).map((a, idx) => ({ ...a, label: `#${idx + 1}` }));
   if (store.activeId === id) {
-    store.activeId = store.accounts[0]?.id || "default";
+    store.activeId = fallbackActiveId(store.accounts);
   }
   const ok = saveCodexAccountsStore(store);
-  if (ok && target.codexHome) {
+  if (ok && isIsolatedProfile(target.codexHome)) {
     try {
       rmSync(target.codexHome, { recursive: true, force: true });
     } catch {
@@ -2070,6 +2073,11 @@ function toggleCodexAccountLock(id) {
 }
 function applyGuardMulti(limitsList, reserve) {
   const st = readOffState();
+  if (limitsList.length === 0) {
+    if (st !== "auto") return st;
+    writeOffState("enabled");
+    return "enabled";
+  }
   const guardOn = readGuardOn();
   const withData = limitsList.filter((l) => l && l.at > 0 && l.p);
   if (withData.length === 0) {
@@ -3745,6 +3753,7 @@ var REMOTE_MODELS_TTL_MS = 6 * 60 * 60 * 1e3;
 var SESSION_PATH = join6(DATA_DIR, "claude-session-accounts.json");
 var PROVIDERS_PATH = join6(DATA_DIR, "session-providers.json");
 var SESSION_MAX_AGE2 = 7 * 24 * 60 * 60 * 1e3;
+var MAX_ACCOUNTS2 = 10;
 var BARE_ALIAS_MAP = {
   opus: "claude-opus-5-5",
   sonnet: "claude-sonnet-5-5",
@@ -3954,37 +3963,25 @@ function pinSessionProvider(sessionId, provider) {
   });
 }
 function readClaudeAccountsStore() {
-  const defaultAccount = { id: "default", label: "Claude #1", configDir: "" };
+  const parsed = readStoredObject(CLAUDE_ACCOUNTS_PATH, {});
+  if (!Array.isArray(parsed.accounts)) {
+    return { activeId: "default", accounts: [{ id: "default", label: "Claude #1", configDir: "" }] };
+  }
   const accounts = [];
-  let defaultIndex;
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync6(CLAUDE_ACCOUNTS_PATH, "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    return { activeId: "default", accounts: [defaultAccount] };
-  }
-  if (!Array.isArray(parsed?.accounts)) throw new Error("Invalid Claude accounts store.");
   for (const item of parsed.accounts) {
-    const lastEmail = typeof item?.lastEmail === "string" && item.lastEmail.trim() ? item.lastEmail.trim() : void 0;
-    if (item?.id === "default") {
-      defaultIndex ??= accounts.length;
-      defaultAccount.locked = item.locked === true;
-      if (lastEmail) defaultAccount.lastEmail = lastEmail;
-    } else if (typeof item?.id === "string" && /^[\w-]+$/.test(item.id) && accounts.length < 9 && !accounts.some((a) => a.id === item.id)) {
-      const configDir = typeof item.configDir === "string" && item.configDir.trim();
-      accounts.push({
-        id: item.id,
-        label: `Claude #${accounts.length + 1}`,
-        configDir: configDir || join6(DATA_DIR, "claude-profiles", item.id),
-        locked: item.locked === true,
-        ...lastEmail ? { lastEmail } : {}
-      });
-    }
+    const id = item?.id;
+    if (typeof id !== "string" || !/^[\w-]+$/.test(id) || accounts.length >= MAX_ACCOUNTS2 || accounts.some((a) => a.id === id)) continue;
+    const lastEmail = typeof item.lastEmail === "string" && item.lastEmail.trim() ? item.lastEmail.trim() : void 0;
+    const customDir = typeof item.configDir === "string" ? item.configDir.trim() : "";
+    accounts.push({
+      id,
+      label: `Claude #${accounts.length + 1}`,
+      configDir: id === "default" ? "" : customDir || join6(DATA_DIR, "claude-profiles", id),
+      locked: item.locked === true,
+      ...lastEmail ? { lastEmail } : {}
+    });
   }
-  accounts.splice(defaultIndex ?? 0, 0, defaultAccount);
-  numberClaudeAccounts(accounts);
-  const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? "default";
+  const activeId = accounts.find((a) => a.id === parsed.activeId)?.id ?? fallbackActiveId(accounts);
   const orderUpdatedAt = Number.isFinite(parsed.orderUpdatedAt) ? parsed.orderUpdatedAt : void 0;
   return { activeId, accounts, ...orderUpdatedAt ? { orderUpdatedAt } : {} };
 }
@@ -3998,12 +3995,13 @@ function editAccounts(edit) {
 }
 function addClaudeAccount() {
   return editAccounts((store) => {
-    if (store.accounts.length >= 10) return { ok: false };
+    if (store.accounts.length >= MAX_ACCOUNTS2) return { ok: false };
     const id = randomUUID5();
     const configDir = join6(DATA_DIR, "claude-profiles", id);
     mkdirSync6(configDir, { recursive: true });
     const account = { id, label: `Claude #${store.accounts.length + 1}`, configDir };
     store.accounts.push(account);
+    if (!store.activeId) store.activeId = id;
     return { ok: true, account };
   });
 }
@@ -4021,14 +4019,18 @@ function reorderClaudeAccounts(order) {
   });
 }
 function removeClaudeAccount(id) {
-  return editAccounts((store) => {
+  let configDir = "";
+  const result = editAccounts((store) => {
     const index = store.accounts.findIndex((a) => a.id === id);
-    if (id === "default" || index < 0) return { ok: false };
+    if (index < 0) return { ok: false };
+    configDir = store.accounts[index].configDir;
     store.accounts.splice(index, 1);
     numberClaudeAccounts(store.accounts);
-    if (store.activeId === id) store.activeId = store.accounts.find((a) => !a.locked)?.id ?? "default";
+    if (store.activeId === id) store.activeId = fallbackActiveId(store.accounts);
     return { ok: true };
   });
+  if (result.ok) clearClaudeAccountCaches(id, configDir);
+  return result;
 }
 function setActiveClaudeAccount(id) {
   return editAccounts((store) => {
@@ -5184,8 +5186,8 @@ async function liveCodexIds(lang) {
 }
 function findAccountHome(accountId) {
   const store = readCodexAccountsStore();
-  const found = store.accounts.find((a) => a.id === accountId) || store.accounts.find((a) => a.id === store.activeId) || store.accounts[0];
-  return { id: found?.id || "default", label: found?.label || "TK 1", codexHome: found?.codexHome || void 0 };
+  const found = store.accounts.find((a) => a.id === (accountId || store.activeId));
+  return found && { id: found.id, label: found.label, codexHome: found.codexHome || void 0 };
 }
 function activeClaudeAccountId(store, strategy, sessionId) {
   const pin = strategy === "smart" && sessionId ? readClaudeSessionAccountId(sessionId) : "";
@@ -5223,10 +5225,17 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
   const lockMap = new Map(liveStore.accounts.map((a) => [a.id, Boolean(a.locked)]));
   const sessionPinnedId = accountStrategy === "smart" && activeId ? readSessionAccountId(activeId) : "";
   const effectiveActiveAccountId = sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId) ? sessionPinnedId : liveStore.activeId;
-  const codexAccounts = liveStore.accounts.flatMap((account) => {
-    const slot = accountsProbe?.slots.find((s) => s.id === account.id);
+  const codexAccounts = liveStore.accounts.map((account) => {
+    const slot = accountsProbe?.slots.find((s) => s.id === account.id) ?? {
+      id: account.id,
+      codexHome: account.codexHome,
+      isDefault: account.id === "default",
+      status: "unknown",
+      account: account.lastEmail ? { email: account.lastEmail } : {},
+      limits: { at: 0, plan: "" }
+    };
     const locked = Boolean(account.locked);
-    return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : [];
+    return { ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked };
   });
   const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0];
   const signedInLimits = codexAccounts.filter((s) => s.status === "ok" && !s.locked).map((s) => s.limits);
@@ -5259,7 +5268,7 @@ async function buildPanelSnapshot({ refresh = false, sessionId = "" } = {}) {
     codexModels: readCodexModelCatalog(activeSlot?.codexHome || void 0),
     addons: Array.isArray(addons) ? addons : [],
     reservePercent: reserve,
-    offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
+    offState: applyGuardMulti(signedInLimits.length || !liveStore.accounts.length ? signedInLimits : [codexLimits], reserve),
     accountStrategy,
     guardOn: readGuardOn(),
     priorityOn: readPriorityMode(activeId),
@@ -5516,9 +5525,10 @@ async function handleAppAction(args) {
       break;
     case "removeCodexAccount": {
       const targetId = typeof args.accountId === "string" ? args.accountId : "";
-      if (targetId && targetId !== "default") {
+      if (targetId) {
         const removed = removeCodexAccount(targetId);
         if (removed.ok) {
+          clearAccountHealthEntry(`codex:${targetId}`);
           invalidateMetrics();
           showNotice(lang === "vi" ? "\u0110\xE3 xo\xE1 h\u1ED3 s\u01A1 t\xE0i kho\u1EA3n Codex." : "Removed Codex account profile.");
           return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
@@ -5558,6 +5568,7 @@ async function handleAppAction(args) {
     case "codexLogin":
       if (authBusy === "idle") {
         const acc = findAccountHome(typeof args.accountId === "string" ? args.accountId : "");
+        if (!acc) break;
         authBusy = "login";
         authAccountId = acc.id;
         showNotice(t.noticeOpeningLogin);
@@ -5573,6 +5584,7 @@ async function handleAppAction(args) {
     case "codexLogout":
       if (authBusy === "idle") {
         const acc = findAccountHome(typeof args.accountId === "string" ? args.accountId : "");
+        if (!acc) break;
         authBusy = "logout";
         authAccountId = acc.id;
         showNotice(t.noticeLoggingOut);
@@ -5582,6 +5594,7 @@ async function handleAppAction(args) {
     case "codexResetQuota":
       if (!resetBusy) {
         const acc = findAccountHome(typeof args.accountId === "string" ? args.accountId : "");
+        if (!acc) break;
         resetBusy = true;
         resetAccountId = acc.id;
         try {
@@ -5655,9 +5668,21 @@ async function handleAppAction(args) {
       setBeeShowCard(Boolean(args.show));
       break;
     case "addClaudeAccount": {
-      if (addClaudeAccount().ok) {
+      const hidden = !readClaudeCliConfig().showCard;
+      if (hidden) setClaudeShowCard(true);
+      if (hidden && readClaudeAccountsStore().accounts.length > 0) {
         invalidateMetrics();
-      } else showNotice("Maximum number of Claude accounts reached.");
+        showNotice(lang === "vi" ? "\u0110\xE3 hi\u1EC7n l\u1EA1i th\u1EBB Claude CLI." : "Shown Claude CLI cards.");
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+      }
+      const added = addClaudeAccount();
+      if (added.ok && added.account) {
+        invalidateMetrics();
+        const acc = added.account;
+        const loginRes = await startClaudeLogin(acc.configDir, acc.id);
+        showNotice(loginRes.ok ? lang === "vi" ? `\u0110\xE3 th\xEAm ${acc.label} \u2014 \u0111ang m\u1EDF \u0111\u0103ng nh\u1EADp Claude...` : `Added ${acc.label} \u2014 opening Claude login...` : loginRes.message);
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId });
+      } else showNotice(lang === "vi" ? "\u0110\xE3 \u0111\u1EA1t gi\u1EDBi h\u1EA1n t\u1ED1i \u0111a 10 t\xE0i kho\u1EA3n Claude." : "Maximum number of Claude accounts reached.");
       break;
     }
     case "removeClaudeAccount":

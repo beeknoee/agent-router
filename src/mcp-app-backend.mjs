@@ -28,7 +28,7 @@ import {
 } from './provider-apis.ts'
 import { logActivity, shortId } from './logger.ts'
 import {
-  checkAntigravityLimits, probeAllCodexAccounts,
+  checkAntigravityLimits, clearAccountHealthEntry, probeAllCodexAccounts,
   readPanelLedger, runCodexLogout, runCodexResetQuota, startCodexLogin,
 } from './metrics.ts'
 import {
@@ -157,10 +157,11 @@ async function liveCodexIds(lang) {
   return (accountsProbe?.slots || []).filter(slot => slot.limits?.live).map(slot => slot.id)
 }
 
+// Undefined for a removed account, so its actions never reach another account or ~/.codex.
 function findAccountHome(accountId) {
   const store = readCodexAccountsStore()
-  const found = store.accounts.find((a) => a.id === accountId) || store.accounts.find((a) => a.id === store.activeId) || store.accounts[0]
-  return { id: found?.id || 'default', label: found?.label || 'TK 1', codexHome: found?.codexHome || undefined }
+  const found = store.accounts.find((a) => a.id === (accountId || store.activeId))
+  return found && { id: found.id, label: found.label, codexHome: found.codexHome || undefined }
 }
 
 function activeClaudeAccountId(store, strategy, sessionId) {
@@ -192,10 +193,14 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
   const effectiveActiveAccountId = (sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId))
     ? sessionPinnedId
     : liveStore.activeId
-  const codexAccounts = liveStore.accounts.flatMap(account => {
-    const slot = accountsProbe?.slots.find(s => s.id === account.id)
+  const codexAccounts = liveStore.accounts.map(account => {
+    // Include accounts that are not probed yet: an empty list tells the UI there are none.
+    const slot = accountsProbe?.slots.find(s => s.id === account.id) ?? {
+      id: account.id, codexHome: account.codexHome, isDefault: account.id === 'default', status: 'unknown',
+      account: account.lastEmail ? { email: account.lastEmail } : {}, limits: { at: 0, plan: '' },
+    }
     const locked = Boolean(account.locked)
-    return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : []
+    return { ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }
   })
   const activeSlot = codexAccounts.find((s) => s.isActive) || codexAccounts.find((s) => !s.locked) || codexAccounts[0]
   const signedInLimits = codexAccounts.filter((s) => s.status === 'ok' && !s.locked).map((s) => s.limits)
@@ -221,7 +226,7 @@ export async function buildPanelSnapshot({ refresh = false, sessionId = '' } = {
     codexModels: readCodexModelCatalog(activeSlot?.codexHome || undefined),
     addons: Array.isArray(addons) ? addons : [],
     reservePercent: reserve,
-    offState: applyGuardMulti(signedInLimits.length ? signedInLimits : [codexLimits], reserve),
+    offState: applyGuardMulti(signedInLimits.length || !liveStore.accounts.length ? signedInLimits : [codexLimits], reserve),
     accountStrategy,
     guardOn: readGuardOn(),
     priorityOn: readPriorityMode(activeId), priorityDefault: readPriorityDefault(),
@@ -473,9 +478,10 @@ export async function handleAppAction(args) {
       break
     case 'removeCodexAccount': {
       const targetId = typeof args.accountId === 'string' ? args.accountId : ''
-      if (targetId && targetId !== 'default') {
+      if (targetId) {
         const removed = removeCodexAccount(targetId)
         if (removed.ok) {
+          clearAccountHealthEntry(`codex:${targetId}`)
           invalidateMetrics()
           showNotice(lang === 'vi' ? 'Đã xoá hồ sơ tài khoản Codex.' : 'Removed Codex account profile.')
           return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
@@ -517,6 +523,7 @@ export async function handleAppAction(args) {
     case 'codexLogin':
       if (authBusy === 'idle') {
         const acc = findAccountHome(typeof args.accountId === 'string' ? args.accountId : '')
+        if (!acc) break
         authBusy = 'login'
         authAccountId = acc.id
         showNotice(t.noticeOpeningLogin)
@@ -530,6 +537,7 @@ export async function handleAppAction(args) {
     case 'codexLogout':
       if (authBusy === 'idle') {
         const acc = findAccountHome(typeof args.accountId === 'string' ? args.accountId : '')
+        if (!acc) break
         authBusy = 'logout'
         authAccountId = acc.id
         showNotice(t.noticeLoggingOut)
@@ -539,6 +547,7 @@ export async function handleAppAction(args) {
     case 'codexResetQuota':
       if (!resetBusy) {
         const acc = findAccountHome(typeof args.accountId === 'string' ? args.accountId : '')
+        if (!acc) break
         resetBusy = true
         resetAccountId = acc.id
         try {
@@ -616,9 +625,23 @@ export async function handleAppAction(args) {
       setBeeShowCard(Boolean(args.show))
       break
     case 'addClaudeAccount': {
-      if (addClaudeAccount().ok) {
+      const hidden = !readClaudeCliConfig().showCard
+      if (hidden) setClaudeShowCard(true)
+      if (hidden && readClaudeAccountsStore().accounts.length > 0) {
         invalidateMetrics()
-      } else showNotice('Maximum number of Claude accounts reached.')
+        showNotice(lang === 'vi' ? 'Đã hiện lại thẻ Claude CLI.' : 'Shown Claude CLI cards.')
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
+      }
+      const added = addClaudeAccount()
+      if (added.ok && added.account) {
+        invalidateMetrics()
+        const acc = added.account
+        const loginRes = await startClaudeLogin(acc.configDir, acc.id)
+        showNotice(loginRes.ok
+          ? (lang === 'vi' ? `Đã thêm ${acc.label} — đang mở đăng nhập Claude...` : `Added ${acc.label} — opening Claude login...`)
+          : loginRes.message)
+        return buildPanelSnapshot({ refresh: true, sessionId: reqSessionId })
+      } else showNotice(lang === 'vi' ? 'Đã đạt giới hạn tối đa 10 tài khoản Claude.' : 'Maximum number of Claude accounts reached.')
       break
     }
     case 'removeClaudeAccount':
@@ -648,7 +671,9 @@ export async function handleAppAction(args) {
         showNotice('Claude account not found.')
         break
       }
-      const result = await (action === 'claudeLogin' ? startClaudeLogin(account.configDir, account.id) : runClaudeLogout(account.configDir, account.id))
+      const result = await (action === 'claudeLogin'
+        ? startClaudeLogin(account.configDir, account.id)
+        : runClaudeLogout(account.configDir, account.id))
       if (result.ok) invalidateMetrics()
       const snapshot = await buildPanelSnapshot({ sessionId: reqSessionId })
       showNotice(result.message)

@@ -279,7 +279,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
   const now = Date.now()
 
   const rawAccounts: CodexAccountSlot[] =
-    Array.isArray(effectiveData.codexAccounts) && effectiveData.codexAccounts.length > 0
+    Array.isArray(effectiveData.codexAccounts)
       ? effectiveData.codexAccounts
       : [
           {
@@ -340,7 +340,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     },
   }
 
-  const claudeAccounts: ClaudeAccountSlot[] = Array.isArray(claudeState.accounts) && claudeState.accounts.length
+  const claudeAccounts: ClaudeAccountSlot[] = Array.isArray(claudeState.accounts)
     ? claudeState.accounts
     : [{
         id: 'default', label: '#1', configDir: '', isDefault: true, isActive: true, locked: false,
@@ -487,7 +487,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
     return accountCard('codex-acct', slot.id, hasMulti, card)
   })
 
-  const claudeCards = claudeState.showCard !== false && claude.map((slot, slotIdx) => {
+  const claudeCards = claudeState.showCard !== false && claude.length > 0 && claude.map((slot, slotIdx) => {
     const card = (
       <ClaudeQuotaCard
         key={slot.id}
@@ -511,7 +511,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
   })
 
   const sections = {
-    codex: codexCards,
+    codex: codexCards.length > 0 && codexCards,
     claude: claudeCards,
     agy: (
       <AgyQuotaCard
@@ -578,7 +578,7 @@ export function App({ data, i18n, codexLogo, agyLogo, onPost }: AppProps) {
       {cardOrder.map(id => {
         if (minimalMode && id === otherQuotaId) return null
         if (minimalMode && id === gridId) {
-          return (
+          return quotaSections.some(provider => sections[provider]) && (
             <div key={id} {...dragProps('section', id, ' minimal-quota-grid')}>
               {quotaSections.map(provider => sections[provider])}
             </div>
